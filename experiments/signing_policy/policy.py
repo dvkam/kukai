@@ -946,6 +946,10 @@ def evaluate_request(
         display["spender_curated"] = spender_curated
         display["unlimited"] = is_unlimited
         display["revocation"] = request.grant_revocation
+        if grant_amount is not None:
+            display["grant_amount"] = str(grant_amount)
+        if batch_amounts:
+            display["grant_batch_amounts"] = [str(a) for a in batch_amounts]
         grant_expiry = request.grant_expiry
         if grant_expiry is None and isinstance(request.eip712_message, dict):
             for key in ("deadline", "expiration", "expiry"):

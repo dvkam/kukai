@@ -268,6 +268,7 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         dec1 = evaluate_request(bounded, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
         self.assertEqual(dec1.verdict, "allow")
         self.assertTrue(dec1.requires_ios)
+        self.assertEqual(dec1.display["grant_amount"], "500")
 
         # GRANT-02: Unlimited ERC-20 approve to unknown spender refuses by default.
         unlim = replace(bounded, spender=EVM_UNKNOWN_SPENDER, grant_amount=UINT256_MAX)
@@ -348,7 +349,23 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         dec7 = evaluate_request(bounded_permit, base_ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
         self.assertEqual(dec7.verdict, "allow")
         self.assertTrue(dec7.requires_ios)
+        self.assertEqual(dec7.display["grant_amount"], "1000000")
         self.assertEqual(dec7.display["grant_expiry"], NOW + 600)
+
+        # Bounded PermitBatch includes batch amounts in the typed review.
+        bounded_batch = replace(
+            permit2_batch,
+            eip712_message={
+                "spender": EVM_CURATED_SPENDER,
+                "details": [
+                    {"token": EVM_RECIPIENT, "amount": 250, "expiration": NOW + 3600},
+                    {"token": EVM_CURATED_SPENDER, "amount": 750, "expiration": NOW + 3600},
+                ],
+            },
+        )
+        dec_batch = evaluate_request(bounded_batch, base_ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+        self.assertEqual(dec_batch.verdict, "allow")
+        self.assertEqual(dec_batch.display["grant_batch_amounts"], ["250", "750"])
 
     def test_eip7702_authorizations(self):
         eth_ctx = _evm_ctx("1")
