@@ -626,6 +626,7 @@ def _validate_eip712_domain(
         "domain_name": domain.get("name", ""),
         "domain_chain_id": domain_chain_id,
         "verifying_contract": verifying_contract,
+        "message": dict(request.eip712_message),
     }
 
 

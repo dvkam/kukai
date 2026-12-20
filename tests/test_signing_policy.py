@@ -229,6 +229,7 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         self.assertEqual(dec.verdict, "allow")
         self.assertFalse(dec.requires_ios)
         self.assertEqual(dec.display["domain_chain_id"], 1)
+        self.assertEqual(dec.display["message"], {"from": EVM_ACCOUNT, "contents": "Hello"})
 
         # EIP712-02: Base chainId while connected to Ethereum refuses.
         wrong_chain = replace(valid, eip712_domain={**valid.eip712_domain, "chainId": 8453})  # type: ignore[arg-type]
