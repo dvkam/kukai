@@ -87,6 +87,23 @@ describe('TzktService', () => {
     expect(fetchResponse.calls.argsFor(0)[0]).toContain('select.values=');
   });
 
+  it('falls back to Taquito when TzKT metadata is incomplete', async () => {
+    const contract = 'KT1TokenContract';
+    const originalMainnet = CONSTANTS.MAINNET;
+    (CONSTANTS as any).MAINNET = true;
+    spyOn(window, 'fetch').and.resolveTo(Response.json([[contract, '0', 'fa2', { decimals: '6' }]]));
+    const taquitoSpy = spyOn(service, 'getTokenMetadataWithTaquito').and.resolveTo({ name: 'Fallback token', decimals: '6' });
+
+    try {
+      const result = await service.getTokenMetadata(contract, '0', MetadataSource.Any);
+
+      expect(taquitoSpy).toHaveBeenCalled();
+      expect(result).toEqual(jasmine.objectContaining({ name: 'Fallback token', decimals: '6', tokenType: 'FA2' }));
+    } finally {
+      (CONSTANTS as any).MAINNET = originalMainnet;
+    }
+  });
+
   it('rejects a failed token transfer read even when the native operations list is empty', async () => {
     const fetchResponse = spyOn(window, 'fetch').and.returnValues(Promise.resolve(new Response('[]')), Promise.resolve(new Response('[]', { status: 503 })));
     await expectAsync(service.getOperations('tz1Account', [], new WatchWallet())).toBeRejected();

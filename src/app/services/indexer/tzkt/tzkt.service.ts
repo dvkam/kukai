@@ -341,44 +341,42 @@ export class TzktService implements Indexer {
       tokenType = this.tokenBalanceCache[tokenId].token.standard && this.tokenBalanceCache[tokenId].token.standard === 'fa1.2' ? 'FA1.2' : 'FA2';
     }
     if (meta) {
-      this.normalizeMetadata(meta, contractAddress, id);
-      this.filterMetadata(meta);
+      meta = this.prepareMetadata(meta, contractAddress, id);
     }
-    // default to 0
-    if (meta && meta?.decimals === undefined) {
-      meta.decimals = 0;
-    }
-    if (!(meta && (meta.name || meta.symbol) && !isNaN(meta.decimals) && meta.decimals >= 0) || metadataSource === MetadataSource.TaquitoOnly) {
+    if (!meta || metadataSource === MetadataSource.TaquitoOnly) {
       meta = null;
     }
     if (!meta && metadataSource !== MetadataSource.TaquitoOnly) {
       const tzktToken = await this.getTokenMetadataWithTzkt(contractAddress, id);
       if (tzktToken?.metadata) {
-        meta = tzktToken.metadata;
         tokenType = tzktToken.standard === 'fa1.2' ? 'FA1.2' : 'FA2';
-        this.normalizeMetadata(meta, contractAddress, id);
-        this.filterMetadata(meta);
+        meta = this.prepareMetadata(tzktToken.metadata, contractAddress, id);
       }
     }
     if (!meta && metadataSource !== MetadataSource.TzktOnly && CONSTANTS.MAINNET) {
       console.debug('fallback on taquito', { contractAddress, id });
       meta = await this.getTokenMetadataWithTaquito(contractAddress, id);
       if (meta) {
-        this.normalizeMetadata(meta, contractAddress, id);
-        this.filterMetadata(meta);
+        meta = this.prepareMetadata(meta, contractAddress, id);
       }
-    }
-    if (meta?.decimals === undefined) {
-      meta.decimals = 0;
-    }
-    if (!(meta && (meta.name || meta.symbol) && !isNaN(meta.decimals) && meta.decimals >= 0)) {
-      meta = null;
     }
     if (!meta) {
       console.warn(`cannot find token_id ${id} for contract: ${contractAddress}`);
       return null;
     }
     return { ...meta, tokenType };
+  }
+
+  private prepareMetadata(meta: any, contractAddress: string, id: string): any {
+    this.normalizeMetadata(meta, contractAddress, id);
+    this.filterMetadata(meta);
+    if (meta?.decimals === undefined) {
+      meta.decimals = 0;
+    }
+    if (!(meta && (meta.name || meta.symbol) && !isNaN(meta.decimals) && meta.decimals >= 0)) {
+      return null;
+    }
+    return meta;
   }
 
   private async getTokenMetadataWithTzkt(contractAddress: string, id: string): Promise<any> {
