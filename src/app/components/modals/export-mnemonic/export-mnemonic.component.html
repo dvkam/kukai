@@ -8,7 +8,7 @@
       <h1 id="export-mnemonic-title" class="title">Reveal Seed Words</h1>
     </div>
     <div *ngIf="isOpen" class="flex-column export-mnemonic">
-      <div *ngIf="!!mnemonicPhrase" class="whitebox" (mouseout)="mouseOut($event)"
+      <div *ngIf="!!mnemonicPhrase" class="whitebox" (mouseleave)="mouseOut($event)"
         (touchstart)="$event.stopPropagation(); this.hideBlur = true;" (touchend)="checkSelection($event)"
         (mouseup)="checkSelection($event)">
         <span *ngIf="hideBlur">{{ mnemonicPhrase }}</span>
