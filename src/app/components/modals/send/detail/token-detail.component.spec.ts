@@ -74,4 +74,46 @@ describe('TokenDetail', () => {
     expect(dialog.open).toBeFalse();
     expect(document.activeElement).toBe(invoker);
   });
+
+  it('restores focus to a logical successor when the original token invoker is removed before dismissal', () => {
+    const section = document.createElement('section');
+    const fallbackButton = document.createElement('button');
+    fallbackButton.type = 'button';
+    fallbackButton.textContent = 'Section action';
+    const row = document.createElement('app-nfts-token');
+    const removableInvoker = document.createElement('div');
+    removableInvoker.setAttribute('role', 'button');
+    removableInvoker.tabIndex = 0;
+    removableInvoker.textContent = 'Removed NFT';
+    row.appendChild(removableInvoker);
+    section.appendChild(fallbackButton);
+    section.appendChild(row);
+    document.body.appendChild(section);
+
+    try {
+      const fixture = TestBed.createComponent(TokenDetail);
+      fixture.detectChanges();
+
+      removableInvoker.focus();
+      ModalComponent.currentModel.next({
+        name: 'token-detail',
+        data: {
+          token: { name: 'Removed NFT', contractAddress: 'KT1Sample', id: '2', symbol: 'NFT' },
+          invoker: removableInvoker
+        }
+      });
+      fixture.detectChanges();
+
+      row.remove();
+
+      const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      fixture.detectChanges();
+
+      expect(dialog.open).toBeFalse();
+      expect(document.activeElement).toBe(fallbackButton);
+    } finally {
+      section.remove();
+    }
+  });
 });
