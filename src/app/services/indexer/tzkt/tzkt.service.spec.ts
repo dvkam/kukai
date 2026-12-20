@@ -24,7 +24,7 @@ describe('TzktService', () => {
   it('preserves unknown token order and duplicates when checking known metadata', async () => {
     const address = 'tz1Account';
     const contract = 'KT1TokenContract';
-    const row = (tokenId: string, balance: string) => [balance, contract, tokenId];
+    const row = (tokenId: string, balance: string) => [balance, contract, tokenId, 'fa2'];
     const balances = [row('2', '1'), row('0', '3'), row('1', '5'), row('2', '8')];
     spyOn(window, 'fetch').and.returnValues(Promise.resolve(Response.json({ address, balance: 10, counter: 1 })), Promise.resolve(Response.json(balances)));
 
@@ -45,14 +45,14 @@ describe('TzktService', () => {
     const contract = 'KT1TokenContract';
     const fetchResponse = spyOn(window, 'fetch').and.returnValues(
       Promise.resolve(Response.json({ address, balance: 10, counter: 1 })),
-      Promise.resolve(Response.json([['3', contract, '0']]))
+      Promise.resolve(Response.json([['3', contract, '0', 'fa2']]))
     );
 
     const result = await service.accountInfo(address, []);
 
     expect(result.tokens).toEqual([{ tokenId: `${contract}:0`, balance: '3' }]);
     expect(fetchResponse.calls.argsFor(0)[0]).toContain('/accounts/');
-    expect(fetchResponse.calls.argsFor(1)[0]).toContain('select.values=');
+    expect(fetchResponse.calls.argsFor(1)[0]).toContain('select.values=balance%2Ctoken.contract.address%2Ctoken.tokenId%2Ctoken.standard');
   });
 
   it('keeps large selected balance strings and ignores malformed rows', async () => {
@@ -63,9 +63,10 @@ describe('TzktService', () => {
       Promise.resolve(Response.json({ address, balance: 10, counter: 1 })),
       Promise.resolve(
         Response.json([
-          [largeBalance, contract, '0'],
+          [largeBalance, contract, '0', 'fa2'],
           ['1', contract],
-          ['2', null, '1']
+          ['2', null, '1'],
+          ['2', contract, null]
         ])
       )
     );
@@ -84,7 +85,7 @@ describe('TzktService', () => {
 
     expect(result).toEqual(jasmine.objectContaining({ name: 'Token', symbol: 'TOK', decimals: '6', tokenType: 'FA1.2' }));
     expect(fetchResponse.calls.argsFor(0)[0]).toContain('/tokens?contract=');
-    expect(fetchResponse.calls.argsFor(0)[0]).toContain('select.values=');
+    expect(fetchResponse.calls.argsFor(0)[0]).toContain('select.values=contract.address%2CtokenId%2Cstandard%2Cmetadata');
   });
 
   it('falls back to Taquito when TzKT metadata is incomplete', async () => {
@@ -104,6 +105,45 @@ describe('TzktService', () => {
     }
   });
 
+  it('preserves the FA1.2 type when Taquito supplies missing TzKT metadata', async () => {
+    const contract = 'KT1TokenContract';
+    const originalMainnet = CONSTANTS.MAINNET;
+    (CONSTANTS as any).MAINNET = true;
+    spyOn(window, 'fetch').and.resolveTo(Response.json([[contract, '0', 'fa1.2', null]]));
+    spyOn(service, 'getTokenMetadataWithTaquito').and.resolveTo({ name: 'Fallback token', decimals: '6' });
+
+    try {
+      const result = await service.getTokenMetadata(contract, '0', MetadataSource.Any);
+
+      expect(result).toEqual(jasmine.objectContaining({ name: 'Fallback token', tokenType: 'FA1.2' }));
+    } finally {
+      (CONSTANTS as any).MAINNET = originalMainnet;
+    }
+  });
+
+  it('preserves a cached FA1.2 type during a Taquito-only recheck', async () => {
+    const contract = 'KT1TokenContract';
+    const originalMainnet = CONSTANTS.MAINNET;
+    (CONSTANTS as any).MAINNET = true;
+    service.tokenBalanceCache[`${contract}:0`] = { token: { standard: 'fa1.2' } };
+    spyOn(service, 'getTokenMetadataWithTaquito').and.resolveTo({ name: 'Rechecked token', decimals: '6' });
+
+    try {
+      const result = await service.getTokenMetadata(contract, '0', MetadataSource.TaquitoOnly);
+
+      expect(result).toEqual(jasmine.objectContaining({ name: 'Rechecked token', tokenType: 'FA1.2' }));
+    } finally {
+      delete service.tokenBalanceCache[`${contract}:0`];
+      (CONSTANTS as any).MAINNET = originalMainnet;
+    }
+  });
+
+  it('returns null when TzKT has no token metadata row', async () => {
+    spyOn(window, 'fetch').and.resolveTo(Response.json([]));
+
+    await expectAsync(service.getTokenMetadata('KT1TokenContract', '0', MetadataSource.TzktOnly)).toBeResolvedTo(null);
+  });
+
   it('rejects a failed token transfer read even when the native operations list is empty', async () => {
     const fetchResponse = spyOn(window, 'fetch').and.returnValues(Promise.resolve(new Response('[]')), Promise.resolve(new Response('[]', { status: 503 })));
     await expectAsync(service.getOperations('tz1Account', [], new WatchWallet())).toBeRejected();
@@ -113,7 +153,7 @@ describe('TzktService', () => {
   it('maps selected token transfer values and transaction lookups', async () => {
     const address = 'tz1Account';
     const contract = 'KT1TokenContract';
-    spyOn(window, 'fetch').and.returnValues(
+    const fetchResponse = spyOn(window, 'fetch').and.returnValues(
       Promise.resolve(Response.json([])),
       Promise.resolve(Response.json([[contract, '0', 'tz1Sender', address, 123, '1000', '2024-01-01T00:00:00Z']])),
       Promise.resolve(Response.json([[123, 'opHash', 'blockHash']]))
@@ -121,6 +161,10 @@ describe('TzktService', () => {
 
     const result = await service.getOperations(address, [], new WatchWallet());
 
+    expect(fetchResponse.calls.argsFor(1)[0]).toContain(
+      'select.values=token.contract.address%2Ctoken.tokenId%2Cfrom.address%2Cto.address%2CtransactionId%2Camount%2Ctimestamp'
+    );
+    expect(fetchResponse.calls.argsFor(2)[0]).toContain('select.values=id%2Chash%2Cblock');
     expect(result.unknownTokenIds).toEqual([`${contract}:0`]);
     expect(result.operations).toEqual([
       jasmine.objectContaining({
@@ -131,6 +175,33 @@ describe('TzktService', () => {
         source: { address: 'tz1Sender' },
         destination: { address }
       })
+    ]);
+  });
+
+  it('maps mint and burn token transfer null addresses', async () => {
+    const address = 'tz1Account';
+    const contract = 'KT1TokenContract';
+    spyOn(window, 'fetch').and.returnValues(
+      Promise.resolve(Response.json([])),
+      Promise.resolve(
+        Response.json([
+          [contract, '0', null, address, 123, '1000', '2024-01-01T00:00:00Z'],
+          [contract, '0', address, null, 124, '500', '2024-01-01T00:01:00Z']
+        ])
+      ),
+      Promise.resolve(
+        Response.json([
+          [123, 'mintHash', 'mintBlock'],
+          [124, 'burnHash', 'burnBlock']
+        ])
+      )
+    );
+
+    const result = await service.getOperations(address, [], new WatchWallet());
+
+    expect(result.operations).toEqual([
+      jasmine.objectContaining({ hash: 'burnHash', source: { address }, destination: { address: '' } }),
+      jasmine.objectContaining({ hash: 'mintHash', source: { address: undefined }, destination: { address } })
     ]);
   });
 

@@ -42,7 +42,7 @@ export enum MetadataSource {
 export class TzktService implements Indexer {
   tokenBalanceCache = {};
   readonly TZKT_TOKEN_QUERY_SIZE: number = 10000;
-  private readonly TOKEN_BALANCE_FIELDS = 'balance,token.contract.address,token.tokenId';
+  private readonly TOKEN_BALANCE_FIELDS = 'balance,token.contract.address,token.tokenId,token.standard';
   private readonly TOKEN_TRANSFER_FIELDS = 'token.contract.address,token.tokenId,from.address,to.address,transactionId,amount,timestamp';
   Tezos: TezosToolkit;
 
@@ -95,7 +95,8 @@ export class TzktService implements Indexer {
       balance: row[0],
       token: {
         contract: { address: row[1] },
-        tokenId: row[2]
+        tokenId: row[2],
+        standard: row[3]
       }
     };
   }
@@ -348,8 +349,10 @@ export class TzktService implements Indexer {
     }
     if (!meta && metadataSource !== MetadataSource.TaquitoOnly) {
       const tzktToken = await this.getTokenMetadataWithTzkt(contractAddress, id);
-      if (tzktToken?.metadata) {
+      if (tzktToken) {
         tokenType = tzktToken.standard === 'fa1.2' ? 'FA1.2' : 'FA2';
+      }
+      if (tzktToken?.metadata) {
         meta = this.prepareMetadata(tzktToken.metadata, contractAddress, id);
       }
     }
@@ -438,7 +441,7 @@ export class TzktService implements Indexer {
     let tzktTokensResponse = await fetchToken(0);
     const tokenBalances: Token[] = [];
     for (let i = 0; i < tzktTokensResponse.length; ++i) {
-      if (tzktTokensResponse[i]?.balance && tzktTokensResponse[i].token?.contract?.address && tzktTokensResponse[i].token?.tokenId !== undefined) {
+      if (tzktTokensResponse[i]?.balance && tzktTokensResponse[i].token?.contract?.address && tzktTokensResponse[i].token?.tokenId != null) {
         const tokenId: string = `${tzktTokensResponse[i].token.contract.address}:${tzktTokensResponse[i].token.tokenId}`;
         tokenBalances.push({ tokenId, balance: tzktTokensResponse[i].balance });
         this.tokenBalanceCache[tokenId] = tzktTokensResponse[i];
