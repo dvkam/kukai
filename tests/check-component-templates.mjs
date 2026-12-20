@@ -7,6 +7,7 @@ import ts from 'typescript';
 
 const panel = 'walletPanelTrigger';
 const dialog = 'walletDialog';
+const dialogDismiss = 'dialogDismiss';
 const toggle = 'app-ui-toggle-advanced';
 const toggleTemplate = 'src/app/components/ui/button/toggle/advanced/advanced.component.html';
 const panelSource = resolve('src/app/components/ui/dropdown/trigger-panel.directive.ts');
@@ -30,6 +31,7 @@ const program = createProgram({
 class ContractElements extends TmplAstRecursiveVisitor {
   hasPanel = false;
   dialogSpans = [];
+  dialogViolations = [];
   toggleSpans = [];
 
   visitElement(element) {
@@ -39,6 +41,20 @@ class ContractElements extends TmplAstRecursiveVisitor {
       this.dialogSpans.push({ start, end: start + element.name.length + 1 });
       for (const { sourceSpan } of [...element.attributes, ...element.inputs, ...element.outputs]) {
         this.dialogSpans.push({ start: sourceSpan.start.offset, end: sourceSpan.end.offset });
+      }
+      if (element.name !== 'dialog') {
+        this.dialogViolations.push({
+          kind: 'non-dialog-element',
+          element: element.name,
+          message: `walletDialog must be used on a native <dialog> element, not <${element.name}>`
+        });
+      }
+      if (!element.outputs.some(({ name }) => name === dialogDismiss)) {
+        this.dialogViolations.push({
+          kind: 'missing-dialog-dismiss',
+          element: element.name,
+          message: `<${element.name} walletDialog> must bind (${dialogDismiss}) so Escape cannot become a no-op`
+        });
       }
     }
     if (element.name === toggle) {
@@ -63,6 +79,7 @@ for (const path of [panelSource, panelExample, dialogSource, dialogExample, togg
 let panelTemplates = 0;
 let dialogTemplates = 0;
 let toggleTemplates = 0;
+const structuralErrors = [];
 for (const template of globSync('src/app/**/*.component.html')) {
   const source = readFileSync(template, 'utf8');
   if (!source.includes(panel) && !source.includes(dialog) && !source.includes(toggle)) continue;
@@ -70,9 +87,12 @@ for (const template of globSync('src/app/**/*.component.html')) {
   if (parsed.errors?.length) throw new Error(parsed.errors.join('\n'));
   const visitor = new ContractElements();
   for (const node of parsed.nodes) node.visit(visitor);
-  const { hasPanel, dialogSpans, toggleSpans } = visitor;
+  const { hasPanel, dialogSpans, dialogViolations, toggleSpans } = visitor;
   if (!hasPanel && !dialogSpans.length && !toggleSpans.length) continue;
 
+  for (const violation of dialogViolations) {
+    structuralErrors.push(`${template}: ${violation.message}`);
+  }
   const component = resolve(template.replace(/\.html$/, '.ts'));
   if (!tsProgram.getSourceFile(component)) throw new Error('Missing template owner: ' + component);
   if (hasPanel) panelTemplates++;
@@ -97,6 +117,7 @@ for (const template of globSync('src/app/**/*.component.html')) {
 if (!panelTemplates || !dialogTemplates || !toggleTemplates) {
   throw new Error('Expected real consumers of triggered panel, wallet dialog, and advanced toggle shared controls');
 }
+if (structuralErrors.length) throw new Error(structuralErrors.join('\n'));
 if (errors.length) throw new Error(formatDiagnostics(errors));
 
 const expected = [
@@ -106,7 +127,7 @@ const expected = [
   { code: 2322, source: '[state]="\'open\'"', message: "type 'boolean'" },
   { code: 2322, source: '(stateChange)="text = $event"', message: "type 'string'" },
   { code: 2322, source: 'walletDialog="modal"', message: 'WalletDialogEntry' },
-  { code: -998008, source: '<dialog walletDialog="invoked"></dialog>', message: "'dialogLabelledBy'" },
+  { code: -998008, source: '<dialog walletDialog="invoked" (dialogDismiss)="onDismiss()"></dialog>', message: "'dialogLabelledBy'" },
   { code: 2322, source: '[dialogLabelledBy]="123"', message: "type 'string'" }
 ];
 const rejected = program.getNgSemanticDiagnostics(invalidConsumer);
@@ -127,10 +148,27 @@ if (
   throw new Error(`Expected ${expected.length} specific shared component misuse diagnostics. ` + formatDiagnostics(rejected));
 }
 
+const fixtureText = readFileSync(invalidConsumer, 'utf8');
+const fixtureTemplateMatch = fixtureText.match(/template:\s*`([\s\S]*?)`/);
+if (!fixtureTemplateMatch) throw new Error('Could not extract inline template from ' + invalidConsumer);
+const fixtureParsed = parseTemplate(fixtureTemplateMatch[1], invalidConsumer, { preserveLineEndings: true });
+const fixtureVisitor = new ContractElements();
+for (const node of fixtureParsed.nodes) node.visit(fixtureVisitor);
+const expectedStructural = ['non-dialog-element', 'missing-dialog-dismiss'];
+const observedStructural = fixtureVisitor.dialogViolations.map(({ kind }) => kind);
+if (
+  observedStructural.length !== expectedStructural.length ||
+  expectedStructural.some((kind) => !observedStructural.includes(kind))
+) {
+  throw new Error(
+    `Expected structural dialog misuse checks (${expectedStructural.join(', ')}), got: ${JSON.stringify(fixtureVisitor.dialogViolations)}`
+  );
+}
+
 const [lint] = await new ESLint().lintText('<button type="button"></button>', { filePath: toggleTemplate });
 if (lint.messages.length !== 1 || lint.messages[0].severity !== 2 || lint.messages[0].ruleId !== '@angular-eslint/template/accessibility-elements-content') {
   throw new Error('Expected the accessibility lint rule to reject an unnamed button. ' + JSON.stringify(lint.messages));
 }
 console.log(
-  `Checked ${panelTemplates} triggered panel, ${dialogTemplates} wallet dialog, and ${toggleTemplates} advanced toggle templates. Confirmed ${expected.length} misuse diagnostics and the unnamed-button lint error.`
+  `Checked ${panelTemplates} triggered panel, ${dialogTemplates} wallet dialog, and ${toggleTemplates} advanced toggle templates. Confirmed ${expected.length} compiler and ${expectedStructural.length} structural misuse diagnostics plus the unnamed-button lint error.`
 );

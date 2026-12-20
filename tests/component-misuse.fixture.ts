@@ -12,10 +12,13 @@ import { LoggedInModule } from '../src/app/components/views/logged-in/logged-in.
     <app-ui-toggle-advanced mode="mixed" />
     <app-ui-toggle-advanced [state]="'open'" />
     <app-ui-toggle-advanced (stateChange)="text = $event" />
-    <dialog walletDialog="modal" dialogLabelledBy="title"></dialog>
-    <dialog walletDialog="invoked"></dialog>
-    <dialog walletDialog="invoked" [dialogLabelledBy]="123"></dialog>`
+    <dialog walletDialog="modal" dialogLabelledBy="title" (dialogDismiss)="onDismiss()"></dialog>
+    <dialog walletDialog="invoked" (dialogDismiss)="onDismiss()"></dialog>
+    <dialog walletDialog="invoked" [dialogLabelledBy]="123" (dialogDismiss)="onDismiss()"></dialog>
+    <div walletDialog="invoked" dialogLabelledBy="title" (dialogDismiss)="onDismiss()"></div>
+    <dialog walletDialog="invoked" dialogLabelledBy="title"></dialog>`
 })
 export class InvalidComponentConsumer {
   text = '';
+  onDismiss(): void {}
 }
