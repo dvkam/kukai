@@ -24,6 +24,7 @@ export interface ScheduleData {
   state: State;
   interval: any;
   stateCounter: number;
+  baseDelay: number;
   update?: Subscription;
 }
 enum State {
@@ -100,13 +101,14 @@ export class CoordinatorService {
       const scheduleData: ScheduleData = {
         pkh: pkh,
         state: State.UpToDate,
-        interval: interval(this.defaultDelayActivity).subscribe(() => this.update(pkh)),
-        stateCounter: 0
+        interval: interval(delay).subscribe(() => this.update(pkh)),
+        stateCounter: 0,
+        baseDelay: delay
       };
       this.scheduler.set(pkh, scheduleData);
       this.update(pkh);
     } else if (pkh && this.scheduler.get(pkh)) {
-      this.setDelay(pkh, delay);
+      this.setBaseDelay(pkh, delay);
     }
   }
   async boost(pkh: string, metadata: any = null) {
@@ -144,7 +146,6 @@ export class CoordinatorService {
     if (!schedule || schedule.update) {
       return;
     }
-    this.setDelay(pkh, this.defaultDelayActivity);
     const update = this.activityService.updateTransactions(pkh).subscribe(
       (ans) => {
         switch (schedule.state) {
@@ -210,11 +211,21 @@ export class CoordinatorService {
     const scheduleData: ScheduleData = this.scheduler.get(pkh);
     scheduleData.state = newState;
     if (newState === State.Wait || newState === State.Updating) {
-      scheduleData.interval.unsubscribe();
-      scheduleData.interval = interval(this.shortDelayActivity).subscribe(() => this.update(pkh));
+      this.setDelay(pkh, this.shortDelayActivity);
+    } else if (newState === State.UpToDate) {
+      this.setDelay(pkh, scheduleData.baseDelay ?? this.defaultDelayActivity);
     }
     scheduleData.stateCounter++;
     this.scheduler.set(pkh, scheduleData);
+  }
+  setBaseDelay(pkh: string, time: number) {
+    const scheduleData: ScheduleData = this.scheduler.get(pkh);
+    scheduleData.baseDelay = time;
+    if (scheduleData.state === State.UpToDate) {
+      this.setDelay(pkh, time);
+    } else {
+      this.scheduler.set(pkh, scheduleData);
+    }
   }
   setDelay(pkh: string, time: number) {
     const scheduleData: ScheduleData = this.scheduler.get(pkh);

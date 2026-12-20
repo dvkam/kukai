@@ -16,6 +16,7 @@ import { ErrorHandlingService } from '../../services/error-handling/error-handli
 // class mocks
 import { EncryptionService } from '../encryption/encryption.service';
 import 'rxjs/add/operator/mergeMap';
+import { of } from 'rxjs';
 
 import { MessageService } from '../message/message.service';
 import { TzrateService } from '../tzrate/tzrate.service';
@@ -88,5 +89,64 @@ describe('[ Coordinator ]', () => {
 
   it('should be created', () => {
     expect(service).toBeTruthy();
+  });
+
+  it('keeps inactive accounts on the long polling cadence', async () => {
+    jasmine.clock().install();
+    const address = 'tz1InactiveAccount';
+    const walletService = TestBed.inject(WalletService);
+    const activityService = TestBed.inject(ActivityService);
+    (walletService as any).wallet = {
+      getAccounts: () => [],
+      getAccount: () => undefined
+    };
+    const updateTransactions = spyOn(activityService, 'updateTransactions').and.returnValue(of({ upToDate: true, balance: 0 } as any));
+
+    try {
+      await service.start(address, service.longDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(1);
+
+      jasmine.clock().tick(service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(1);
+
+      jasmine.clock().tick(service.longDelayActivity - service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+    } finally {
+      service.stop(address);
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('restores the long polling cadence after a short refresh state', async () => {
+    jasmine.clock().install();
+    const address = 'tz1InactiveAccount';
+    const walletService = TestBed.inject(WalletService);
+    const activityService = TestBed.inject(ActivityService);
+    (walletService as any).wallet = {
+      getAccounts: () => [],
+      getAccount: () => undefined
+    };
+    const updateTransactions = spyOn(activityService, 'updateTransactions').and.returnValues(
+      of({ upToDate: false, balance: 0 } as any),
+      of({ upToDate: true, balance: 0 } as any),
+      of({ upToDate: true, balance: 0 } as any)
+    );
+
+    try {
+      await service.start(address, service.longDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(1);
+
+      jasmine.clock().tick(service.shortDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      jasmine.clock().tick(service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      jasmine.clock().tick(service.longDelayActivity - service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(3);
+    } finally {
+      service.stop(address);
+      jasmine.clock().uninstall();
+    }
   });
 });
