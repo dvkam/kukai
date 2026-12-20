@@ -285,8 +285,11 @@ export class TokenService {
     }
   }
   private async searchMetadata(tokenId: string, force = false) {
+    if (this.queue.includes(tokenId) || this.metadataInFlight.has(tokenId)) {
+      return;
+    }
     const shouldSearch = (!this.isKnownTokenId(tokenId) && this.explore(tokenId)) || force;
-    if (shouldSearch && !this.queue.includes(tokenId) && !this.metadataInFlight.has(tokenId)) {
+    if (shouldSearch) {
       this.queue.push(tokenId);
       if (this.workers < 2) {
         this.startWorker();

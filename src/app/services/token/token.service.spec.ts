@@ -50,6 +50,26 @@ describe('TokenService', () => {
     await metadataPromise;
     await Promise.resolve();
   });
+
+  it('does not re-explore metadata already in flight', async () => {
+    const tokenId = 'KT1TokenContract:0';
+    const exploreSpy = service.explore as jasmine.Spy;
+    exploreSpy.calls.reset();
+    let resolveMetadata: (value: any) => void;
+    const metadataPromise = new Promise((resolve) => {
+      resolveMetadata = resolve;
+    });
+    spyOn(indexerService, 'getTokenMetadata').and.returnValue(metadataPromise as any);
+
+    await (service as any).searchMetadata(tokenId);
+    await (service as any).searchMetadata(tokenId);
+
+    expect(exploreSpy).toHaveBeenCalledTimes(1);
+
+    resolveMetadata(response);
+    await metadataPromise;
+    await Promise.resolve();
+  });
   /* deprecated
   describe('> Search metadata', async () => {
     beforeEach(() => {
