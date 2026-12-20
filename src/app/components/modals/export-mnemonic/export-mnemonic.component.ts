@@ -16,6 +16,8 @@ import { TorusWallet } from '../../../services/wallet/wallet';
 export class ExportMnemonicComponent extends ModalComponent implements OnInit, OnDestroy {
   @ViewChild('dialog', { static: true }) private dialog: ElementRef<HTMLDialogElement>;
   @ViewChild('content', { static: true }) private content: ElementRef<HTMLElement>;
+  @ViewChild('revealSeedButton') private revealSeedButton?: ElementRef<HTMLButtonElement>;
+  @ViewChild('hideSeedButton') private hideSeedButton?: ElementRef<HTMLButtonElement>;
   private invokedDialog?: InvokedDialog;
   name = 'export-mnemonic';
   mnemonicPhrase = '';
@@ -99,6 +101,21 @@ export class ExportMnemonicComponent extends ModalComponent implements OnInit, O
       console.error(e);
       throw new Error('Failed to reveal social mnemonic');
     }
+  }
+
+  revealSeedWords(e: Event): void {
+    e.stopPropagation();
+    this.hideBlur = true;
+    this.changeDetector.detectChanges();
+    this.hideSeedButton?.nativeElement.focus({ preventScroll: true });
+  }
+
+  hideSeedWords(e?: Event): void {
+    e?.stopPropagation();
+    this.hideBlur = false;
+    window.getSelection()?.removeAllRanges();
+    this.changeDetector.detectChanges();
+    this.revealSeedButton?.nativeElement.focus({ preventScroll: true });
   }
 
   mouseOut(e: Event): void {

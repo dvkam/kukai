@@ -73,10 +73,20 @@ describe('ExportMnemonicComponent', () => {
 
     const revealButton = dialog.querySelector('button.seed-blur') as HTMLButtonElement;
     expect(revealButton).not.toBeNull();
+    revealButton.focus();
     revealButton.click();
     fixture.detectChanges();
 
     expect(dialog.textContent).toContain('alpha bravo charlie delta');
+    const hideButton = dialog.querySelector('button.confirm') as HTMLButtonElement;
+    expect(hideButton).not.toBeNull();
+    expect(document.activeElement).toBe(hideButton);
+    expect(dialog.contains(document.activeElement)).toBeTrue();
+
+    hideButton.click();
+    fixture.detectChanges();
+    expect(dialog.textContent).not.toContain('alpha bravo charlie delta');
+    expect(document.activeElement).toBe(dialog.querySelector('button.seed-blur'));
 
     const cancel = new Event('cancel', { cancelable: true });
     dialog.dispatchEvent(cancel);

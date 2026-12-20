@@ -9,14 +9,16 @@
     </div>
     <div *ngIf="isOpen" class="flex-column export-mnemonic">
       <div *ngIf="!!mnemonicPhrase" class="whitebox" (mouseleave)="mouseOut($event)"
-        (touchstart)="$event.stopPropagation(); this.hideBlur = true;" (touchend)="checkSelection($event)"
+        (touchstart)="$event.stopPropagation(); revealSeedWords($event)" (touchend)="checkSelection($event)"
         (mouseup)="checkSelection($event)">
         <span *ngIf="hideBlur">{{ mnemonicPhrase }}</span>
-        <button *ngIf="!hideBlur" type="button" class="flex-row seed-blur"
-          (click)="$event.stopPropagation(); this.hideBlur = true;">
+        <button #revealSeedButton *ngIf="!hideBlur" type="button" class="flex-row seed-blur"
+          (click)="revealSeedWords($event)">
           <span>CLICK HERE TO REVEAL YOUR SEED WORDS</span>
         </button>
       </div>
+      <button #hideSeedButton *ngIf="!!mnemonicPhrase && hideBlur" type="button" class="button confirm"
+        (click)="hideSeedWords($event)">Hide Seed Words</button>
       <p *ngIf="!!mnemonicPhrase" class="description red">
         <span *ngIf="isSelectedMnemonic" style="margin: 1rem 0" class="warning red">
           WARNING: Copying the seed words to your clipboard can result in sensitive leakage. The clipboard
