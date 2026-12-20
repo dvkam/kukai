@@ -31,6 +31,25 @@ describe('TokenService', () => {
   it('should be created', () => {
     expect(service).toBeTruthy();
   });
+
+  it('deduplicates forced metadata rechecks already in flight', async () => {
+    const tokenId = 'KT1TokenContract:0';
+    let resolveMetadata: (value: any) => void;
+    const metadataPromise = new Promise((resolve) => {
+      resolveMetadata = resolve;
+    });
+    const getTokenMetadata = spyOn(indexerService, 'getTokenMetadata').and.returnValue(metadataPromise as any);
+
+    await (service as any).searchMetadata(tokenId, true);
+    await (service as any).searchMetadata(tokenId, true);
+
+    expect(getTokenMetadata).toHaveBeenCalledTimes(1);
+    expect(service.queue).toEqual([]);
+
+    resolveMetadata(response);
+    await metadataPromise;
+    await Promise.resolve();
+  });
   /* deprecated
   describe('> Search metadata', async () => {
     beforeEach(() => {

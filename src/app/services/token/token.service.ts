@@ -92,6 +92,7 @@ export class TokenService {
   readonly unlockablesKey = 'unlockables';
   queue = [];
   workers = 0;
+  private metadataInFlight = new Set<string>();
 
   constructor(
     public indexerService: IndexerService,
@@ -284,7 +285,8 @@ export class TokenService {
     }
   }
   private async searchMetadata(tokenId: string, force = false) {
-    if ((!this.isKnownTokenId(tokenId) && !this.queue.includes(tokenId) && this.explore(tokenId)) || force) {
+    const shouldSearch = (!this.isKnownTokenId(tokenId) && this.explore(tokenId)) || force;
+    if (shouldSearch && !this.queue.includes(tokenId) && !this.metadataInFlight.has(tokenId)) {
       this.queue.push(tokenId);
       if (this.workers < 2) {
         this.startWorker();
@@ -295,6 +297,7 @@ export class TokenService {
     this.workers++;
     while (this.queue.length) {
       const tokenId = this.queue.shift();
+      this.metadataInFlight.add(tokenId);
       try {
         const a = tokenId.split(':');
         const contractAddress = a[0];
@@ -307,7 +310,10 @@ export class TokenService {
         }
         const metadata = await this.indexerService.getTokenMetadata(contractAddress, id, metadataSource);
         this.handleMetadata(metadata, contractAddress, id);
-      } catch (e) {}
+      } catch (e) {
+      } finally {
+        this.metadataInFlight.delete(tokenId);
+      }
     }
     this.workers--;
   }
