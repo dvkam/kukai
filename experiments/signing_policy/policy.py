@@ -158,8 +158,8 @@ def _looks_like_supported_chain_transaction(payload: bytes) -> str | None:
     # Tezos generic operation watermark (0x03) or block/endorsement (0x01/0x02).
     if len(payload) >= 34 and payload[0] == 0x03:
         return "tezos_watermarked_op"
-    # Tezos raw unsigned manager operation (32-byte branch + manager op tag 107..112).
-    if len(payload) >= 60 and payload[32] in (0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70):
+    # Tezos raw unsigned manager operation (32-byte branch + manager op tag 107..112 + implicit source curve tag 0x00..0x04).
+    if len(payload) >= 60 and payload[32] in (0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70) and payload[33] in (0x00, 0x01, 0x02, 0x03, 0x04):
         return "tezos_unsigned_op"
     # Solana versioned v0 transaction message (0x80 + 3-byte header + compact account count).
     if len(payload) >= 68 and payload[0] == 0x80:

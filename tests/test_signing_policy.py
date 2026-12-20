@@ -702,14 +702,36 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         xtz_ctx = _xtz_ctx()
         sol_ctx = _sol_ctx()
 
-        # ARB-01: EVM personal_sign UTF-8 allowed.
-        dec1 = evaluate_request(
+        # ARB-01: EVM personal_sign UTF-8 allowed (including >=60-byte messages with 'l' at byte 32).
+        for msg in (
+            b"Sign in to Kukai on 2026-12-20",
+            b"Sign in to Kukai wallet portal: login request for account 0x111111111111",
+        ):
+            dec1 = evaluate_request(
+                SigningRequest(
+                    kind="arbitrary_payload",
+                    chain_family="evm",
+                    chain_id="1",
+                    account=EVM_ACCOUNT,
+                    payload_bytes=msg,
+                    arbitrary_scheme="evm_personal_sign",
+                ),
+                eth_ctx,
+                _default_config(),
+                now=NOW,
+                reviewed_at=REVIEWED_AT,
+                expires_at=EXPIRES_AT,
+            )
+            self.assertEqual(dec1.verdict, "allow")
+
+        # Raw unsigned Tezos manager operation (branch + tag 0x6c + curve tag 0x00) is still refused.
+        dec_xtz_raw = evaluate_request(
             SigningRequest(
                 kind="arbitrary_payload",
                 chain_family="evm",
                 chain_id="1",
                 account=EVM_ACCOUNT,
-                payload_bytes=b"Sign in to Kukai on 2026-12-20",
+                payload_bytes=b"\x42" * 32 + b"\x6c\x00" + b"\x17" * 52,
                 arbitrary_scheme="evm_personal_sign",
             ),
             eth_ctx,
@@ -718,7 +740,8 @@ class SigningPolicyConformanceTests(unittest.TestCase):
             reviewed_at=REVIEWED_AT,
             expires_at=EXPIRES_AT,
         )
-        self.assertEqual(dec1.verdict, "allow")
+        self.assertEqual(dec_xtz_raw.verdict, "refuse")
+        self.assertEqual(dec_xtz_raw.reason, "disguised_transaction:tezos_unsigned_op")
 
         # ARB-02: Raw 32-byte binary or 64-hex hash refused.
         for raw_hash in (b"\xaa" * 32, b"0x" + b"ab" * 32):
