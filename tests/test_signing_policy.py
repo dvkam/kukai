@@ -836,14 +836,38 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         self.assertEqual(dec5.verdict, "refuse")
         self.assertEqual(dec5.reason, "disguised_transaction:tezos_watermarked_op")
 
-        # ARB-06 & ARB-07: Solana off-chain v0 allowed; disguised v0 tx refused.
+        # Truncated or trailing Tezos Micheline packed data is refused.
+        for bad_micheline in (
+            b"\x05\x01\x00\x00\x00\x10hi",
+            b"\x05\x01\x00\x00\x00\x05helloEXTRA",
+            b"\x05\x00\x80",
+        ):
+            dec_bad_xtz = evaluate_request(
+                SigningRequest(
+                    kind="arbitrary_payload",
+                    chain_family="tezos",
+                    chain_id=xtz_ctx.chain_id,
+                    account=XTZ_TZ1_SOURCE,
+                    payload_bytes=bad_micheline,
+                    arbitrary_scheme="tezos_micheline",
+                ),
+                xtz_ctx,
+                _default_config(),
+                now=NOW,
+                reviewed_at=REVIEWED_AT,
+                expires_at=EXPIRES_AT,
+            )
+            self.assertEqual(dec_bad_xtz.verdict, "refuse")
+            self.assertEqual(dec_bad_xtz.reason, "tezos_malformed_micheline_payload")
+
+        # ARB-06 & ARB-07: Solana off-chain v0 allowed; truncated/malformed off-chain and disguised v0 tx refused.
         dec6 = evaluate_request(
             SigningRequest(
                 kind="arbitrary_payload",
                 chain_family="solana",
                 chain_id="solana-mainnet",
                 account=SOL_ACCOUNT,
-                payload_bytes=b"\xffsolana offchain\x00\x00hello",
+                payload_bytes=b"\xffsolana offchain\x00\x00\x05\x00hello",
                 arbitrary_scheme="solana_sign_message",
             ),
             sol_ctx,
@@ -853,6 +877,30 @@ class SigningPolicyConformanceTests(unittest.TestCase):
             expires_at=EXPIRES_AT,
         )
         self.assertEqual(dec6.verdict, "allow")
+        self.assertEqual(dec6.display["text"], "hello")
+
+        for bad_offchain in (
+            b"\xffsolana offchain\x00\x00\x0a\x00hello",
+            b"\xffsolana offchain\x00\x00\x05\x00helloEXTRA",
+            b"\xffsolana offchain\x00\x00hello",
+        ):
+            dec_bad_sol = evaluate_request(
+                SigningRequest(
+                    kind="arbitrary_payload",
+                    chain_family="solana",
+                    chain_id="solana-mainnet",
+                    account=SOL_ACCOUNT,
+                    payload_bytes=bad_offchain,
+                    arbitrary_scheme="solana_sign_message",
+                ),
+                sol_ctx,
+                _default_config(),
+                now=NOW,
+                reviewed_at=REVIEWED_AT,
+                expires_at=EXPIRES_AT,
+            )
+            self.assertEqual(dec_bad_sol.verdict, "refuse")
+            self.assertEqual(dec_bad_sol.reason, "malformed_solana_offchain_message")
 
         dec7 = evaluate_request(
             SigningRequest(

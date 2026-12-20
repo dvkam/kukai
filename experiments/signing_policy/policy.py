@@ -630,6 +630,87 @@ def _validate_eip712_domain(
     }
 
 
+def _parse_micheline_node(data: bytes, offset: int, depth: int = 0) -> int | None:
+    """Validate complete Tezos Micheline binary encoding and return next offset, or None."""
+    if depth > 32 or offset >= len(data):
+        return None
+    tag = data[offset]
+    pos = offset + 1
+
+    if tag == 0x00:  # Zarith signed integer
+        if pos >= len(data):
+            return None
+        while data[pos] & 0x80:
+            pos += 1
+            if pos >= len(data):
+                return None
+        return pos + 1
+
+    if tag in (0x01, 0x0A):  # String or Bytes: 4-byte BE length + payload
+        if pos + 4 > len(data):
+            return None
+        length = struct.unpack_from(">I", data, pos)[0]
+        pos += 4
+        if pos + length > len(data):
+            return None
+        return pos + length
+
+    if tag == 0x02:  # Sequence: 4-byte BE byte length + packed child nodes
+        if pos + 4 > len(data):
+            return None
+        length = struct.unpack_from(">I", data, pos)[0]
+        pos += 4
+        end = pos + length
+        if end > len(data):
+            return None
+        while pos < end:
+            nxt = _parse_micheline_node(data, pos, depth + 1)
+            if nxt is None or nxt > end:
+                return None
+            pos = nxt
+        return end
+
+    if tag in (0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09):  # Prim forms
+        if pos >= len(data):
+            return None
+        pos += 1  # prim opcode
+        if tag in (0x05, 0x06):
+            nxt = _parse_micheline_node(data, pos, depth + 1)
+            if nxt is None:
+                return None
+            pos = nxt
+        elif tag in (0x07, 0x08):
+            for _ in range(2):
+                nxt = _parse_micheline_node(data, pos, depth + 1)
+                if nxt is None:
+                    return None
+                pos = nxt
+        elif tag == 0x09:
+            if pos + 4 > len(data):
+                return None
+            args_len = struct.unpack_from(">I", data, pos)[0]
+            pos += 4
+            args_end = pos + args_len
+            if args_end > len(data):
+                return None
+            while pos < args_end:
+                nxt = _parse_micheline_node(data, pos, depth + 1)
+                if nxt is None or nxt > args_end:
+                    return None
+                pos = nxt
+        if tag in (0x04, 0x06, 0x08, 0x09):
+            if pos + 4 > len(data):
+                return None
+            annots_len = struct.unpack_from(">I", data, pos)[0]
+            pos += 4
+            if pos + annots_len > len(data):
+                return None
+            pos += annots_len
+        return pos
+
+    return None
+
+
 def _evaluate_arbitrary_payload(
     request: SigningRequest,
 ) -> tuple[str | None, dict[str, Any]]:
@@ -664,18 +745,37 @@ def _evaluate_arbitrary_payload(
             return "tezos_non_micheline_payload_refused", {}
         if payload[1] > 0x0A:
             return "tezos_invalid_micheline_tag", {}
+        end = _parse_micheline_node(payload, 1)
+        if end != len(payload):
+            return "tezos_malformed_micheline_payload", {}
         return None, {"scheme": "tezos_micheline", "micheline_prefix": "05", "byte_len": len(payload)}
 
     if request.chain_family == "solana":
         if scheme not in (None, "solana_sign_message"):
             return "unsupported_arbitrary_scheme", {}
         if payload.startswith(_SOLANA_OFFCHAIN_PREFIX):
-            if len(payload) < len(_SOLANA_OFFCHAIN_PREFIX) + 2:
+            prefix_len = len(_SOLANA_OFFCHAIN_PREFIX)
+            # Spec v0: 16-byte prefix + 1-byte version (0) + 1-byte format (0=ASCII, 1=UTF-8)
+            # + 2-byte LE message length + exact message bytes.
+            if len(payload) < prefix_len + 5:
                 return "malformed_solana_offchain_message", {}
-            version = payload[len(_SOLANA_OFFCHAIN_PREFIX)]
+            version = payload[prefix_len]
             if version != 0x00:
                 return "unsupported_solana_offchain_version", {}
-            return None, {"scheme": "solana_offchain_v0", "byte_len": len(payload)}
+            msg_format = payload[prefix_len + 1]
+            if msg_format not in (0x00, 0x01):
+                return "malformed_solana_offchain_message", {}
+            msg_len = struct.unpack_from("<H", payload, prefix_len + 2)[0]
+            body = payload[prefix_len + 4 :]
+            if msg_len == 0 or len(body) != msg_len:
+                return "malformed_solana_offchain_message", {}
+            try:
+                text = body.decode("ascii" if msg_format == 0x00 else "utf-8")
+            except UnicodeDecodeError:
+                return "malformed_solana_offchain_message", {}
+            if _TEXT_FORBIDDEN_RE.search(text):
+                return "malicious_metadata", {}
+            return None, {"scheme": "solana_offchain_v0", "text": text, "byte_len": len(payload)}
         try:
             text = payload.decode("utf-8")
         except UnicodeDecodeError:
