@@ -220,6 +220,9 @@ export class CoordinatorService {
   }
   setBaseDelay(pkh: string, time: number) {
     const scheduleData: ScheduleData = this.scheduler.get(pkh);
+    if (!scheduleData || scheduleData.baseDelay === time) {
+      return;
+    }
     scheduleData.baseDelay = time;
     if (scheduleData.state === State.UpToDate) {
       this.setDelay(pkh, time);
