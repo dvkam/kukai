@@ -9,6 +9,7 @@
     "tests",
     "experiments/web_limits",
     "experiments/token_amounts",
+    "experiments/signing_policy",
     "experiments/browser-prf/run.py",
     "experiments/ed25519-signing/browser/run.py",
     "experiments/web-wallet-performance",
