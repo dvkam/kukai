@@ -133,7 +133,7 @@ export class CoordinatorService {
         const counter = this.scheduler.get(pkh).stateCounter;
         setTimeout(() => {
           // Failsafe
-          if (this.scheduler?.size && this.scheduler.get(pkh).stateCounter === counter) {
+          if (this.scheduler?.size && this.scheduler.get(pkh)?.stateCounter === counter) {
             console.log('Timeout from wait state');
             this.changeState(pkh, State.UpToDate);
           }
@@ -198,6 +198,10 @@ export class CoordinatorService {
       (err) => {
         console.log('Error in update()');
         console.error(err);
+        const scheduleData: ScheduleData = this.scheduler.get(pkh);
+        if (scheduleData) {
+          this.setDelay(pkh, scheduleData.baseDelay ?? this.defaultDelayActivity);
+        }
       }
     );
     schedule.update = update;
