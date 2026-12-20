@@ -19,6 +19,19 @@ export function wrapDialogFocus(event: KeyboardEvent): void {
   if (!controls.length) return;
   const first = controls[0];
   const last = controls[controls.length - 1];
+  const index = controls.indexOf(active);
+  if (index === -1) {
+    if (event.shiftKey) {
+      if (active === dialog || active.contains(first) || Boolean(active.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === dialog || Boolean(last.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      event.preventDefault();
+      first.focus();
+    }
+    return;
+  }
   if (active === (event.shiftKey ? first : last)) {
     event.preventDefault();
     (event.shiftKey ? last : first).focus();
