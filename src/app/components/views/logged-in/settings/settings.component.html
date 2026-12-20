@@ -143,6 +143,7 @@
   <!--<button class="rescan" (click)="rescan()">Rescan unknown tokens</button>-->
   <div class="button-wrapper">
     <button id="all" class="rescan" (click)="rescanAll()">Clear all token metadata</button>
-    <button *ngIf="canRevealMnemonic()" class="reveal-mnemonic" (click)="revealMnemonic()">Reveal Seed Words</button>  
+    <button #revealSeedButton *ngIf="canRevealMnemonic()" type="button" class="reveal-mnemonic" aria-haspopup="dialog"
+      (click)="revealMnemonic(revealSeedButton, back)">Reveal Seed Words</button>
   </div>
 </div>

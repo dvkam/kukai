@@ -12,7 +12,7 @@
         <ng-container *ngIf="isShowingCustom">
           <span>Address or domain of a registered baker</span>
           <div class="custom">
-            <input [(ngModel)]="customAddress" placeholder="Custom baker address" /><button class="button" (click)="stake({address: customAddress})">DELEGATE</button>
+            <input [(ngModel)]="customAddress" placeholder="Custom baker address" /><button #customDelegateButton type="button" class="button" (click)="stake({address: customAddress}, customDelegateButton)">DELEGATE</button>
           </div>
         </ng-container>
       </div>
@@ -25,7 +25,7 @@
           <span class="fee">SPLIT:&nbsp;<b class="value">{{ toPercent(delegate?.delegation.fee) }}</b></span>
           <span class="freespace" [class.insufficent]="delegate.delegation.freeSpace < balanceXTZ">SPACE:&nbsp;<b class="value">{{ round(delegate?.delegation.freeSpace) + ' tez' }}</b></span>
           <span class="estROI">EST REWARDS:&nbsp;<b class="value">{{ toPercent(delegate?.delegation.estimatedApy) }}</b></span>
-          <button *ngIf="delegate?.address !== activeAccount?.delegate" class="button" (click)="stake(delegate)">DELEGATE</button>
+          <button #delegateButton *ngIf="delegate?.address !== activeAccount?.delegate" type="button" class="button" (click)="stake(delegate, delegateButton)">DELEGATE</button>
           <span class="current" *ngIf="delegate?.address === activeAccount?.delegate">CURRENT</span>
         </div>
         <div class="flex-row delegate mobile">
@@ -36,7 +36,7 @@
             <span class="freespace" [class.insufficent]="delegate.delegation.freeSpace < balanceXTZ">SPACE:&nbsp;<b class="value">{{ round(delegate?.delegation.freeSpace) + ' tez' }}</b></span>
             <span class="estROI">EST REWARDS:&nbsp;<b class="value">{{ toPercent(delegate?.delegation.estimatedApy) }}</b></span>
           </div>
-          <button *ngIf="delegate?.address !== activeAccount?.delegate" class="button" (click)="stake(delegate)">DELEGATE</button>
+          <button #delegateButton *ngIf="delegate?.address !== activeAccount?.delegate" type="button" class="button" (click)="stake(delegate, delegateButton)">DELEGATE</button>
           <span class="current" *ngIf="delegate?.address === activeAccount?.delegate">CURRENT</span>
         </div>
       </ng-container>

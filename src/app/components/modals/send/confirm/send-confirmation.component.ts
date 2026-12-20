@@ -1,4 +1,4 @@
-import { ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, ViewChild } from '@angular/core';
 import { Component, OnInit, SimpleChanges } from '@angular/core';
 import { FullyPreparedTransaction, PrepareRequest } from '../../../misc/send/interfaces';
 import { TokenService } from '../../../../services/token/token.service';
@@ -16,7 +16,7 @@ import Big from 'big.js';
 import { ImplicitAccount, LedgerWallet, TorusWallet } from '../../../../services/wallet/wallet';
 import { InputValidationService } from '../../../../services/input-validation/input-validation.service';
 import { ModalComponent } from '../../modal.component';
-import type { DialogInvocation } from '../../invoked-dialog';
+import { InvokedDialog, type DialogInvocation } from '../../invoked-dialog';
 import { restoreInvokerFocus } from '../../modal-focus';
 import { Subscription } from 'rxjs';
 import { TezosDomainsService } from '../../../../services/tezos-domains/tezos-domains.service';
@@ -27,11 +27,14 @@ import { TzktService } from '../../../../services/indexer/tzkt/tzkt.service';
 @Component({
   selector: 'app-confirm-send',
   templateUrl: './send-confirmation.component.html',
-  styleUrls: ['../../../../../scss/components/modals/modal.scss'],
-  styles: ['.close { padding: 0; background: transparent; } .close:focus-visible { outline: 2px solid var(--base-blue-color); }']
+  styleUrls: ['../../../../../scss/components/modals/modal.scss', '../../../../../scss/components/modals/invoked-dialog.scss'],
+  styles: ['.close { padding: 0; background: transparent; }']
 })
 export class ConfirmSendComponent extends ModalComponent implements OnInit, OnChanges, OnDestroy {
-  @ViewChild('confirmHeading') private confirmHeading: ElementRef<HTMLHeadingElement>;
+  @ViewChild('dialog', { static: true }) private dialog: ElementRef<HTMLDialogElement>;
+  @ViewChild('content', { static: true }) private content: ElementRef<HTMLElement>;
+  @ViewChild('confirmHeading', { static: true }) private confirmHeading: ElementRef<HTMLHeadingElement>;
+  private invokedDialog?: InvokedDialog;
   private returnFocus?: DialogInvocation['focusAfterClose'];
   @Input() confirmRequest: PrepareRequest = null;
   @Output() operationResponse = new EventEmitter();
@@ -44,6 +47,7 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
 
   customGasLimit = '';
   customStorageLimit = '';
+  customFee = '';
 
   schema = undefined;
   parameters: any = null;
@@ -75,7 +79,7 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
     public walletService: WalletService,
     private estimateService: EstimateService,
     private operationService: OperationService,
-    private messageService: MessageService,
+    public messageService: MessageService,
     private coordinatorService: CoordinatorService,
     private lookupService: LookupService,
     private ledgerService: LedgerService,
@@ -83,12 +87,15 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
     public tezosDomainService: TezosDomainsService,
     public tokenBalanceService: TokenBalancesService,
     private subjectService: SubjectService,
-    private tzktService: TzktService
+    private tzktService: TzktService,
+    private changeDetector: ChangeDetectorRef
   ) {
-    super();
+    super(changeDetector);
   }
 
-  ngOnInit(): void {}
+  ngOnInit(): void {
+    this.invokedDialog = new InvokedDialog(this.dialog.nativeElement, this.content.nativeElement);
+  }
   ngOnChanges(changes: SimpleChanges): void {
     if (changes?.confirmRequest?.currentValue) {
       this.reset(true);
@@ -115,7 +122,9 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
     }
   }
   ngOnDestroy(): void {
+    this.invokedDialog?.close();
     this.subscriptions.unsubscribe();
+    this.syncSub?.unsubscribe();
     this.returnFocus = undefined;
     super.ngOnDestroy();
   }
@@ -123,18 +132,15 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
     this.customGasLimit = data?.customGasLimit;
     this.customStorageLimit = data?.customStorageLimit;
     this.returnFocus = data?.returnFocus;
-    super.open();
-    if (data?.focusFromPrepare) {
-      requestAnimationFrame(() => {
-        if (this.isOpen && ModalComponent.currentModel.value.data === data) {
-          this.confirmHeading?.nativeElement.focus({ preventScroll: true });
-        }
-      });
-    }
+    this.isOpen = true;
+    this.changeDetector.detectChanges();
+    this.invokedDialog?.open();
+    this.confirmHeading?.nativeElement.focus({ preventScroll: true });
   }
 
-  override close(): void {
-    super.close();
+  override close(restoreFocus = false): void {
+    this.invokedDialog?.close({ restoreFocus });
+    this.isOpen = false;
     this.returnFocus = undefined;
   }
   async init(): Promise<void> {
@@ -611,8 +617,12 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
     }
   }
   closeModalAction(emit: string = null): void {
+    if (!this.isOpen) return;
     const returnFocus = this.returnFocus;
-    ModalComponent.currentModel.next({ name: '', data: null });
+    this.close(emit === null && !returnFocus);
+    if (ModalComponent.currentModel.value.name === this.name) {
+      ModalComponent.currentModel.next({ name: '', data: null });
+    }
     this.operationResponse.emit(emit);
     this.reset();
     if (emit === null && returnFocus) restoreInvokerFocus(returnFocus);
@@ -631,6 +641,7 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
 
     this.customGasLimit = '';
     this.customStorageLimit = '';
+    this.customFee = '';
 
     this.token = null;
     this.domain = undefined;

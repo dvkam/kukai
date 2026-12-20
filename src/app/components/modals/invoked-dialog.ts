@@ -1,7 +1,7 @@
 import { restoreInvokerFocus } from './modal-focus';
 
 export interface DialogInvocation {
-  invoker: HTMLButtonElement;
+  invoker: HTMLElement;
   invokerBounds?: DOMRectReadOnly;
   trackInvoker?: boolean;
   focusAfterClose?: readonly (HTMLElement | undefined)[];

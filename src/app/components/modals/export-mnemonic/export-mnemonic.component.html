@@ -1,18 +1,21 @@
-<div [style.display]="!isOpen ? 'none' : ''" class="flex-column kukai-modal">
-  <div class="content">
+<dialog #dialog inert class="flex-column kukai-modal invoked-dialog" walletDialog="invoked"
+  dialogLabelledBy="export-mnemonic-title" (dialogDismiss)="closeModal(false)">
+  <div #content class="content">
     <div class="flex-column top">
-      <div class="flex-row button close" (click)="closeModal()"><img class="x"
-          src="../../../assets/img/close-btn-x.png" /></div>
-      <h1 class="title">Reveal Seed Words</h1>
+      <button #closeButton autofocus type="button" class="flex-row close" aria-label="Close" (click)="closeModal(true)">
+        <img class="x" src="../../../assets/img/close-btn-x.png" alt="" />
+      </button>
+      <h1 id="export-mnemonic-title" class="title">Reveal Seed Words</h1>
     </div>
-    <div class="flex-column export-mnemonic">
+    <div *ngIf="isOpen" class="flex-column export-mnemonic">
       <div *ngIf="!!mnemonicPhrase" class="whitebox" (mouseout)="mouseOut($event)"
         (touchstart)="$event.stopPropagation(); this.hideBlur = true;" (touchend)="checkSelection($event)"
-        (click)="$event.stopPropagation()" (mouseup)="checkSelection($event)">
-        {{ mnemonicPhrase }}<div *ngIf="!hideBlur" class="flex-row seed-blur"
+        (mouseup)="checkSelection($event)">
+        <span *ngIf="hideBlur">{{ mnemonicPhrase }}</span>
+        <button *ngIf="!hideBlur" type="button" class="flex-row seed-blur"
           (click)="$event.stopPropagation(); this.hideBlur = true;">
           <span>CLICK HERE TO REVEAL YOUR SEED WORDS</span>
-        </div>
+        </button>
       </div>
       <p *ngIf="!!mnemonicPhrase" class="description red">
         <span *ngIf="isSelectedMnemonic" style="margin: 1rem 0" class="warning red">
@@ -23,25 +26,27 @@
       </p>
       <div *ngIf="!mnemonicPhrase && !isSocialWallet" class="flex-column bottom">
         <div class="seperator"></div>
-        <div class="label">
+        <label class="label" for="export-mnemonic-password">
           ENTER YOUR PASSWORD TO REVEAL
-        </div>
-        <span [style.visibility]="!pwdInvalid ? 'hidden' : ''" [style.margin]="!pwdInvalid ? '0' : ''"
+        </label>
+        <span id="export-mnemonic-error" role="alert" [style.visibility]="!pwdInvalid ? 'hidden' : ''" [style.margin]="!pwdInvalid ? '0' : ''"
           class="label danger">{{ this.pwdInvalid }}</span>
-        <input [(ngModel)]="pwd" autocomplete="current-password" placeholder="Password" class="text password"
-          type="password" (input)="this.pwdInvalid = ''" (change)="this.pwdInvalid = ''"
+        <input id="export-mnemonic-password" [(ngModel)]="pwd" autocomplete="current-password" placeholder="Password" class="text password"
+          type="password" [attr.aria-invalid]="pwdInvalid ? 'true' : null"
+          [attr.aria-describedby]="pwdInvalid ? 'export-mnemonic-error' : null"
+          (input)="this.pwdInvalid = ''" (change)="this.pwdInvalid = ''"
           (keydown.enter)='!messageService.spinnerOn ? reveal() : null'>
-        <button class="button confirm" (click)="!messageService.spinnerOn ? reveal() : null">Continue</button>
+        <button type="button" class="button confirm" (click)="!messageService.spinnerOn ? reveal() : null">Continue</button>
       </div>
       <div *ngIf="!mnemonicPhrase && isSocialWallet" class="flex-column bottom">
         <div class="seperator"></div>
         <div class="label">
           AUTHENTICATE TO ACCESS YOUR SEED WORDS
         </div>
-        <span [style.visibility]="!pwdInvalid ? 'hidden' : ''" [style.margin]="0"
+        <span id="export-mnemonic-social-error" role="alert" [style.visibility]="!pwdInvalid ? 'hidden' : ''" [style.margin]="0"
           class="label danger">{{ this.pwdInvalid }}</span>
-        <button class="button confirm" (click)="revealSocial()">Continue</button>
+        <button type="button" class="button confirm" (click)="revealSocial()">Continue</button>
       </div>
     </div>
   </div>
-</div>
+</dialog>

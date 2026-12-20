@@ -22,7 +22,8 @@
         </div>
         <span>QR</span>
       </button>
-      <button type="button" *ngIf="walletService.isHdWallet() || walletService.isLedgerWallet()" class="flex-column button" (click)="newAccount();isOpen = false">
+      <button #addAccountTrigger type="button" *ngIf="walletService.isHdWallet() || walletService.isLedgerWallet()" class="flex-column button"
+        aria-label="Add account" aria-haspopup="dialog" (click)="openAddAccount(addAccountTrigger)">
         <div class="wrapper">
           <img alt="" class="icon" src="../../../../assets/img/add-blue.svg" />
         </div>
