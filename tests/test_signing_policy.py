@@ -11,6 +11,7 @@ from experiments.signing_policy.policy import (
     UINT256_MAX,
     ZERO_EVM_ADDRESS,
     ActiveContext,
+    IosConfirmation,
     NameResolutionRead,
     PolicyConfig,
     SigningRequest,
@@ -18,6 +19,7 @@ from experiments.signing_policy.policy import (
     TezosProtocolCapabilities,
     classify_request,
     evaluate_request,
+    sign_ios_confirmation,
     verify_approval,
 )
 from experiments.token_amounts.policy import Asset, Read
@@ -52,6 +54,8 @@ XTZ_KT1_SPENDER = "KT1PWx2mnDueood7fEmfbBDKx1D9BAnnXitn"
 BLOCK_HASH = b"\xb1" * 32
 RESULT_HASH = b"\xc2" * 32
 SESSION_ID = b"\x33" * 32
+IOS_DEVICE_ID = "ios-enclave-device-1"
+IOS_DEVICE_KEY = b"\x9e" * 32
 
 
 def _evm_ctx(chain_id: str = "1", epoch: int = 8) -> ActiveContext:
@@ -152,6 +156,7 @@ def _default_config(**overrides) -> PolicyConfig:
                 ("8453", EVM_CURATED_DELEGATE.lower()),
             }
         ),
+        enrolled_ios_devices={IOS_DEVICE_ID: IOS_DEVICE_KEY},
         known_recipient_networks={
             EVM_RECIPIENT.lower(): frozenset({"1"}),
         },
@@ -1007,16 +1012,67 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         ).digest()
         self.assertEqual(approval.digest, expected_digest)
 
-        # Missing or wrong iOS confirmation refuses.
+        # Missing, unenrolled, wrong-generation, wrong-digest, or forged iOS confirmation refuses.
         self.assertEqual(verify_approval(approval, req, ctx, cfg, now=NOW), (False, "ios_confirmation_required"))
+        valid_ios = sign_ios_confirmation(
+            device_id=IOS_DEVICE_ID,
+            device_key=IOS_DEVICE_KEY,
+            device_generation=ctx.device_generation,
+            approval_digest=approval.digest,
+        )
         self.assertEqual(
-            verify_approval(approval, req, ctx, cfg, now=NOW, ios_confirmation_digest=b"\x00" * 32),
-            (False, "ios_confirmation_required"),
+            verify_approval(
+                approval,
+                req,
+                ctx,
+                cfg,
+                now=NOW,
+                ios_confirmation=replace(valid_ios, device_id="unknown-ios-device"),
+            ),
+            (False, "ios_device_not_enrolled"),
+        )
+        self.assertEqual(
+            verify_approval(
+                approval,
+                req,
+                ctx,
+                cfg,
+                now=NOW,
+                ios_confirmation=replace(valid_ios, device_generation=ctx.device_generation - 1),
+            ),
+            (False, "ios_device_generation_mismatch"),
+        )
+        self.assertEqual(
+            verify_approval(
+                approval,
+                req,
+                ctx,
+                cfg,
+                now=NOW,
+                ios_confirmation=replace(valid_ios, approval_digest=b"\x00" * 32),
+            ),
+            (False, "ios_confirmation_digest_mismatch"),
+        )
+        self.assertEqual(
+            verify_approval(
+                approval,
+                req,
+                ctx,
+                cfg,
+                now=NOW,
+                ios_confirmation=IosConfirmation(
+                    device_id=IOS_DEVICE_ID,
+                    device_generation=ctx.device_generation,
+                    approval_digest=approval.digest,
+                    authenticator=b"\x00" * 32,
+                ),
+            ),
+            (False, "ios_confirmation_invalid_authenticator"),
         )
 
-        # Valid iOS confirmation succeeds within half-open interval [reviewed_at, expires_at).
+        # Valid enrolled iOS confirmation succeeds within half-open interval [reviewed_at, expires_at).
         self.assertEqual(
-            verify_approval(approval, req, ctx, cfg, now=REVIEWED_AT, ios_confirmation_digest=approval.digest),
+            verify_approval(approval, req, ctx, cfg, now=REVIEWED_AT, ios_confirmation=valid_ios),
             (True, "ok"),
         )
         self.assertEqual(
@@ -1026,25 +1082,25 @@ class SigningPolicyConformanceTests(unittest.TestCase):
                 ctx,
                 cfg,
                 now=EXPIRES_AT - 1,
-                ios_confirmation_digest=approval.digest,
+                ios_confirmation=valid_ios,
             ),
             (True, "ok"),
         )
 
         # Expiry boundaries.
         self.assertEqual(
-            verify_approval(approval, req, ctx, cfg, now=EXPIRES_AT, ios_confirmation_digest=approval.digest),
+            verify_approval(approval, req, ctx, cfg, now=EXPIRES_AT, ios_confirmation=valid_ios),
             (False, "approval_expired"),
         )
         self.assertEqual(
-            verify_approval(approval, req, ctx, cfg, now=REVIEWED_AT - 1, ios_confirmation_digest=approval.digest),
+            verify_approval(approval, req, ctx, cfg, now=REVIEWED_AT - 1, ios_confirmation=valid_ios),
             (False, "approval_not_yet_valid"),
         )
 
         # Selection epoch change (switching away and back) rejects.
         self.assertEqual(
             verify_approval(
-                approval, req, replace(ctx, selection_epoch=9), cfg, now=NOW, ios_confirmation_digest=approval.digest
+                approval, req, replace(ctx, selection_epoch=9), cfg, now=NOW, ios_confirmation=valid_ios
             ),
             (False, "approval_binding_mismatch"),
         )
@@ -1052,7 +1108,7 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         # Post-simulation block/result change rejects.
         changed_sim_req = replace(req, simulations=_sims(ctx, payload, result_hash=b"\xdd" * 32))
         self.assertEqual(
-            verify_approval(approval, changed_sim_req, ctx, cfg, now=NOW, ios_confirmation_digest=approval.digest),
+            verify_approval(approval, changed_sim_req, ctx, cfg, now=NOW, ios_confirmation=valid_ios),
             (False, "approval_binding_mismatch"),
         )
 
@@ -1064,7 +1120,7 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         ):
             self.assertEqual(
                 verify_approval(
-                    approval, req, replace(ctx, **ctx_delta), cfg, now=NOW, ios_confirmation_digest=approval.digest
+                    approval, req, replace(ctx, **ctx_delta), cfg, now=NOW, ios_confirmation=valid_ios
                 ),
                 (False, "approval_binding_mismatch"),
             )

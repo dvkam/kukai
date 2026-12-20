@@ -49,6 +49,7 @@ DecisionVerdict = Literal["allow", "allow_with_warnings", "refuse"]
 SimulationStatus = Literal["success", "failed", "unavailable"]
 
 DOMAIN_SEPARATOR = b"kukai-signing-policy-v1\x00"
+IOS_CONFIRM_DOMAIN = b"kukai-ios-confirm-v1\x00"
 MAX_APPROVAL_LIFETIME_SECS = 120
 DEFAULT_MAX_SIMULATION_AGE_SECS = 30
 UINT256_MAX = (1 << 256) - 1
@@ -271,10 +272,19 @@ class NameResolutionRead:
 
 
 @dataclass(frozen=True)
+class IosConfirmation:
+    device_id: str
+    device_generation: int
+    approval_digest: bytes
+    authenticator: bytes
+
+
+@dataclass(frozen=True)
 class PolicyConfig:
     curated_tokens: frozenset[Asset] = frozenset()
     curated_spenders: frozenset[tuple[str, str]] = frozenset()  # (chain_id, normalized_addr)
     curated_eip7702_delegates: frozenset[tuple[str, str]] = frozenset()
+    enrolled_ios_devices: dict[str, bytes] = field(default_factory=dict)  # device_id -> auth key
     known_recipient_networks: dict[str, frozenset[str]] = field(default_factory=dict)
     raw_token_caps: dict[Asset, int] = field(default_factory=dict)
     web_native_limit_units: int = 100
@@ -1193,6 +1203,31 @@ def evaluate_request(
     )
 
 
+def sign_ios_confirmation(
+    *,
+    device_id: str,
+    device_key: bytes,
+    device_generation: int,
+    approval_digest: bytes,
+) -> IosConfirmation:
+    """Create an enrolled-device authenticated iOS confirmation over an approval digest."""
+    msg = b"".join(
+        (
+            IOS_CONFIRM_DOMAIN,
+            _encode_lp_str(device_id),
+            struct.pack(">Q", device_generation),
+            approval_digest,
+        )
+    )
+    mac = hmac.new(device_key, msg, hashlib.sha3_256).digest()
+    return IosConfirmation(
+        device_id=device_id,
+        device_generation=device_generation,
+        approval_digest=approval_digest,
+        authenticator=mac,
+    )
+
+
 def verify_approval(
     approval: ApprovalRecord,
     request: SigningRequest,
@@ -1200,7 +1235,7 @@ def verify_approval(
     config: PolicyConfig,
     *,
     now: int,
-    ios_confirmation_digest: bytes | None = None,
+    ios_confirmation: IosConfirmation | None = None,
 ) -> tuple[bool, str]:
     """Re-evaluate request against current context and simulation, verifying exact binding."""
     if (
@@ -1228,10 +1263,27 @@ def verify_approval(
     if not hmac.compare_digest(rechecked.approval.digest, approval.digest):
         return False, "approval_binding_mismatch"
 
-    if (rechecked.requires_ios or approval.requires_ios) and (
-        not isinstance(ios_confirmation_digest, bytes)
-        or not hmac.compare_digest(ios_confirmation_digest, approval.digest)
-    ):
-        return False, "ios_confirmation_required"
+    if rechecked.requires_ios or approval.requires_ios:
+        if not isinstance(ios_confirmation, IosConfirmation):
+            return False, "ios_confirmation_required"
+        device_key = config.enrolled_ios_devices.get(ios_confirmation.device_id)
+        if not isinstance(device_key, bytes) or len(device_key) < 32:
+            return False, "ios_device_not_enrolled"
+        if ios_confirmation.device_generation != current_context.device_generation:
+            return False, "ios_device_generation_mismatch"
+        if not isinstance(ios_confirmation.approval_digest, bytes) or not hmac.compare_digest(
+            ios_confirmation.approval_digest, approval.digest
+        ):
+            return False, "ios_confirmation_digest_mismatch"
+        expected = sign_ios_confirmation(
+            device_id=ios_confirmation.device_id,
+            device_key=device_key,
+            device_generation=current_context.device_generation,
+            approval_digest=approval.digest,
+        )
+        if not isinstance(ios_confirmation.authenticator, bytes) or not hmac.compare_digest(
+            ios_confirmation.authenticator, expected.authenticator
+        ):
+            return False, "ios_confirmation_invalid_authenticator"
 
     return True, "ok"
