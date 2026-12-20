@@ -285,11 +285,12 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
 
   closeModalAction(emit: string = null): void {
     const wasOpen = this.isOpen;
+    const hasPendingOperations = this.operations.length > 0;
     this.close(emit === null);
     if (ModalComponent.currentModel.value.name === this.name) {
       ModalComponent.currentModel.next({ name: '', data: null });
     }
-    if (wasOpen || emit !== null) this.operationResponse.emit(emit);
+    if (wasOpen || hasPendingOperations || emit !== null) this.operationResponse.emit(emit);
     this.reset();
   }
   closeModal(): void {
