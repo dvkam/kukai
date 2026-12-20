@@ -67,6 +67,7 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
   password = '';
   pwdInvalid = '';
   advancedForm = false;
+  isSubmitting = false;
   name = 'confirm-send';
   token = null;
   domain = undefined;
@@ -382,7 +383,9 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
     }
   }
   async inject(): Promise<void> {
+    if (this.isSubmitting) return;
     if (this.walletService.isLedgerWallet()) {
+      this.isSubmitting = true;
       await this.broadCastLedgerTransaction();
       this.sendResponse = null;
       ModalComponent.currentModel.next({ name: '', data: null });
@@ -391,6 +394,7 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
         this.messageService.addError('Invalid fee');
         return;
       }
+      this.isSubmitting = true;
       const pwd = this.password;
       this.password = '';
       this.messageService.startSpinner('Signing transaction...');
@@ -406,6 +410,7 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
         await this.sendTransaction(keys);
         ModalComponent.currentModel.next({ name: '', data: null });
       } else {
+        this.isSubmitting = false;
         this.messageService.stopSpinner();
         if (this.walletService.wallet instanceof TorusWallet) {
           this.pwdInvalid = `Authorization failed`;
@@ -618,6 +623,7 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
   }
   closeModalAction(emit: string = null): void {
     if (!this.isOpen) return;
+    if (emit === null && (this.isSubmitting || this.messageService.spinnerOn)) return;
     const returnFocus = this.returnFocus;
     this.close(emit === null && !returnFocus);
     if (ModalComponent.currentModel.value.name === this.name) {
@@ -662,6 +668,7 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
     this.pwdInvalid = '';
     this.advancedForm = false;
     this.externalReq = false;
+    this.isSubmitting = false;
   }
   counter(i: number) {
     return new Array(i);
