@@ -82,7 +82,7 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
         takeUntilDestroyed()
       )
       .subscribe(() => {
-        if (this.isOpen) this.closeModal(false, false);
+        if (this.isOpen) this.closeModalAction(false, false);
       });
   }
 
@@ -391,10 +391,10 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
     this.exportService.downloadOperationData(this.sendResponse.payload.unsignedOperation, false);
   }
 
-  closeModalAction(animate = true): void {
-    if (!this.isOpen) return;
+  closeModalAction(animate = true, restoreFocus = true): void {
+    if (!this.isOpen || this.messageService.spinnerOn) return;
     this.operationResponse.emit(null);
-    this.closeModal(animate, true);
+    this.closeModal(animate, restoreFocus);
   }
 
   closeModal(animate = false, restoreFocus = false): void {
