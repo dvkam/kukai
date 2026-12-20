@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 BASE = 'https://kukai.api.tzkt.io/v1'
 USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36'
 
-TOKEN_BALANCE_FIELDS = 'balance,token.contract.address,token.tokenId'
+TOKEN_BALANCE_FIELDS = 'balance,token.contract.address,token.tokenId,token.standard'
 TOKEN_TRANSFER_FIELDS = 'token.contract.address,token.tokenId,from.address,to.address,transactionId,amount,timestamp'
 TRANSACTION_LOOKUP_FIELDS = 'id,hash,block'
 
@@ -50,7 +50,7 @@ def fetch(path):
         encoding = response.headers.get('content-encoding')
         result = {
             'status': response.status,
-            'wire_bytes': len(body),
+            'compressed_body_bytes': len(body),
             'encoding': encoding,
             'elapsed_ms': elapsed_ms,
         }
@@ -66,7 +66,7 @@ def endpoint_result(path):
         rows = result['json'] if isinstance(result['json'], list) else [result['json']]
         return {
             'status': result['status'],
-            'wire_bytes': result['wire_bytes'],
+            'compressed_body_bytes': result['compressed_body_bytes'],
             'raw_bytes': result['raw_bytes'],
             'encoding': result['encoding'],
             'elapsed_ms': result['elapsed_ms'],
@@ -87,8 +87,8 @@ def transaction_ids(token_transfers):
     return ids
 
 
-def sum_wire(results, names):
-    return sum(results[name].get('wire_bytes', 0) for name in names)
+def sum_compressed_bodies(results, names):
+    return sum(results[name].get('compressed_body_bytes', 0) for name in names)
 
 
 def reduction(current, candidate):
@@ -120,7 +120,7 @@ def measure_account(label, address):
             f'/operations/transactions?id.in={joined}&{select_values(TRANSACTION_LOOKUP_FIELDS)}'
         )
     else:
-        empty = {'status': None, 'wire_bytes': 0, 'raw_bytes': 0, 'encoding': None, 'elapsed_ms': 0, 'rows': 0}
+        empty = {'status': None, 'compressed_body_bytes': 0, 'raw_bytes': 0, 'encoding': None, 'elapsed_ms': 0, 'rows': 0}
         endpoints['transaction_lookup_current'] = empty
         endpoints['transaction_lookup_values_candidate'] = dict(empty)
 
@@ -134,11 +134,11 @@ def measure_account(label, address):
         ('steady_refresh', steady_current_names, steady_candidate_names),
         ('changed_refresh', changed_current_names, changed_candidate_names),
     ]:
-        current = sum_wire(endpoints, current_names)
-        candidate = sum_wire(endpoints, candidate_names)
+        current = sum_compressed_bodies(endpoints, current_names)
+        candidate = sum_compressed_bodies(endpoints, candidate_names)
         groups[name] = {
-            'current_wire_bytes': current,
-            'candidate_wire_bytes': candidate,
+            'current_compressed_body_bytes': current,
+            'candidate_compressed_body_bytes': candidate,
             'reduction_percent': reduction(current, candidate),
         }
 
@@ -158,13 +158,13 @@ def print_report(results):
                 print(f'{name:38} ERROR {result["error"]}')
             else:
                 print(
-                    f'{name:38} wire {result["wire_bytes"]:9d} raw {result["raw_bytes"]:9d} '
+                    f'{name:38} compressed {result["compressed_body_bytes"]:9d} raw {result["raw_bytes"]:9d} '
                     f'rows {result["rows"]:4d} encoding {result["encoding"]}'
                 )
         for name, group in account['groups'].items():
             print(
-                f'{name:38} current {group["current_wire_bytes"]:9d} '
-                f'candidate {group["candidate_wire_bytes"]:9d} reduction {group["reduction_percent"]}%'
+                f'{name:38} current {group["current_compressed_body_bytes"]:9d} '
+                f'candidate {group["candidate_compressed_body_bytes"]:9d} reduction {group["reduction_percent"]}%'
             )
 
 
