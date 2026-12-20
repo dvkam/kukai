@@ -42,6 +42,8 @@ export enum MetadataSource {
 export class TzktService implements Indexer {
   tokenBalanceCache = {};
   readonly TZKT_TOKEN_QUERY_SIZE: number = 10000;
+  private readonly TOKEN_BALANCE_FIELDS = 'balance,token.contract.address,token.tokenId';
+  private readonly TOKEN_TRANSFER_FIELDS = 'token.contract.address,token.tokenId,from.address,to.address,transactionId,amount,timestamp';
   Tezos: TezosToolkit;
 
   constructor(private subjectService: SubjectService) {
@@ -81,13 +83,51 @@ export class TzktService implements Indexer {
     return records;
   }
 
+  private selectedValues(fields: string): string {
+    return `select.values=${encodeURIComponent(fields)}`;
+  }
+
+  private readTokenBalanceRow(row: any): any {
+    if (!Array.isArray(row)) {
+      return row;
+    }
+    return {
+      balance: row[0],
+      token: {
+        contract: { address: row[1] },
+        tokenId: row[2]
+      }
+    };
+  }
+
+  private readTokenTransferRow(row: any): any {
+    if (!Array.isArray(row)) {
+      return row;
+    }
+    return {
+      token: {
+        contract: { address: row[0] },
+        tokenId: row[1]
+      },
+      from: row[2] == null ? undefined : { address: row[2] },
+      to: row[3] == null ? undefined : { address: row[3] },
+      transactionId: row[4],
+      amount: row[5],
+      timestamp: row[6]
+    };
+  }
+
   async getHashAndBlockByIds(transactionIds: number[], signal?: AbortSignal): Promise<any> {
     if (!transactionIds?.length) {
       return {};
     }
-    const transactions = await this.fetchRecords(`${CONSTANTS.API_URL}/operations/transactions?id.in=${transactionIds.join(',')}`, signal);
+    const transactions = await this.fetchRecords(
+      `${CONSTANTS.API_URL}/operations/transactions?id.in=${transactionIds.join(',')}&${this.selectedValues('id,hash,block')}`,
+      signal
+    );
     const result = {};
-    for (const transaction of transactions) {
+    for (const row of transactions) {
+      const transaction = Array.isArray(row) ? { id: row[0], hash: row[1], block: row[2] } : row;
       if (transaction?.id && transaction.hash && transaction.block) {
         result[`t${transaction.id}`] = { hash: transaction.hash, block: transaction.block };
       }
@@ -232,7 +272,12 @@ export class TzktService implements Indexer {
           .filter((obj) => obj)
       );
     const unknownTokenIds: string[] = [];
-    const tokenTxs = await this.fetchRecords(`${CONSTANTS.API_URL}/tokens/transfers?anyof.from.to=${address}&limit=20&offset=0&sort.desc=id`, signal);
+    const tokenTxs = (
+      await this.fetchRecords(
+        `${CONSTANTS.API_URL}/tokens/transfers?anyof.from.to=${address}&limit=20&offset=0&sort.desc=id&${this.selectedValues(this.TOKEN_TRANSFER_FIELDS)}`,
+        signal
+      )
+    ).map((row) => this.readTokenTransferRow(row));
     const tokenArr = [];
     const opIds = [];
     for (let i = 0; i < tokenTxs.length; ++i) {
@@ -306,6 +351,15 @@ export class TzktService implements Indexer {
     if (!(meta && (meta.name || meta.symbol) && !isNaN(meta.decimals) && meta.decimals >= 0) || metadataSource === MetadataSource.TaquitoOnly) {
       meta = null;
     }
+    if (!meta && metadataSource !== MetadataSource.TaquitoOnly) {
+      const tzktToken = await this.getTokenMetadataWithTzkt(contractAddress, id);
+      if (tzktToken?.metadata) {
+        meta = tzktToken.metadata;
+        tokenType = tzktToken.standard === 'fa1.2' ? 'FA1.2' : 'FA2';
+        this.normalizeMetadata(meta, contractAddress, id);
+        this.filterMetadata(meta);
+      }
+    }
     if (!meta && metadataSource !== MetadataSource.TzktOnly && CONSTANTS.MAINNET) {
       console.debug('fallback on taquito', { contractAddress, id });
       meta = await this.getTokenMetadataWithTaquito(contractAddress, id);
@@ -326,6 +380,26 @@ export class TzktService implements Indexer {
     }
     return { ...meta, tokenType };
   }
+
+  private async getTokenMetadataWithTzkt(contractAddress: string, id: string): Promise<any> {
+    try {
+      const fields = 'contract.address,tokenId,standard,metadata';
+      const rows = await this.fetchRecords(`${CONSTANTS.API_URL}/tokens?contract=${contractAddress}&tokenId=${id}&limit=1&${this.selectedValues(fields)}`);
+      const row = rows[0];
+      if (!Array.isArray(row)) {
+        return row;
+      }
+      return {
+        contract: { address: row[0] },
+        tokenId: row[1],
+        standard: row[2],
+        metadata: row[3]
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
   async getTokenMetadataWithTaquito(contractAddress, id) {
     try {
       const contract = await this.Tezos.contract.at(contractAddress, tzip12);
@@ -350,10 +424,14 @@ export class TzktService implements Indexer {
   }
   async getAllTokenBalances(address: string, signal?: AbortSignal): Promise<Array<Token>> {
     const fetchToken = async (offset: number): Promise<Array<any>> => {
-      const records = await this.fetchRecords(
-        `${CONSTANTS.API_URL}/tokens/balances?account=${address}&offset=${offset}&limit=${this.TZKT_TOKEN_QUERY_SIZE}&balance.ne=0`,
-        signal
-      );
+      const records = (
+        await this.fetchRecords(
+          `${CONSTANTS.API_URL}/tokens/balances?account=${address}&offset=${offset}&limit=${this.TZKT_TOKEN_QUERY_SIZE}&balance.ne=0&${this.selectedValues(
+            this.TOKEN_BALANCE_FIELDS
+          )}`,
+          signal
+        )
+      ).map((row) => this.readTokenBalanceRow(row));
       if (records.length === this.TZKT_TOKEN_QUERY_SIZE) {
         return [...records, ...(await fetchToken(offset + this.TZKT_TOKEN_QUERY_SIZE))];
       }

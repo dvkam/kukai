@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { TzktService } from './tzkt.service';
+import { MetadataSource, TzktService } from './tzkt.service';
 import { storageMock, contractMetadataBigMapMock, tokenMetadataBigMapMock, contractIpfsMock, tokenIpfsMock, expectedResult } from './tzkt.mock';
 import { CONSTANTS } from '../../../../environments/environment';
 import { ImplicitAccount, WatchWallet } from '../../wallet/wallet';
@@ -24,7 +24,7 @@ describe('TzktService', () => {
   it('preserves unknown token order and duplicates when checking known metadata', async () => {
     const address = 'tz1Account';
     const contract = 'KT1TokenContract';
-    const row = (tokenId: string, balance: string) => ({ token: { contract: { address: contract }, tokenId }, balance });
+    const row = (tokenId: string, balance: string) => [balance, contract, tokenId];
     const balances = [row('2', '1'), row('0', '3'), row('1', '5'), row('2', '8')];
     spyOn(window, 'fetch').and.returnValues(Promise.resolve(Response.json({ address, balance: 10, counter: 1 })), Promise.resolve(Response.json(balances)));
 
@@ -40,10 +40,81 @@ describe('TzktService', () => {
     ]);
   });
 
+  it('reads selected token balance values', async () => {
+    const address = 'tz1Account';
+    const contract = 'KT1TokenContract';
+    const fetchResponse = spyOn(window, 'fetch').and.returnValues(
+      Promise.resolve(Response.json({ address, balance: 10, counter: 1 })),
+      Promise.resolve(Response.json([['3', contract, '0']]))
+    );
+
+    const result = await service.accountInfo(address, []);
+
+    expect(result.tokens).toEqual([{ tokenId: `${contract}:0`, balance: '3' }]);
+    expect(fetchResponse.calls.argsFor(0)[0]).toContain('/accounts/');
+    expect(fetchResponse.calls.argsFor(1)[0]).toContain('select.values=');
+  });
+
+  it('keeps large selected balance strings and ignores malformed rows', async () => {
+    const address = 'tz1Account';
+    const contract = 'KT1TokenContract';
+    const largeBalance = '123456789012345678901234567890';
+    spyOn(window, 'fetch').and.returnValues(
+      Promise.resolve(Response.json({ address, balance: 10, counter: 1 })),
+      Promise.resolve(
+        Response.json([
+          [largeBalance, contract, '0'],
+          ['1', contract],
+          ['2', null, '1']
+        ])
+      )
+    );
+
+    const result = await service.accountInfo(address, []);
+
+    expect(result.tokens).toEqual([{ tokenId: `${contract}:0`, balance: largeBalance }]);
+  });
+
+  it('fetches token metadata from TzKT when the balance row has none', async () => {
+    const contract = 'KT1TokenContract';
+    const metadata = { name: 'Token', symbol: 'TOK', decimals: '6' };
+    const fetchResponse = spyOn(window, 'fetch').and.resolveTo(Response.json([[contract, '0', 'fa1.2', metadata]]));
+
+    const result = await service.getTokenMetadata(contract, '0', MetadataSource.TzktOnly);
+
+    expect(result).toEqual(jasmine.objectContaining({ name: 'Token', symbol: 'TOK', decimals: '6', tokenType: 'FA1.2' }));
+    expect(fetchResponse.calls.argsFor(0)[0]).toContain('/tokens?contract=');
+    expect(fetchResponse.calls.argsFor(0)[0]).toContain('select.values=');
+  });
+
   it('rejects a failed token transfer read even when the native operations list is empty', async () => {
     const fetchResponse = spyOn(window, 'fetch').and.returnValues(Promise.resolve(new Response('[]')), Promise.resolve(new Response('[]', { status: 503 })));
     await expectAsync(service.getOperations('tz1Account', [], new WatchWallet())).toBeRejected();
     expect(fetchResponse).toHaveBeenCalledTimes(2);
+  });
+
+  it('maps selected token transfer values and transaction lookups', async () => {
+    const address = 'tz1Account';
+    const contract = 'KT1TokenContract';
+    spyOn(window, 'fetch').and.returnValues(
+      Promise.resolve(Response.json([])),
+      Promise.resolve(Response.json([[contract, '0', 'tz1Sender', address, 123, '1000', '2024-01-01T00:00:00Z']])),
+      Promise.resolve(Response.json([[123, 'opHash', 'blockHash']]))
+    );
+
+    const result = await service.getOperations(address, [], new WatchWallet());
+
+    expect(result.unknownTokenIds).toEqual([`${contract}:0`]);
+    expect(result.operations).toEqual([
+      jasmine.objectContaining({
+        tokenId: `${contract}:0`,
+        amount: '1000',
+        hash: 'opHash',
+        block: 'blockHash',
+        source: { address: 'tz1Sender' },
+        destination: { address }
+      })
+    ]);
   });
 
   it('returns empty activity for valid operation kinds intentionally filtered by the wallet', async () => {

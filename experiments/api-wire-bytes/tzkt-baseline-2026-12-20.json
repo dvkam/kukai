@@ -1,0 +1,336 @@
+{
+  "measured_at": "2026-12-20T02:49:38.369598+00:00",
+  "base_url": "https://kukai.api.tzkt.io/v1",
+  "git_commit": "471a5ba71c35f082da66492439dcc6cbd3620c21",
+  "metric": "compressed response body bytes; excludes headers, TLS/TCP overhead, static assets and media",
+  "accounts": [
+    {
+      "label": "empty",
+      "address": "tz1aUxrUek1tSCP4pTPLrSNhYGSMdwyzuYTb",
+      "endpoints": {
+        "account_detail_current": {
+          "status": 200,
+          "wire_bytes": 85,
+          "raw_bytes": 85,
+          "encoding": null,
+          "elapsed_ms": 715.9,
+          "rows": 1
+        },
+        "balances_current": {
+          "status": 200,
+          "wire_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 711.6,
+          "rows": 0
+        },
+        "balances_values_candidate": {
+          "status": 200,
+          "wire_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 734.7,
+          "rows": 0
+        },
+        "operations_current": {
+          "status": 200,
+          "wire_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 713.0,
+          "rows": 0
+        },
+        "transfers_current": {
+          "status": 200,
+          "wire_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 822.9,
+          "rows": 0
+        },
+        "transfers_values_candidate": {
+          "status": 200,
+          "wire_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 728.3,
+          "rows": 0
+        },
+        "transaction_lookup_current": {
+          "status": null,
+          "wire_bytes": 0,
+          "raw_bytes": 0,
+          "encoding": null,
+          "elapsed_ms": 0,
+          "rows": 0
+        },
+        "transaction_lookup_values_candidate": {
+          "status": null,
+          "wire_bytes": 0,
+          "raw_bytes": 0,
+          "encoding": null,
+          "elapsed_ms": 0,
+          "rows": 0
+        }
+      },
+      "groups": {
+        "steady_refresh": {
+          "current_wire_bytes": 107,
+          "candidate_wire_bytes": 107,
+          "reduction_percent": 0.0
+        },
+        "changed_refresh": {
+          "current_wire_bytes": 131,
+          "candidate_wire_bytes": 131,
+          "reduction_percent": 0.0
+        }
+      }
+    },
+    {
+      "label": "small",
+      "address": "tz2UGCaWcno2p8KnneQEuaVYQwynPGu4kDSu",
+      "endpoints": {
+        "account_detail_current": {
+          "status": 200,
+          "wire_bytes": 637,
+          "raw_bytes": 1462,
+          "encoding": "gzip",
+          "elapsed_ms": 733.9,
+          "rows": 1
+        },
+        "balances_current": {
+          "status": 200,
+          "wire_bytes": 20758,
+          "raw_bytes": 68668,
+          "encoding": "gzip",
+          "elapsed_ms": 888.9,
+          "rows": 31
+        },
+        "balances_values_candidate": {
+          "status": 200,
+          "wire_bytes": 827,
+          "raw_bytes": 1563,
+          "encoding": "gzip",
+          "elapsed_ms": 734.9,
+          "rows": 31
+        },
+        "operations_current": {
+          "status": 200,
+          "wire_bytes": 2544,
+          "raw_bytes": 14590,
+          "encoding": "gzip",
+          "elapsed_ms": 744.1,
+          "rows": 20
+        },
+        "transfers_current": {
+          "status": 200,
+          "wire_bytes": 14161,
+          "raw_bytes": 44894,
+          "encoding": "gzip",
+          "elapsed_ms": 753.1,
+          "rows": 20
+        },
+        "transfers_values_candidate": {
+          "status": 200,
+          "wire_bytes": 1382,
+          "raw_bytes": 3268,
+          "encoding": "gzip",
+          "elapsed_ms": 741.8,
+          "rows": 20
+        },
+        "transaction_lookup_current": {
+          "status": 200,
+          "wire_bytes": 4343,
+          "raw_bytes": 16994,
+          "encoding": "gzip",
+          "elapsed_ms": 718.8,
+          "rows": 20
+        },
+        "transaction_lookup_values_candidate": {
+          "status": 200,
+          "wire_bytes": 1846,
+          "raw_bytes": 2541,
+          "encoding": "gzip",
+          "elapsed_ms": 811.3,
+          "rows": 20
+        }
+      },
+      "groups": {
+        "steady_refresh": {
+          "current_wire_bytes": 21395,
+          "candidate_wire_bytes": 1464,
+          "reduction_percent": 93.16
+        },
+        "changed_refresh": {
+          "current_wire_bytes": 42443,
+          "candidate_wire_bytes": 7236,
+          "reduction_percent": 82.95
+        }
+      }
+    },
+    {
+      "label": "medium",
+      "address": "tz1N9VWmcoARa9uzDdKqGx62r7gwujhNsgB3",
+      "endpoints": {
+        "account_detail_current": {
+          "status": 200,
+          "wire_bytes": 647,
+          "raw_bytes": 1461,
+          "encoding": "gzip",
+          "elapsed_ms": 709.2,
+          "rows": 1
+        },
+        "balances_current": {
+          "status": 200,
+          "wire_bytes": 139693,
+          "raw_bytes": 687504,
+          "encoding": "gzip",
+          "elapsed_ms": 1442.1,
+          "rows": 401
+        },
+        "balances_values_candidate": {
+          "status": 200,
+          "wire_bytes": 2941,
+          "raw_bytes": 21308,
+          "encoding": "gzip",
+          "elapsed_ms": 710.2,
+          "rows": 401
+        },
+        "operations_current": {
+          "status": 200,
+          "wire_bytes": 1520,
+          "raw_bytes": 15093,
+          "encoding": "gzip",
+          "elapsed_ms": 730.6,
+          "rows": 20
+        },
+        "transfers_current": {
+          "status": 200,
+          "wire_bytes": 7506,
+          "raw_bytes": 35789,
+          "encoding": "gzip",
+          "elapsed_ms": 732.9,
+          "rows": 20
+        },
+        "transfers_values_candidate": {
+          "status": 200,
+          "wire_bytes": 551,
+          "raw_bytes": 3362,
+          "encoding": "gzip",
+          "elapsed_ms": 733.5,
+          "rows": 20
+        },
+        "transaction_lookup_current": {
+          "status": 200,
+          "wire_bytes": 1604,
+          "raw_bytes": 15135,
+          "encoding": "gzip",
+          "elapsed_ms": 712.8,
+          "rows": 20
+        },
+        "transaction_lookup_values_candidate": {
+          "status": 200,
+          "wire_bytes": 545,
+          "raw_bytes": 2541,
+          "encoding": "gzip",
+          "elapsed_ms": 811.2,
+          "rows": 20
+        }
+      },
+      "groups": {
+        "steady_refresh": {
+          "current_wire_bytes": 140340,
+          "candidate_wire_bytes": 3588,
+          "reduction_percent": 97.44
+        },
+        "changed_refresh": {
+          "current_wire_bytes": 150970,
+          "candidate_wire_bytes": 6204,
+          "reduction_percent": 95.89
+        }
+      }
+    },
+    {
+      "label": "large",
+      "address": "tz1ZQNJ2jb7WcoYjFaSsboAC6YUs1T577A95",
+      "endpoints": {
+        "account_detail_current": {
+          "status": 200,
+          "wire_bytes": 751,
+          "raw_bytes": 1634,
+          "encoding": "gzip",
+          "elapsed_ms": 712.5,
+          "rows": 1
+        },
+        "balances_current": {
+          "status": 200,
+          "wire_bytes": 979610,
+          "raw_bytes": 3921474,
+          "encoding": "gzip",
+          "elapsed_ms": 1991.7,
+          "rows": 2024
+        },
+        "balances_values_candidate": {
+          "status": 200,
+          "wire_bytes": 14509,
+          "raw_bytes": 108753,
+          "encoding": "gzip",
+          "elapsed_ms": 769.0,
+          "rows": 2024
+        },
+        "operations_current": {
+          "status": 200,
+          "wire_bytes": 3307,
+          "raw_bytes": 14370,
+          "encoding": "gzip",
+          "elapsed_ms": 2314.3,
+          "rows": 20
+        },
+        "transfers_current": {
+          "status": 200,
+          "wire_bytes": 7530,
+          "raw_bytes": 35682,
+          "encoding": "gzip",
+          "elapsed_ms": 1983.8,
+          "rows": 20
+        },
+        "transfers_values_candidate": {
+          "status": 200,
+          "wire_bytes": 588,
+          "raw_bytes": 3368,
+          "encoding": "gzip",
+          "elapsed_ms": 2074.8,
+          "rows": 20
+        },
+        "transaction_lookup_current": {
+          "status": 200,
+          "wire_bytes": 1725,
+          "raw_bytes": 15256,
+          "encoding": "gzip",
+          "elapsed_ms": 806.3,
+          "rows": 20
+        },
+        "transaction_lookup_values_candidate": {
+          "status": 200,
+          "wire_bytes": 549,
+          "raw_bytes": 2541,
+          "encoding": "gzip",
+          "elapsed_ms": 720.5,
+          "rows": 20
+        }
+      },
+      "groups": {
+        "steady_refresh": {
+          "current_wire_bytes": 980361,
+          "candidate_wire_bytes": 15260,
+          "reduction_percent": 98.44
+        },
+        "changed_refresh": {
+          "current_wire_bytes": 992923,
+          "candidate_wire_bytes": 19704,
+          "reduction_percent": 98.02
+        }
+      }
+    }
+  ]
+}
