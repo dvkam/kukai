@@ -102,7 +102,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   private async updateDelegateName(address?: string): Promise<void> {
     const version = ++this.delegateNameVersion;
     if (this.delegateNameAddress !== address) {
-      this.delegateName = '';
+      this.delegateName = this.shortAddress(address);
     }
     this.delegateNameAddress = address;
     const name = await this.getDelegateName(address);
@@ -166,9 +166,10 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   async getDelegateName(address: string): Promise<string> {
-    return address
-      ? (await this.delegateService.resolveDelegateByAddress(address))?.name ??
-          address.substring(0, 7) + '...' + address.substring(address.length - 4, address.length)
-      : address;
+    return address ? (await this.delegateService.resolveDelegateByAddress(address))?.name ?? this.shortAddress(address) : address;
+  }
+
+  private shortAddress(address?: string): string {
+    return address ? address.substring(0, 7) + '...' + address.substring(address.length - 4) : '';
   }
 }

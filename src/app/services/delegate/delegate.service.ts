@@ -11,7 +11,7 @@ export class DelegateService {
   public delegates = new BehaviorSubject<any>([]);
   private delegatesLoaded = false;
   private delegatesFetch: Promise<void> | null = null;
-  private readonly delegateReadTimeoutMs = 2000;
+  private readonly delegateReadTimeoutMs = 10000;
   private delegateCache = new Map<string, any>();
   private delegateReads = new Map<string, Promise<any>>();
 
@@ -47,7 +47,7 @@ export class DelegateService {
       return;
     }
     if (CONSTANTS.MAINNET) {
-      if (this.delegatesFetch || (!force && this.delegatesLoaded)) {
+      if (!force && (this.delegatesFetch || this.delegatesLoaded)) {
         return;
       }
       const request = fetch(`${this.bb}/bakers`)

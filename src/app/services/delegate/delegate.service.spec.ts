@@ -239,6 +239,47 @@ describe('[ DelegateService ]', () => {
     }
   });
 
+  it('should reload the baker list while a request is stalled and load it again after a failure', async () => {
+    const originalMainnet = CONSTANTS.MAINNET;
+    CONSTANTS.MAINNET = true;
+    try {
+      const baker = { address: 'tz1P6WKJu2rcbxKiKRZHKQKmKrpC9TfW1AwM', name: 'TzC - BakeBuddy #1' };
+      const fetchSpy = spyOn(window, 'fetch').and.returnValue(new Promise<Response>(() => {}));
+
+      service.getDelegates();
+      fetchSpy.and.resolveTo(new Response('', { status: 500 }));
+      service.getDelegates(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      await (service as any).delegatesFetch;
+      fetchSpy.and.resolveTo(new Response(JSON.stringify([baker]), { status: 200 }));
+      service.getDelegates();
+      await (service as any).delegatesFetch;
+
+      expect(fetchSpy).toHaveBeenCalledTimes(3);
+      expect(service.delegates.value).toEqual([baker]);
+    } finally {
+      CONSTANTS.MAINNET = originalMainnet;
+    }
+  });
+
+  it('should ask again after a failed baker lookup but remember an unlisted baker', async () => {
+    const originalMainnet = CONSTANTS.MAINNET;
+    CONSTANTS.MAINNET = true;
+    try {
+      const address = 'tz1irJKkXS2DBWkU1NnmFQx1c1L7pbGg4yhk';
+      const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('', { status: 500 }));
+
+      expect(await service.resolveDelegateByAddress(address)).toBeNull();
+      fetchSpy.and.resolveTo(new Response('null', { status: 200 }));
+      expect(await service.resolveDelegateByAddress(address)).toBeNull();
+      expect(await service.resolveDelegateByAddress(address)).toBeNull();
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      CONSTANTS.MAINNET = originalMainnet;
+    }
+  });
+
   /** Broken in 1.3.0 update
 	it('should update all delegates', () => {
 		walletsrv.wallet.accounts = accounts;
