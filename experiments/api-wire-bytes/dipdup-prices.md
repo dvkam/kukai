@@ -10,10 +10,10 @@ python3 experiments/api-wire-bytes/measure_dipdup_prices.py --output experiments
 
 | Wallet shape | Legacy unfiltered per poll | Contract-filtered per poll | Reduction | Hourly savings at 12 polls |
 | --- | ---: | ---: | ---: | ---: |
-| zero tokens | 14,878 B | 0 B | 100.00% | 178,536 B |
-| small (33 unique contracts) | 14,878 B | 2,216 B | 85.11% | 151,944 B |
-| medium (28 unique contracts) | 14,878 B | 2,011 B | 86.48% | 154,404 B |
-| large (88 unique contracts) | 14,878 B | 4,252 B | 71.42% | 127,512 B |
+| zero tokens | 14,876 B | 0 B | 100.00% | 178,512 B |
+| small (33 unique contracts) | 14,876 B | 2,095 B | 85.92% | 153,372 B |
+| medium (28 unique contracts) | 14,876 B | 1,890 B | 87.29% | 155,832 B |
+| large (88 unique contracts) | 14,876 B | 4,131 B | 72.23% | 128,940 B |
 
-The same snapshot measured the optimized but unfiltered server-side-selection query at 12,049 B per poll, so contract filtering accounts for most of the reduction even if a caller bypasses the coordinator. Exact `(address,tokenId)` filtering was also measured and rejected for these account shapes: request bodies scale with every held NFT token id and reached 2,423 B, 17,787 B and 98,389 B total per poll for small, medium and large respectively. Contract filtering is a deliberately larger but much cheaper superset for NFT-heavy wallets. A zero-token or non-mainnet wallet sends no DipDup request. Newly discovered held contracts still trigger a filtered refresh outside the five-minute schedule so price and NFT/fungible classification do not wait for the next periodic poll.
+The same snapshot measured the optimized but unfiltered server-side-selection query at 11,930 B per poll, so contract filtering accounts for most of the reduction even if a caller bypasses the coordinator. Exact `(address,tokenId)` filtering was also measured and rejected for these account shapes: request bodies scale with every held NFT token id and reached 2,302 B, 17,666 B and 98,268 B total per poll for small, medium and large respectively. Contract filtering is a deliberately larger but much cheaper superset for NFT-heavy wallets. A zero-token or non-mainnet wallet sends no DipDup request. Newly discovered held contracts still trigger a filtered refresh outside the five-minute schedule so price and NFT/fungible classification do not wait for the next periodic poll.
 

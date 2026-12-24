@@ -34,27 +34,23 @@ LEGACY_QUERY = '''{
 
 
 def optimized_query(contracts=None, offset=0):
-    where = '{}' if contracts is None else '{address: {_in: ' + json.dumps(contracts, separators=(',', ':')) + '}}'
-    return '''{
-            token(where: ''' + where + f''' order_by: {{id: asc}} offset: {offset} limit: 1000) {{
-              address,
-              tokenId,
-              exchanges(where: {{_not: {{name: {{_eq: "lb"}}}}}} order_by: {{sharesTotal: desc_nulls_last}} limit: 1) {{
-                midPrice
-              }}
-      }}}}'''
+    where = '{}' if contracts is None else '{address:{_in:' + json.dumps(contracts, separators=(',', ':')) + '}}'
+    return (
+        '{token(where:'
+        + where
+        + f',order_by:{{id:asc}},offset:{offset},limit:1000)'
+        + '{address,tokenId,exchanges(where:{_not:{name:{_eq:"lb"}}},order_by:{sharesTotal:desc_nulls_last},limit:1){midPrice}}}'
+    )
 
 
 def exact_id_query(token_ids):
-    where = '{id: {_in: ' + json.dumps(token_ids, separators=(',', ':')) + '}}'
-    return '''{
-            token(where: ''' + where + ''' order_by: {id: asc} offset: 0 limit: 1000) {
-              address,
-              tokenId,
-              exchanges(where: {_not: {name: {_eq: "lb"}}} order_by: {sharesTotal: desc_nulls_last} limit: 1) {
-                midPrice
-              }
-      }}'''
+    where = '{id:{_in:' + json.dumps(token_ids, separators=(',', ':')) + '}}'
+    return (
+        '{token(where:'
+        + where
+        + ',order_by:{id:asc},offset:0,limit:1000)'
+        + '{address,tokenId,exchanges(where:{_not:{name:{_eq:"lb"}}},order_by:{sharesTotal:desc_nulls_last},limit:1){midPrice}}}'
+    )
 
 
 def read_response(response):
@@ -64,7 +60,7 @@ def read_response(response):
 
 
 def post_graphql(query):
-    request_body = json.dumps({'query': query}).encode()
+    request_body = json.dumps({'query': query}, separators=(',', ':')).encode()
     request = urllib.request.Request(
         DIPDUP,
         data=request_body,
