@@ -46,21 +46,30 @@ def get(url):
 
 
 def validate_explore(payload):
-    environment = payload.get('data', {}).get('environment', {})
-    mainnet = environment.get('mainnet', {})
-    ghostnet = environment.get('ghostnet', {})
-    return all(
-        isinstance(section.get(key), list)
-        for section in (mainnet, ghostnet)
-        for key in ('blockList', 'contractAliases', 'model3DAllowList')
-    ) and isinstance(payload.get('signature'), str)
+    try:
+        environment = payload.get('data', {}).get('environment', {})
+        mainnet = environment.get('mainnet', {})
+        ghostnet = environment.get('ghostnet', {})
+        return all(
+            isinstance(section.get(key), list)
+            for section in (mainnet, ghostnet)
+            for key in ('blockList', 'contractAliases', 'model3DAllowList')
+        ) and isinstance(payload.get('signature'), str)
+    except (AttributeError, TypeError):
+        return False
 
 
 def validate_discover(payload):
+    if not isinstance(payload, dict):
+        return False
     categories = payload.get('data')
     return (
         isinstance(categories, list)
-        and any(isinstance(category.get('items'), list) and category.get('items') for category in categories if category.get('title') == 'All')
+        and any(
+            isinstance(category, dict) and isinstance(category.get('items'), list) and category.get('items')
+            for category in categories
+            if isinstance(category, dict) and category.get('title') == 'All'
+        )
         and isinstance(payload.get('signature'), str)
     )
 
@@ -88,13 +97,23 @@ def main():
             'signature': explore['json'].get('signature'),
         }
     )
+    discover_categories = discover['json'].get('data') if isinstance(discover['json'], dict) else None
+    if isinstance(discover_categories, list):
+        all_items = next(
+            (
+                category.get('items')
+                for category in discover_categories
+                if isinstance(category, dict) and category.get('title') == 'All'
+            ),
+            None,
+        )
+    else:
+        all_items = None
     discover.update(
         {
             'schema_valid': validate_discover(discover['json']),
-            'signature': discover['json'].get('signature'),
-            'all_item_count': len(
-                next(category['items'] for category in discover['json']['data'] if category.get('title') == 'All')
-            ),
+            'signature': discover['json'].get('signature') if isinstance(discover['json'], dict) else None,
+            'all_item_count': len(all_items) if isinstance(all_items, list) else None,
         }
     )
     for measurement in measurements.values():

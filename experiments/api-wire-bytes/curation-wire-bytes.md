@@ -1,6 +1,6 @@
 # Kukai curation polling wire bytes
 
-Measurement snapshot: `curation-2026-12-24.json` (2026-12-24T20:19:50Z), produced by `measure_curation.py` against the production mainnet Kukai curation endpoints.
+Measurement snapshot: `curation-2026-12-24.json`, produced by `measure_curation.py` against the production mainnet Kukai curation endpoints.
 
 The metric is exact compressed response-body bytes as received with `Accept-Encoding: gzip`. Both requests are GETs without request bodies. Request headers, HTTP/2 HPACK, TLS/TCP framing, browser cache behavior, static assets, media, and WebSockets are excluded. Eliminating a request also removes its request headers, so the response-body-only reductions are conservative for total wire bytes.
 
