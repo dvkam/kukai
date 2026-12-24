@@ -142,16 +142,21 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
     this.prepareOperations();
   }
   async estimateFees(): Promise<boolean> {
+    let res;
     await this.messageService.startSpinner();
-    await this.estimateService.preLoadData(this.account.pkh, this.account.pk);
-    const res = await this.estimateService
-      .estimateOperations(structuredClone(this.externalRequest.operationRequest.operationDetails), this.account.pkh)
-      .catch((e) => {
-        console.error(e);
-        this.messageService.addError(e?.message);
-        return null;
-      });
-    await this.messageService.stopSpinner();
+    try {
+      await this.estimateService.preLoadData(this.account.pkh, this.account.pk);
+      res = await this.estimateService
+        .estimateOperations(structuredClone(this.externalRequest.operationRequest.operationDetails), this.account.pkh)
+        .catch((e) => {
+          console.error(e);
+          this.messageService.addError(e?.message);
+          return null;
+        });
+    } finally {
+      // Dialogs cannot be dismissed while the spinner is on, so it must never stay on.
+      await this.messageService.stopSpinner();
+    }
     if (res) {
       this.defaultFee = res;
       console.log('Default fee values', this.defaultFee);
@@ -284,6 +289,7 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
   }
 
   closeModalAction(emit: string = null): void {
+    if (emit === null && this.isOpen && this.messageService.spinnerOn) return;
     const wasOpen = this.isOpen;
     const hasPendingOperations = this.operations.length > 0;
     this.close(emit === null);

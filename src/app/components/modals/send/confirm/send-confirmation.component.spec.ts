@@ -135,4 +135,19 @@ describe('ConfirmSendComponent', () => {
 
     expect(emitted).toEqual(['ooTestHash']);
   });
+
+  it('emits null rejection exactly once when dismissed via Escape while idle', () => {
+    const fixture = TestBed.createComponent(ConfirmSendComponent);
+    const component = fixture.componentInstance;
+    const emitted: any[] = [];
+    component.operationResponse.subscribe((val) => emitted.push(val));
+    fixture.detectChanges();
+
+    const dialog = openConfirmDialog(fixture);
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    fixture.detectChanges();
+
+    expect(dialog.open).toBeFalse();
+    expect(emitted).toEqual([null]);
+  });
 });

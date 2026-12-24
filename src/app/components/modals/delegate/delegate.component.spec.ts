@@ -100,4 +100,34 @@ describe('DelegateComponent', () => {
     expect(dialog.open).toBeFalse();
     expect(document.activeElement).toBe(fallback);
   });
+
+  it('emits null rejection on Escape when idle, and blocks dismissal while signing is in flight', () => {
+    const fixture = TestBed.createComponent(DelegateComponent);
+    const component = fixture.componentInstance;
+    const emitted: any[] = [];
+    component.operationResponse.subscribe((val) => emitted.push(val));
+    fixture.detectChanges();
+
+    ModalComponent.currentModel.next({
+      name: 'delegate-confirm',
+      data: {
+        delegate: { address: 'tz1Baker', name: 'Baker' },
+        invocation: { invoker, focusAfterClose: [invoker, fallback] }
+      }
+    });
+    fixture.detectChanges();
+
+    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+    component.messageService.spinnerOn = true;
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    fixture.detectChanges();
+    expect(dialog.open).toBeTrue();
+    expect(emitted).toEqual([]);
+
+    component.messageService.spinnerOn = false;
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    fixture.detectChanges();
+    expect(dialog.open).toBeFalse();
+    expect(emitted).toEqual([null]);
+  });
 });

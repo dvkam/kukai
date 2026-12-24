@@ -201,6 +201,7 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
     }
   }
   async ledgerSign(): Promise<void> {
+    if (this.messageService.spinnerOn) return;
     const keys = await this.walletService.getKeys('', this.activeAccount.pkh);
     if (keys) {
       this.messageService.startSpinner('');

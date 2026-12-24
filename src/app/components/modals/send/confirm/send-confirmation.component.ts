@@ -370,6 +370,7 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
     }
   }
   async ledgerRetry(): Promise<void> {
+    if (this.messageService.spinnerOn) return;
     if (!this.inputValidationService.fee(this.getTotalFee().toString())) {
       this.messageService.addError('Invalid fee');
       return;

@@ -159,7 +159,7 @@ export class SignExprComponent extends ModalComponent implements OnInit, OnChang
     this.isOpen = false;
   }
   rejectSigning(): void {
-    if (!this.isOpen && !this.signRequest) return;
+    if ((!this.isOpen && !this.signRequest) || this.messageService.spinnerOn) return;
     this.closeModal(true);
     this.signResponse.emit(null);
   }

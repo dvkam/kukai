@@ -61,4 +61,25 @@ describe('SignExprComponent', () => {
     expect(dialog.open).toBeFalse();
     expect(emitted).toEqual([null]);
   });
+
+  it('ignores Escape and Close while a signature is pending so a rejection is never followed by an approval', () => {
+    const fixture = TestBed.createComponent(SignExprComponent);
+    const component = fixture.componentInstance;
+    const emitted: any[] = [];
+    component.signResponse.subscribe((val) => emitted.push(val));
+    const request = { payload: '0501000000026869' };
+    component.signRequest = request;
+    component.ngOnChanges({ signRequest: new SimpleChange(undefined, request, false) });
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+
+    component.messageService.spinnerOn = true;
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    (dialog.querySelector('button.close') as HTMLButtonElement).click();
+    expect(dialog.open).toBeTrue();
+    expect(emitted).toEqual([]);
+
+    component.acceptSigning('edsig');
+    expect(emitted).toEqual(['edsig']);
+  });
 });
