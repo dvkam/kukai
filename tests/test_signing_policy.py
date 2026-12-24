@@ -2153,6 +2153,62 @@ class SigningPolicyBypassRegressionTest(unittest.TestCase):
         decision = self._evaluate(self._typed("Mail", nested))
         self.assertEqual((decision.verdict, decision.reason), ("refuse", "invalid_eip712_message"))
 
+    def _unlimited_approve(self) -> SigningRequest:
+        payload = b"\x02" + b"\x11" * 80
+        return SigningRequest(
+            kind="erc20_approve",
+            chain_family="evm",
+            chain_id="1",
+            account=EVM_ACCOUNT,
+            payload_bytes=payload,
+            spender=EVM_UNKNOWN_SPENDER,
+            grant_amount=UINT256_MAX,
+            simulations=_sims(_evm_ctx(), payload),
+        )
+
+    def test_extra_fields_do_not_lift_a_grant_refusal(self) -> None:
+        approve = self._unlimited_approve()
+        delegate = "0x5555555555555555555555555555555555555555"
+        self.assertIn(("1", delegate), _default_config().curated_eip7702_delegates)
+        for reason, request in (
+            ("unlimited_grant_unknown_spender", approve),
+            ("eip7702_combined_request_unsupported", replace(approve, eip7702_authorizations=((1, delegate),))),
+            ("unexpected_eip712_fields", replace(approve, eip712_message={"allowed": False})),
+        ):
+            with self.subTest(reason=reason):
+                decision = self._evaluate(request)
+                self.assertEqual((decision.verdict, decision.reason), ("refuse", reason))
+
+    def test_declared_revocation_must_grant_nothing(self) -> None:
+        for value, expected in ((0, "allow"), (5, "refuse"), (UINT256_MAX, "refuse")):
+            with self.subTest(value=value):
+                message = {
+                    "owner": EVM_ACCOUNT,
+                    "spender": EVM_UNKNOWN_SPENDER,
+                    "value": value,
+                    "nonce": 0,
+                    "deadline": NOW + 100,
+                }
+                decision = self._evaluate(replace(self._typed("Permit", message), grant_revocation=True))
+                self.assertEqual(decision.verdict, expected)
+
+    def test_permit_inside_nested_arrays_is_not_an_ordinary_message(self) -> None:
+        permit = {"owner": EVM_ACCOUNT, "spender": EVM_UNKNOWN_SPENDER, "value": 5, "nonce": 0, "deadline": NOW + 100}
+        messages: list[dict[str, object]] = [{"a": [permit]}, {"a": [[permit]]}, {"a": [{"b": [[permit]]}]}]
+        for message in messages:
+            with self.subTest(message=message):
+                decision = self._evaluate(self._typed("Order", message))
+                self.assertEqual((decision.verdict, decision.reason), ("refuse", "invalid_grant_spender"))
+
+    def test_malformed_typed_data_is_refused_without_an_exception(self) -> None:
+        loop: list[object] = []
+        loop.append(loop)
+        decision = self._evaluate(self._typed("Mail", {"a": loop}))
+        self.assertEqual((decision.verdict, decision.reason), ("refuse", "invalid_eip712_message"))
+        request = self._typed("Mail", {"contents": "hi"})
+        decision = self._evaluate(replace(request, eip712_domain={**(request.eip712_domain or {}), "name": b"T"}))
+        self.assertEqual((decision.verdict, decision.reason), ("refuse", "invalid_eip712_domain"))
+
     def test_transfer_authorization_is_not_an_ordinary_message(self) -> None:
         message = {
             "from": EVM_ACCOUNT,

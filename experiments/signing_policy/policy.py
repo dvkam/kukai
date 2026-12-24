@@ -242,13 +242,17 @@ def _is_raw_hash_payload(payload: bytes) -> bool:
 
 
 _MAX_EIP712_DEPTH = 32
+_MAX_EIP712_NODES = 10_000
 
 
 def _exceeds_max_depth(obj: Any, max_depth: int = _MAX_EIP712_DEPTH) -> bool:
+    """True when nesting is deeper than max_depth or the walk visits more than _MAX_EIP712_NODES containers."""
     stack: list[tuple[Any, int]] = [(obj, 0)]
+    visited = 0
     while stack:
         cur, depth = stack.pop()
-        if depth > max_depth:
+        visited += 1
+        if depth > max_depth or visited > _MAX_EIP712_NODES:
             return True
         if isinstance(cur, dict):
             for v in cur.values():
@@ -264,10 +268,13 @@ def _exceeds_max_depth(obj: Any, max_depth: int = _MAX_EIP712_DEPTH) -> bool:
 def _looks_like_disguised_eip712_permit(primary_type: str, message: dict[str, Any]) -> bool:
     if primary_type in PERMIT_PRIMARY_TYPES:
         return True
-    stack: list[tuple[dict[str, Any], int]] = [(message, 0)]
+    if _exceeds_max_depth(message):
+        return False  # _validate_eip712_domain refuses it as invalid_eip712_message
+    stack: list[tuple[Any, int]] = [(message, 0)]
     while stack:
         cur, depth = stack.pop()
-        if depth > _MAX_EIP712_DEPTH:
+        if isinstance(cur, (list, tuple)):
+            stack.extend((c, depth + 1) for c in cur if isinstance(c, (dict, list, tuple)))
             continue
         keys = {str(k).lower() for k in cur}
         # Signatures that move or delegate assets without an on-chain approval. No spender field, so the
@@ -288,18 +295,12 @@ def _looks_like_disguised_eip712_permit(primary_type: str, message: dict[str, An
                         dkeys = {str(k).lower() for k in val}
                         if {"token", "amount"} <= dkeys:
                             return True
-                    if isinstance(val, list) and val and isinstance(val[0], dict):
+                    if isinstance(val, (list, tuple)) and val and isinstance(val[0], dict):
                         dkeys = {str(k).lower() for k in val[0]}
                         if {"token", "amount"} <= dkeys:
                             return True
         # A permit nested in a wrapper struct or array is still a permit.
-        for v in cur.values():
-            if isinstance(v, dict):
-                stack.append((v, depth + 1))
-            elif isinstance(v, list):
-                for c in v:
-                    if isinstance(c, dict):
-                        stack.append((c, depth + 1))
+        stack.extend((v, depth + 1) for v in cur.values() if isinstance(v, (dict, list, tuple)))
     return False
 
 
@@ -734,6 +735,10 @@ def _validate_eip712_domain(
         json.dumps(request.eip712_message, sort_keys=True, allow_nan=False)
     except (TypeError, ValueError, RecursionError):
         return "invalid_eip712_message", {}
+    try:
+        json.dumps(domain, sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError, RecursionError):
+        return "invalid_eip712_domain", {}
 
     # Check all strings in domain, primaryType, and message for bidi / control spoofing.
     for text in (
@@ -1073,6 +1078,18 @@ def evaluate_request(
             return PolicyDecision("refuse", category, "eip7702_requires_evm")
         if not request.eip7702_authorizations:
             return PolicyDecision("refuse", category, "eip7702_missing_authorizations")
+        # Precedence picks the category; it must not skip the rules of the request it overrides.
+        # Until the grant and token rules are composed here, refuse the combination.
+        if (
+            request.kind not in ("eip7702_authorization", "native_transfer")
+            or request.spender is not None
+            or request.grant_amount is not None
+            or request.grant_unlimited
+            or request.grant_revocation
+            or request.asset is not None
+            or request.eip712_message is not None
+        ):
+            return PolicyDecision("refuse", category, "eip7702_combined_request_unsupported")
         requires_ios = True
         delegates: list[str] = []
         for auth_chain_id, delegate_addr in request.eip7702_authorizations:
@@ -1118,6 +1135,10 @@ def evaluate_request(
             display.update(eip712_display)
 
         # Extract spender from explicit field or EIP-712 message.
+        if not is_offchain_permit and (
+            request.eip712_message is not None or request.eip712_primary_type is not None
+        ):
+            return PolicyDecision("refuse", category, "unexpected_eip712_fields")
         spender = request.spender
         if spender is None and isinstance(request.eip712_message, dict):
             msg_spender = request.eip712_message.get("spender")
@@ -1179,6 +1200,10 @@ def evaluate_request(
 
         if malformed_batch_amount:
             return PolicyDecision("refuse", category, "missing_grant_amount")
+        if request.grant_revocation and (
+            (type(grant_amount) is int and grant_amount != 0) or any(a != 0 for a in batch_amounts)
+        ):
+            return PolicyDecision("refuse", category, "contradictory_grant_fields")
 
         is_dai_revocation = (
             isinstance(request.eip712_message, dict) and request.eip712_message.get("allowed") is False
