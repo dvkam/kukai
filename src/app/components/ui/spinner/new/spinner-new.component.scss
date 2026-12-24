@@ -9,6 +9,11 @@
   left: 0;
   background-color: rgba(0, 0, 0, 0.5);
   z-index: 1060;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 :host img.spinner {
   -webkit-animation: spin 2s linear infinite;

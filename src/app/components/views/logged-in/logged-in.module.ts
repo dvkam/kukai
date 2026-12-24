@@ -1,4 +1,5 @@
 import { TriggerPanelDirective } from '../../ui/dropdown/trigger-panel.directive';
+import { WalletDialogDirective } from '../../modals/wallet-dialog.directive';
 import { NgModule } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
@@ -94,7 +95,7 @@ import { SessionSelectComponent } from '../../modals/session-select/session-sele
     BuyModalComponent,
     SessionSelectComponent
   ],
-  imports: [TriggerPanelDirective, CommonModule, LoggedInRoutingModule, HttpClientModule, FormsModule],
+  imports: [TriggerPanelDirective, WalletDialogDirective, CommonModule, LoggedInRoutingModule, HttpClientModule, FormsModule],
   exports: [
     BuyComponent,
     BuyModalComponent,

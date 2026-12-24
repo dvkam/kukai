@@ -1,12 +1,13 @@
-<div *ngIf="isOpen" class="flex-column kukai-modal">
-  <div class="content">
+<dialog #dialog inert class="flex-column kukai-modal invoked-dialog" walletDialog="invoked"
+  dialogLabelledBy="token-detail-title" (dialogDismiss)="closeModal(false)">
+  <div #content class="content">
     <div class="flex-row top">
-      <div class="flex-row button close" (click)="close()"><img class="x"
-          src="../../../../../assets/img/close-btn-x.png" />
-      </div>
-      <h1 class="title">Token Info</h1>
+      <button #closeButton autofocus type="button" class="flex-row close" aria-label="Close" (click)="closeModal(true)">
+        <img class="x" src="../../../../../assets/img/close-btn-x.png" alt="" />
+      </button>
+      <h1 id="token-detail-title" class="title">Token Info</h1>
     </div>
-    <div class="flex-column token-info">
+    <div *ngIf="isOpen" class="flex-column token-info">
       <div class="flex-row-wrap data">
         <div class="flex-column wrapper" [class]="imageExpanded ? 'expanded' : ''">
           <app-asset [style.display]="imageExpanded ? 'none' : ''" class="flex-row button sd-only"
@@ -18,12 +19,15 @@
             [priorityList]="['artifactAsset', 'displayAsset', 'thumbnailAsset']"
             [assets]="{thumbnailAsset: token?.thumbnailAsset, displayAsset: token?.displayAsset, artifactAsset: token?.artifactAsset}"
             [size]="'raw'" [poster]="token?.displayAsset" [controls]="true"></app-asset>
-          <img *ngIf="imageExpanded" class="flex-row button close" (click)="expandImage()"
-            src="../../../../../assets/img/close-btn-x.png" />
-          <img *ngIf="!imageExpanded && assetLoaded && !token.displayAsset?.mimeType?.startsWith('model/')"
-            class="expand" src="../../../../../assets/img/expand.png" (click)="expandImage()" />
-          <b *ngIf="!imageExpanded && token.artifactAsset?.mimeType?.startsWith('model/')" class="expand icon-threed"
-            (click)="expandImage()">3D</b>
+          <button *ngIf="imageExpanded" type="button" class="flex-row button close" aria-label="Collapse media" (click)="expandImage()">
+            <img src="../../../../../assets/img/close-btn-x.png" alt="" />
+          </button>
+          <button *ngIf="!imageExpanded && assetLoaded && !token?.displayAsset?.mimeType?.startsWith('model/')" type="button"
+            class="expand" aria-label="Expand media" (click)="expandImage()">
+            <img src="../../../../../assets/img/expand.png" alt="" />
+          </button>
+          <button *ngIf="!imageExpanded && token?.artifactAsset?.mimeType?.startsWith('model/')" type="button"
+            class="expand icon-threed" aria-label="Expand 3D model" (click)="expandImage()">3D</button>
         </div>
         <div class="flex-column meta">
           <div class="flex-column top">
@@ -51,14 +55,6 @@
                 {{ token?.decimals }}
               </div>
             </div>
-            <!-- <div *ngIf="isNFT && !!tokenFiltered?.last_sale" class="flex-column key-value">
-              <div class="key">
-                Last Sale Price
-              </div>
-              <div class="value">
-                {{ tokenFiltered.last_sale + ' tez' }}
-              </div>
-            </div> -->
             <div *ngIf="token?.description" class="flex-column key-value desc">
               <div class="key">
                 description
@@ -84,9 +80,10 @@
         </ng-container>
       </ng-container>
       <div *ngIf="tokenFiltered?.attributes?.length" class="flex-column attr-more">
-        <div class="flex-row button attr-info" [class]="attrInfo ? 'open' : ''" (click)="attrInfo = !attrInfo">
-          <span>Attributes <span class="count">&nbsp;{{ tokenFiltered?.attributes.length }}</span></span><img src="../../../assets/img/chevron-down.svg" />
-        </div>
+        <button type="button" class="flex-row button attr-info" [class]="attrInfo ? 'open' : ''"
+          [attr.aria-expanded]="attrInfo" (click)="attrInfo = !attrInfo">
+          <span>Attributes <span class="count">&nbsp;{{ tokenFiltered?.attributes.length }}</span></span><img src="../../../assets/img/chevron-down.svg" alt="" />
+        </button>
         <div class="flex-row-wrap attributes" [style.maxHeight]="attrInfo ? (4.5 * Object.keys(tokenFiltered?.attributes)?.length + 6) + 'em' : '0em'"
         [style.overflowY]="attrInfo ? 'auto' : 'hidden'">
           <ng-container *ngFor="let a of tokenFiltered.attributes">
@@ -104,9 +101,10 @@
           </ng-container>
         </div>
       </div>
-      <div *ngIf="!!token" class="flex-row button more-info" [class]="moreInfo ? 'open' : ''" (click)="expand()">
-        <span>{{ moreInfo ? 'LESS' : 'MORE' }} INFO</span><img src="../../../assets/img/chevron-down.svg" />
-      </div>
+      <button *ngIf="!!token" type="button" class="flex-row button more-info" [class]="moreInfo ? 'open' : ''"
+        [attr.aria-expanded]="moreInfo" (click)="expand()">
+        <span>{{ moreInfo ? 'LESS' : 'MORE' }} INFO</span><img src="../../../assets/img/chevron-down.svg" alt="" />
+      </button>
       <div *ngIf="!!token" [style.maxHeight]="moreInfo ? (3.25 * Object.keys(tokenFiltered).length) + 'rem' : ''"
         [style.overflowY]="autoOverflow ? 'auto' : ''" class="flex-column meta-more">
         <ng-container *ngFor="let key of Object.keys(tokenFiltered)">
@@ -129,4 +127,4 @@
       </div>
     </div>
   </div>
-</div>
+</dialog>

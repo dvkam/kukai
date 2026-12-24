@@ -1,4 +1,4 @@
-import { Component, OnInit, Input, Output, EventEmitter, OnChanges, SimpleChanges, OnDestroy } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, OnInit, Input, Output, EventEmitter, OnChanges, SimpleChanges, OnDestroy, ViewChild } from '@angular/core';
 import { KeyPair, CustomFee, DefaultTransactionParams, ExternalRequest } from '../../../interfaces';
 import { WalletService } from '../../../services/wallet/wallet.service';
 import { CoordinatorService } from '../../../services/coordinator/coordinator.service';
@@ -9,6 +9,7 @@ import { LedgerService } from '../../../services/ledger/ledger.service';
 import { MessageService } from '../../../services/message/message.service';
 import { EstimateService } from '../../../services/estimate/estimate.service';
 import { Subscription } from 'rxjs';
+import { InvokedDialog } from '../invoked-dialog';
 import { ModalComponent } from '../modal.component';
 import { SubjectService } from '../../../services/subject/subject.service';
 import { LedgerWallet, Account, TorusWallet } from '../../../services/wallet/wallet';
@@ -19,9 +20,12 @@ import Big from 'big.js';
 @Component({
   selector: 'app-operations',
   templateUrl: './operations.component.html',
-  styleUrls: ['../../../../scss/components/modals/modal.scss']
+  styleUrls: ['../../../../scss/components/modals/modal.scss', '../../../../scss/components/modals/invoked-dialog.scss']
 })
 export class OperationsComponent extends ModalComponent implements OnInit, OnChanges, OnDestroy {
+  @ViewChild('dialog', { static: true }) private dialog: ElementRef<HTMLDialogElement>;
+  @ViewChild('content', { static: true }) private content: ElementRef<HTMLElement>;
+  private invokedDialog?: InvokedDialog;
   readonly beaconMode = true;
   @Input() externalRequest: ExternalRequest;
   @Output() operationResponse = new EventEmitter();
@@ -50,11 +54,14 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
     private lookupService: LookupService,
     private messageService: MessageService,
     private estimateService: EstimateService,
-    private subjectService: SubjectService
+    private subjectService: SubjectService,
+    private changeDetector: ChangeDetectorRef
   ) {
-    super();
+    super(changeDetector);
   }
-  ngOnInit(): void {}
+  override ngOnInit(): void {
+    this.invokedDialog = new InvokedDialog(this.dialog.nativeElement, this.content.nativeElement);
+  }
   ngOnChanges(changes: SimpleChanges): void {
     if (shouldHandleOperations(this.externalRequest?.operationRequest?.operationDetails, this.name)) {
       this.reset();
@@ -79,16 +86,22 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
         });
     }
   }
-  ngOnDestroy(): void {
+  override ngOnDestroy(): void {
+    this.invokedDialog?.close();
     this.reset();
-    // console.log('destroy operations component');
+    super.ngOnDestroy();
+  }
+  override open(): void {
+    this.isOpen = true;
+    this.changeDetector.detectChanges();
+    this.invokedDialog?.open();
+  }
+  override close(restoreFocus = false): void {
+    this.invokedDialog?.close({ restoreFocus });
+    this.isOpen = false;
   }
   openModal(): void {
     if (this.walletService.wallet) {
-      // hide body scrollbar
-      const scrollBarWidth = window.innerWidth - document.body.offsetWidth;
-      document.body.style.marginRight = scrollBarWidth.toString();
-      document.body.style.overflow = 'hidden';
       ModalComponent.currentModel.next({ name: this.name, data: null });
       if (this.estimateService.pkh === this.account.pkh) {
         this.hash = this.estimateService.hash;
@@ -129,16 +142,21 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
     this.prepareOperations();
   }
   async estimateFees(): Promise<boolean> {
+    let res;
     await this.messageService.startSpinner();
-    await this.estimateService.preLoadData(this.account.pkh, this.account.pk);
-    const res = await this.estimateService
-      .estimateOperations(structuredClone(this.externalRequest.operationRequest.operationDetails), this.account.pkh)
-      .catch((e) => {
-        console.error(e);
-        this.messageService.addError(e?.message);
-        return null;
-      });
-    await this.messageService.stopSpinner();
+    try {
+      await this.estimateService.preLoadData(this.account.pkh, this.account.pk);
+      res = await this.estimateService
+        .estimateOperations(structuredClone(this.externalRequest.operationRequest.operationDetails), this.account.pkh)
+        .catch((e) => {
+          console.error(e);
+          this.messageService.addError(e?.message);
+          return null;
+        });
+    } finally {
+      // Dialogs cannot be dismissed while the spinner is on, so it must never stay on.
+      await this.messageService.stopSpinner();
+    }
     if (res) {
       this.defaultFee = res;
       console.log('Default fee values', this.defaultFee);
@@ -271,12 +289,21 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
   }
 
   closeModalAction(emit: string = null): void {
-    ModalComponent.currentModel.next({ name: '', data: null });
-    this.operationResponse.emit(emit);
+    if (emit === null && this.isOpen && this.messageService.spinnerOn) return;
+    const wasOpen = this.isOpen;
+    const hasPendingOperations = this.operations.length > 0;
+    this.close(emit === null);
+    if (ModalComponent.currentModel.value.name === this.name) {
+      ModalComponent.currentModel.next({ name: '', data: null });
+    }
+    if (wasOpen || hasPendingOperations || emit !== null) this.operationResponse.emit(emit);
     this.reset();
   }
   closeModal(): void {
-    ModalComponent.currentModel.next({ name: '', data: null });
+    this.close(false);
+    if (ModalComponent.currentModel.value.name === this.name) {
+      ModalComponent.currentModel.next({ name: '', data: null });
+    }
     this.reset();
     this.messageService?.stopSpinner();
   }

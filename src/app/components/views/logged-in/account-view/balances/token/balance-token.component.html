@@ -11,7 +11,11 @@
           <div class="subtitle">available</div>
           }
           @else {
-          <div class="title" [attr.tabindex]="token.name === 'tezos' ? null : -1" (click)="viewToken($event)">{{token.name === 'tezos' ? 'Tezos' : token.symbol}}</div>
+          <div class="title" [attr.role]="token.name === 'tezos' ? null : 'button'"
+            [attr.tabindex]="token.name === 'tezos' ? null : 0"
+            [attr.aria-haspopup]="token.name === 'tezos' ? null : 'dialog'"
+            (click)="viewToken($event)" (keydown.enter)="viewToken($event)"
+            (keydown.space)="$event.preventDefault(); viewToken($event)">{{token.name === 'tezos' ? 'Tezos' : token.symbol}}</div>
           }
         </div>
         <div class="flex-column prices">

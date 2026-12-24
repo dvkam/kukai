@@ -7,6 +7,7 @@ import { MessageService } from '../../../../services/message/message.service';
 import { Subscription } from 'rxjs';
 import { CoordinatorService } from '../../../../services/coordinator/coordinator.service';
 import { SubjectService } from '../../../../services/subject/subject.service';
+import { DialogInvocation } from '../../../../components/modals/invoked-dialog';
 import { ModalComponent } from '../../../../components/modals/modal.component';
 import { SessionSelectData } from '../../../../components/modals/session-select/session-select.component';
 import { HdWallet, LegacyWalletV3, TorusWallet, ExportedSocialWallet } from '../../../../services/wallet/wallet';
@@ -77,8 +78,9 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.coordinatorService.update(this.activeAccount.address);
     this.router.navigate([`/account/${this.activeAccount.address}`]);
   }
-  revealMnemonic(): void {
-    ModalComponent.currentModel.next({ name: 'export-mnemonic', data: null });
+  revealMnemonic(invoker?: HTMLButtonElement, fallback?: HTMLButtonElement): void {
+    const data: DialogInvocation | null = invoker ? { invoker, focusAfterClose: [invoker, fallback] } : null;
+    ModalComponent.currentModel.next({ name: 'export-mnemonic', data });
   }
   canRevealMnemonic(): boolean {
     return (
