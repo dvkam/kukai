@@ -169,6 +169,7 @@ def run(package: dict[str, bytes], chrome: str) -> dict[str, Any]:
         "trace": [],
         "trace_validation": {"passed": False, "errors": ["not run"]},
         "report_secret_free": False,
+        "report_secret_needles_checked": 0,
         "passed": False,
     }
 
@@ -241,8 +242,8 @@ def run(package: dict[str, bytes], chrome: str) -> dict[str, Any]:
                 trace_phase1 = phase1_out["trace"]
                 ephemeral_peer = phase1_out["ephemeralPeer"]
                 ephemeral_needles = [
-                    ephemeral_peer["serviceHex"][:32],
-                    ephemeral_peer["recoveryHex"][:32],
+                    ephemeral_peer["serviceHex"][74:138],
+                    ephemeral_peer["recoveryHex"][74:138],
                     ephemeral_peer["deviceShareFingerprint"],
                 ]
 
@@ -256,6 +257,8 @@ def run(package: dict[str, bytes], chrome: str) -> dict[str, Any]:
                 )
                 result["cases"] = phase2_out["cases"]
                 result["trace"] = [*trace_phase1, *phase2_out["trace"]]
+                phase2_needles = phase2_out.get("ephemeralNeedles", [])
+                ephemeral_needles = list(dict.fromkeys([*ephemeral_needles, *phase2_needles]))
                 context.close()
             finally:
                 browser.close()
@@ -263,7 +266,10 @@ def run(package: dict[str, bytes], chrome: str) -> dict[str, Any]:
         result["browser_error"] = f"Chromium execution failed: {err}"
 
     result["trace_validation"] = validate_trace(result["trace"])
-    result["report_secret_free"] = check_report_secret_free(result, ephemeral_needles)
+    result["report_secret_needles_checked"] = len(ephemeral_needles)
+    result["report_secret_free"] = bool(ephemeral_needles) and check_report_secret_free(
+        result, ephemeral_needles
+    )
 
     cases = result["cases"] or {}
     all_cases_passed = bool(cases) and all(

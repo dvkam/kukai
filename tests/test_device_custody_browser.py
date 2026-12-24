@@ -26,6 +26,8 @@ class DeviceCustodyBrowserTests(unittest.TestCase):
         self.assertFalse(self.evidence["phase1"]["webcrypto_extractable"])
         self.assertEqual(self.evidence["phase1"]["webcrypto_export_error"], "InvalidAccessError")
         self.assertEqual(self.evidence["cases"]["secret_leakage_audit"]["leaked_count"], 0)
+        self.assertEqual(self.evidence["cases"]["secret_leakage_audit"]["secret_needles_checked"], 19)
+        self.assertEqual(self.evidence["report_secret_needles_checked"], 19)
 
         validation = runner.validate_trace(self.evidence["trace"])
         self.assertTrue(validation["passed"], validation["errors"])

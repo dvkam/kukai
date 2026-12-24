@@ -8,7 +8,7 @@
     "custody.js": "79977066b4416e4ff4a245ca5ff34cfe9c6f699bd499a4a85a76526fba80a644",
     "custody_bg.wasm": "c7ecec28718d9dccc40f0c4c5ed2c1137e40a181e01541f3377e91bb4bb6b898"
   },
-  "harness_sha256": "a72b5814f6b6a757db48bd28559d3f4ea6cbe5b04f38fc905f1804baac8fe869",
+  "harness_sha256": "5c3e85417ea3b7da34e0cc71a615e112ff7e70250549c22c772335e5f04381c3",
   "unexpected_page_requests": 0,
   "page_errors": 0,
   "phase1": {
@@ -17,7 +17,7 @@
     "webcrypto_extractable": false,
     "webcrypto_export_error": "InvalidAccessError",
     "prf_extractable": false,
-    "verifying_key_prefix": "d90af23aaa109c43"
+    "verifying_key_prefix": "1f8a79a9da29035f"
   },
   "cases": {
     "reload_unwrap_and_sign": {
@@ -83,7 +83,7 @@
     },
     "secret_leakage_audit": {
       "passed": true,
-      "secret_needles_checked": 20,
+      "secret_needles_checked": 19,
       "leaked_count": 0
     }
   },
@@ -257,5 +257,6 @@
     "errors": []
   },
   "report_secret_free": true,
+  "report_secret_needles_checked": 19,
   "passed": true
 }

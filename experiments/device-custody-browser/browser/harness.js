@@ -396,6 +396,25 @@ function createRecoveryStateMachine(baseDelay, disputeDelay) {
 }
 
 /**
+ * Extract the 32-byte (64-hex-char) secret signing_share scalar from a serialized
+ * frost-ed25519 KeyPackage (134 bytes: 5B header + 32B identifier + 32B signing_share + ...).
+ * @param {string} keyPkgHex
+ * @returns {string}
+ */
+function shareSecretNeedle(keyPkgHex) {
+  return keyPkgHex.slice(74, 138);
+}
+
+/**
+ * Extract 32 bytes (64 hex chars) of secret hiding nonce scalar from serialized SigningNonces.
+ * @param {string} noncesHex
+ * @returns {string}
+ */
+function nonceSecretNeedle(noncesHex) {
+  return noncesHex.slice(10, 74);
+}
+
+/**
  * Phase 1: Enroll generation-1 device share into non-extractable WebCrypto + IndexedDB
  * and PRF-wrapped IndexedDB store, then return peer fixture so the runner can reload
  * the page and verify durable persistence across reloads.
@@ -479,7 +498,7 @@ async function runCustodyPhase1() {
       recoveryHex: gen1.recovery,
       publicPkgHex: gen1.public_key_package,
       verifyingKeyHex: gen1.verifying_key,
-      deviceShareFingerprint: gen1.device.slice(0, 32),
+      deviceShareFingerprint: shareSecretNeedle(gen1.device),
       prfCredentialIdHex: bytesToHex(new Uint8Array(passkey.rawId)),
       prfSaltHex: bytesToHex(prfSalt)
     }
@@ -506,8 +525,8 @@ async function runCustodyPhase2(peer, startSeq) {
 
   /** @type {string[]} */
   const secretNeedles = [
-    peer.serviceHex.slice(0, 32),
-    peer.recoveryHex.slice(0, 32),
+    shareSecretNeedle(peer.serviceHex),
+    shareSecretNeedle(peer.recoveryHex),
     peer.deviceShareFingerprint
   ];
 
@@ -524,7 +543,9 @@ async function runCustodyPhase2(peer, startSeq) {
     stored.wrappingKey
   );
   const deviceGen1Hex = bytesToHex(unwrappedBytes);
-  secretNeedles.push(deviceGen1Hex.slice(0, 32));
+  if (shareSecretNeedle(deviceGen1Hex) !== peer.deviceShareFingerprint) {
+    throw new Error('Reloaded device share fingerprint mismatch');
+  }
 
   // Verify PRF-wrapped record also decrypts after reload with the same passkey & salt
   /** @type {PrfShareRecord | undefined} */
@@ -636,7 +657,11 @@ async function runCustodyPhase2(peer, startSeq) {
   const gen2 = JSON.parse(
     core.refresh_group_json(deviceGen1Hex, peer.serviceHex, peer.recoveryHex, peer.publicPkgHex, false)
   );
-  secretNeedles.push(gen2.device.slice(0, 32), gen2.service.slice(0, 32), gen2.recovery.slice(0, 32));
+  secretNeedles.push(
+    shareSecretNeedle(gen2.device),
+    shareSecretNeedle(gen2.service),
+    shareSecretNeedle(gen2.recovery)
+  );
   const sameKeyAfterRotate = gen2.verifying_key === peer.verifyingKeyHex;
 
   // Store gen-2 encrypted device share in IndexedDB with fresh non-extractable wrapping key
@@ -719,7 +744,7 @@ async function runCustodyPhase2(peer, startSeq) {
   // --- Case 4: Revocation vs irreversible release race & concurrent sessions (Obligation 5) ---
   // 4a: Revocation BEFORE service releases Round-2 share (submitted through ServiceSigningGate)
   const raceBefore = JSON.parse(core.round1_commit_pair_json(gen2.device, gen2.service, solMsgHex));
-  secretNeedles.push(raceBefore.nonces_a.slice(0, 32), raceBefore.nonces_b.slice(0, 32));
+  secretNeedles.push(nonceSecretNeedle(raceBefore.nonces_a), nonceSecretNeedle(raceBefore.nonces_b));
   const openBefore = serviceGate.openSession({
     sessionId: 'sess-race-before',
     deviceId: 'dev-1',
@@ -746,7 +771,7 @@ async function runCustodyPhase2(peer, startSeq) {
 
   // 4b: Revocation AFTER service already released Round-2 share (expected post-cutoff completion)
   const raceAfter = JSON.parse(core.round1_commit_pair_json(gen2.device, gen2.service, solMsgHex));
-  secretNeedles.push(raceAfter.nonces_a.slice(0, 32), raceAfter.nonces_b.slice(0, 32));
+  secretNeedles.push(nonceSecretNeedle(raceAfter.nonces_a), nonceSecretNeedle(raceAfter.nonces_b));
   const serviceGateAfter = createServiceGate(2, gen2.service);
   const openAfter = serviceGateAfter.openSession({
     sessionId: 'sess-race-after',
@@ -890,7 +915,11 @@ async function runCustodyPhase2(peer, startSeq) {
   );
 
   const gen3 = completeRes.group;
-  secretNeedles.push(gen3.device.slice(0, 32), gen3.service.slice(0, 32), gen3.recovery.slice(0, 32));
+  secretNeedles.push(
+    shareSecretNeedle(gen3.device),
+    shareSecretNeedle(gen3.service),
+    shareSecretNeedle(gen3.recovery)
+  );
   activeGeneration = 3;
 
   const gen3Key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
@@ -967,7 +996,11 @@ async function runCustodyPhase2(peer, startSeq) {
       false
     )
   );
-  secretNeedles.push(gen4.device.slice(0, 32), gen4.service.slice(0, 32), gen4.recovery.slice(0, 32));
+  secretNeedles.push(
+    shareSecretNeedle(gen4.device),
+    shareSecretNeedle(gen4.service),
+    shareSecretNeedle(gen4.recovery)
+  );
   const gen4Key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   await assertNonExtractable(gen4Key);
   const gen4Aad = 'acct-1|dev-replacement|4';
@@ -1014,7 +1047,11 @@ async function runCustodyPhase2(peer, startSeq) {
       false
     )
   );
-  secretNeedles.push(gen5.device.slice(0, 32), gen5.service.slice(0, 32), gen5.recovery.slice(0, 32));
+  secretNeedles.push(
+    shareSecretNeedle(gen5.device),
+    shareSecretNeedle(gen5.service),
+    shareSecretNeedle(gen5.recovery)
+  );
   const gen5Key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   await assertNonExtractable(gen5Key);
   const gen5Aad = 'acct-1|dev-replacement|5';
@@ -1171,7 +1208,8 @@ async function runCustodyPhase2(peer, startSeq) {
     })),
     trace
   });
-  const leakedCount = secretNeedles.filter((needle) => needle.length >= 16 && surfaceDump.includes(needle)).length;
+  const uniqueNeedles = [...new Set(secretNeedles)];
+  const leakedCount = uniqueNeedles.filter((needle) => needle.length >= 16 && surfaceDump.includes(needle)).length;
   record('SECRET_AUDIT', 'ZERO_LEAK_CHECK', 5, null, leakedCount === 0 ? 'passed' : 'failed');
 
   return {
@@ -1276,10 +1314,11 @@ async function runCustodyPhase2(peer, startSeq) {
       },
       secret_leakage_audit: {
         passed: leakedCount === 0,
-        secret_needles_checked: secretNeedles.length,
+        secret_needles_checked: uniqueNeedles.length,
         leaked_count: leakedCount
       }
     },
-    trace
+    trace,
+    ephemeralNeedles: uniqueNeedles
   };
 }
