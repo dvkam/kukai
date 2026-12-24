@@ -1045,7 +1045,7 @@ def evaluate_request(
             display["recipient_known_networks"] = sorted(known_chains)
 
     if (
-        category in ("transfer", "unknown_contract_call")
+        category in ("eip7702_authorization", "transfer", "unknown_contract_call")
         and any(obs.detected_token_or_authority_effect for obs in request.simulations or ())
         and request.kind != "token_transfer"
     ):

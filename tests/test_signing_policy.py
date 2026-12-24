@@ -2134,6 +2134,32 @@ class SigningPolicyBypassRegressionTest(unittest.TestCase):
                 self.assertTrue(decision.requires_ios)
                 self.assertIn("token_or_authority_effect", decision.warnings)
 
+    def test_eip7702_authorization_keeps_the_simulated_effect_warning(self) -> None:
+        payload = b"\x04" + b"\x11" * 80
+        one, two = _sims(_evm_ctx(), payload)
+        for kind in ("eip7702_authorization", "native_transfer"):
+            with self.subTest(kind=kind):
+                decision = self._evaluate(
+                    SigningRequest(
+                        kind=kind,  # type: ignore[arg-type]
+                        chain_family="evm",
+                        chain_id="1",
+                        account=EVM_ACCOUNT,
+                        payload_bytes=payload,
+                        recipient=EVM_RECIPIENT,
+                        simulations=(
+                            replace(one, detected_token_or_authority_effect=True),
+                            replace(two, detected_token_or_authority_effect=True),
+                        ),
+                        eip7702_authorizations=((1, "0x5555555555555555555555555555555555555555"),),
+                    )
+                )
+                self.assertEqual(
+                    (decision.verdict, decision.category),
+                    ("allow_with_warnings", "eip7702_authorization"),
+                )
+                self.assertIn("token_or_authority_effect", decision.warnings)
+
     def test_spender_checksum_case_is_not_a_contradiction(self) -> None:
         spender = "0xAbCdEf0123456789abcdef0123456789ABCDEF01"
         message = {"owner": EVM_ACCOUNT, "spender": spender.lower(), "value": 5, "nonce": 0, "deadline": NOW + 100}
