@@ -552,7 +552,7 @@ def main() -> None:
             raise ValueError("TLC jar checksum mismatch")
         jar.write_bytes(binary)
         if args.logs:
-            args.logs.mkdir(parents=True, exist_ok=True)
+            args.logs.mkdir(parents=True, exist_ok=False)
         for name, property_id, change in CASES:
             folder = work / name
             folder.mkdir()
