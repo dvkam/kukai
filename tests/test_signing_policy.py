@@ -2134,6 +2134,25 @@ class SigningPolicyBypassRegressionTest(unittest.TestCase):
                 self.assertTrue(decision.requires_ios)
                 self.assertIn("token_or_authority_effect", decision.warnings)
 
+    def test_spender_checksum_case_is_not_a_contradiction(self) -> None:
+        spender = "0xAbCdEf0123456789abcdef0123456789ABCDEF01"
+        message = {"owner": EVM_ACCOUNT, "spender": spender.lower(), "value": 5, "nonce": 0, "deadline": NOW + 100}
+        decision = self._evaluate(replace(self._typed("Permit", message), spender=spender))
+        self.assertEqual((decision.verdict, decision.reason), ("allow_with_warnings", "ok"))
+
+    def test_message_that_cannot_be_bound_is_refused(self) -> None:
+        for message in ({"contents": b"\x01"}, {"a": 1, 2: 3}):
+            with self.subTest(message=message):
+                decision = self._evaluate(self._typed("Mail", message))  # type: ignore[arg-type]
+                self.assertEqual((decision.verdict, decision.reason), ("refuse", "invalid_eip712_message"))
+
+    def test_deeply_nested_eip712_message_is_refused_without_recursion_error(self) -> None:
+        nested: dict[str, object] = {"leaf": "ok"}
+        for _ in range(2_000):
+            nested = {"inner": nested}
+        decision = self._evaluate(self._typed("Mail", nested))
+        self.assertEqual((decision.verdict, decision.reason), ("refuse", "invalid_eip712_message"))
+
     def test_transfer_authorization_is_not_an_ordinary_message(self) -> None:
         message = {
             "from": EVM_ACCOUNT,

@@ -241,51 +241,82 @@ def _is_raw_hash_payload(payload: bytes) -> bool:
     return False
 
 
+_MAX_EIP712_DEPTH = 32
+
+
+def _exceeds_max_depth(obj: Any, max_depth: int = _MAX_EIP712_DEPTH) -> bool:
+    stack: list[tuple[Any, int]] = [(obj, 0)]
+    while stack:
+        cur, depth = stack.pop()
+        if depth > max_depth:
+            return True
+        if isinstance(cur, dict):
+            for v in cur.values():
+                if isinstance(v, (dict, list, tuple)):
+                    stack.append((v, depth + 1))
+        elif isinstance(cur, (list, tuple)):
+            for item in cur:
+                if isinstance(item, (dict, list, tuple)):
+                    stack.append((item, depth + 1))
+    return False
+
+
 def _looks_like_disguised_eip712_permit(primary_type: str, message: dict[str, Any]) -> bool:
     if primary_type in PERMIT_PRIMARY_TYPES:
         return True
-    keys = {str(k).lower() for k in message}
-    # Signatures that move or delegate assets without an on-chain approval. No spender field, so the
-    # grant path refuses them until a decoder exists: EIP-3009, operator grants, Seaport, Safe.
-    if any(shape <= keys for shape in _AUTHORITY_SHAPES):
-        return True
-    # A permit nested in a wrapper struct or array is still a permit.
-    children = [c for v in message.values() for c in (v if isinstance(v, list) else [v]) if isinstance(c, dict)]
-    if any(_looks_like_disguised_eip712_permit("", child) for child in children):
-        return True
-    # EIP-2612 / DAI permit shape under a renamed primaryType.
-    if "spender" in keys and ({"value", "allowed", "amount"} & keys) and (
-        {"deadline", "expiry", "nonce", "expiration"} & keys
-    ):
-        return True
-    # Permit2 AllowanceTransfer (details) or SignatureTransfer (permitted) shape under a renamed primaryType.
-    if "spender" in keys:
-        for container_key in ("details", "permitted"):
-            if container_key in keys:
-                val = message.get(container_key)
-                if isinstance(val, dict):
-                    dkeys = {str(k).lower() for k in val}
-                    if {"token", "amount"} <= dkeys:
-                        return True
-                if isinstance(val, list) and val and isinstance(val[0], dict):
-                    dkeys = {str(k).lower() for k in val[0]}
-                    if {"token", "amount"} <= dkeys:
-                        return True
+    stack: list[tuple[dict[str, Any], int]] = [(message, 0)]
+    while stack:
+        cur, depth = stack.pop()
+        if depth > _MAX_EIP712_DEPTH:
+            continue
+        keys = {str(k).lower() for k in cur}
+        # Signatures that move or delegate assets without an on-chain approval. No spender field, so the
+        # grant path refuses them until a decoder exists: EIP-3009, operator grants, Seaport, Safe.
+        if any(shape <= keys for shape in _AUTHORITY_SHAPES):
+            return True
+        # EIP-2612 / DAI permit shape under a renamed primaryType.
+        if "spender" in keys and ({"value", "allowed", "amount"} & keys) and (
+            {"deadline", "expiry", "nonce", "expiration"} & keys
+        ):
+            return True
+        # Permit2 AllowanceTransfer (details) or SignatureTransfer (permitted) shape under a renamed primaryType.
+        if "spender" in keys:
+            for container_key in ("details", "permitted"):
+                if container_key in keys:
+                    val = cur.get(container_key)
+                    if isinstance(val, dict):
+                        dkeys = {str(k).lower() for k in val}
+                        if {"token", "amount"} <= dkeys:
+                            return True
+                    if isinstance(val, list) and val and isinstance(val[0], dict):
+                        dkeys = {str(k).lower() for k in val[0]}
+                        if {"token", "amount"} <= dkeys:
+                            return True
+        # A permit nested in a wrapper struct or array is still a permit.
+        for v in cur.values():
+            if isinstance(v, dict):
+                stack.append((v, depth + 1))
+            elif isinstance(v, list):
+                for c in v:
+                    if isinstance(c, dict):
+                        stack.append((c, depth + 1))
     return False
 
 
 def _walk_metadata_strings(obj: Any) -> list[str]:
     found: list[str] = []
-    if isinstance(obj, str):
-        found.append(obj)
-    elif isinstance(obj, dict):
-        for k, v in obj.items():
-            if isinstance(k, str):
-                found.append(k)
-            found.extend(_walk_metadata_strings(v))
-    elif isinstance(obj, (list, tuple)):
-        for item in obj:
-            found.extend(_walk_metadata_strings(item))
+    stack: list[Any] = [obj]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, str):
+            found.append(cur)
+        elif isinstance(cur, dict):
+            for k, v in cur.items():
+                if isinstance(k, str):
+                    found.append(k)
+                stack.append(v)
+        elif isinstance(cur, (list, tuple)):
+            stack.extend(cur)
     return found
 
 
@@ -693,11 +724,15 @@ def _validate_eip712_domain(
     context: ActiveContext,
 ) -> tuple[str | None, dict[str, Any]]:
     domain = request.eip712_domain
-    if not isinstance(domain, dict):
+    if not isinstance(domain, dict) or _exceeds_max_depth(domain):
         return "invalid_eip712_domain", {}
     if not isinstance(request.eip712_primary_type, str) or not request.eip712_primary_type:
         return "invalid_eip712_primary_type", {}
-    if not isinstance(request.eip712_message, dict):
+    if not isinstance(request.eip712_message, dict) or _exceeds_max_depth(request.eip712_message):
+        return "invalid_eip712_message", {}
+    try:
+        json.dumps(request.eip712_message, sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError, RecursionError):
         return "invalid_eip712_message", {}
 
     # Check all strings in domain, primaryType, and message for bidi / control spoofing.
@@ -1098,7 +1133,7 @@ def evaluate_request(
             amounts = [message[k] for k in ("value", "amount") if k in message]
             amounts += [e["amount"] for e in nested if isinstance(e, dict) and "amount" in e]
             if (
-                (request.spender is not None and request.spender != message.get("spender"))
+                (request.spender is not None and request.spender.lower() != str(message.get("spender")).lower())
                 or (request.grant_amount is not None and amounts != [request.grant_amount])
                 or ("allowed" in message and amounts)
                 or (nested != [None] and {"value", "amount"} & message.keys())
