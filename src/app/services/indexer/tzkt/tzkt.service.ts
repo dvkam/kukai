@@ -43,6 +43,10 @@ export class TzktService implements Indexer {
   tokenBalanceCache = {};
   readonly TZKT_TOKEN_QUERY_SIZE: number = 10000;
   private readonly TOKEN_BALANCE_FIELDS = 'balance,token.contract.address,token.tokenId,token.standard';
+  private readonly PORTFOLIO_METADATA_FIELDS = 'token.contract.address,token.tokenId,token.standard,token.metadata';
+  private readonly TOKEN_METADATA_TIMEOUT_MS = 10000;
+  private readonly PORTFOLIO_METADATA_TIMEOUT_MS = 30000;
+  private readonly portfolioReads = new Map<string, Promise<Map<string, any>>>();
   private readonly TOKEN_TRANSFER_FIELDS = 'token.contract.address,token.tokenId,from.address,to.address,transactionId,amount,timestamp';
   Tezos: TezosToolkit;
 
@@ -348,7 +352,7 @@ export class TzktService implements Indexer {
       meta = null;
     }
     if (!meta && metadataSource !== MetadataSource.TaquitoOnly) {
-      const tzktToken = await this.getTokenMetadataWithTzkt(contractAddress, id);
+      const tzktToken = (await this.takePortfolioToken(tokenId)) ?? (await this.getTokenMetadataWithTzkt(contractAddress, id));
       if (tzktToken) {
         tokenType = tzktToken.standard === 'fa1.2' ? 'FA1.2' : 'FA2';
       }
@@ -382,10 +386,62 @@ export class TzktService implements Indexer {
     return meta;
   }
 
+  /** Starts one read for many new tokens. `getTokenMetadata` waits for it and uses each entry once. */
+  loadPortfolioMetadata(address: string, tokenIds: string[]): void {
+    const read = this.readPortfolioMetadata(address).catch((e) => {
+      console.warn('Portfolio metadata read failed', e);
+      return new Map<string, any>();
+    });
+    for (const tokenId of tokenIds) {
+      this.portfolioReads.set(tokenId, read);
+    }
+  }
+
+  private async readPortfolioMetadata(address: string): Promise<Map<string, any>> {
+    const tokens = new Map<string, any>();
+    for (let offset = 0; ; offset += this.TZKT_TOKEN_QUERY_SIZE) {
+      const rows = await this.fetchRecordsWithTimeout(
+        `${CONSTANTS.API_URL}/tokens/balances?account=${address}&offset=${offset}&limit=${this.TZKT_TOKEN_QUERY_SIZE}&balance.ne=0&${this.selectedValues(
+          this.PORTFOLIO_METADATA_FIELDS
+        )}`,
+        this.PORTFOLIO_METADATA_TIMEOUT_MS
+      );
+      for (const [contract, id, standard, metadata] of rows) {
+        tokens.set(`${contract}:${id}`, { standard, metadata });
+      }
+      if (rows.length < this.TZKT_TOKEN_QUERY_SIZE) {
+        return tokens;
+      }
+    }
+  }
+
+  private async takePortfolioToken(tokenId: string): Promise<any> {
+    const read = this.portfolioReads.get(tokenId);
+    if (!read) {
+      return null;
+    }
+    this.portfolioReads.delete(tokenId);
+    return (await read).get(tokenId) ?? null;
+  }
+
+  private async fetchRecordsWithTimeout(url: string, timeoutMs: number): Promise<any[]> {
+    // AbortSignal.timeout is missing in iOS Safari 15, which the browserslist query still includes.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await this.fetchRecords(url, controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   private async getTokenMetadataWithTzkt(contractAddress: string, id: string): Promise<any> {
     try {
       const fields = 'contract.address,tokenId,standard,metadata';
-      const rows = await this.fetchRecords(`${CONSTANTS.API_URL}/tokens?contract=${contractAddress}&tokenId=${id}&limit=1&${this.selectedValues(fields)}`);
+      const rows = await this.fetchRecordsWithTimeout(
+        `${CONSTANTS.API_URL}/tokens?contract=${contractAddress}&tokenId=${id}&limit=1&${this.selectedValues(fields)}`,
+        this.TOKEN_METADATA_TIMEOUT_MS
+      );
       const row = rows[0];
       if (!Array.isArray(row)) {
         return row;

@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { MetadataSource, TzktService } from './tzkt.service';
 import { storageMock, contractMetadataBigMapMock, tokenMetadataBigMapMock, contractIpfsMock, tokenIpfsMock, expectedResult } from './tzkt.mock';
 import { CONSTANTS } from '../../../../environments/environment';
@@ -137,6 +137,62 @@ describe('TzktService', () => {
       (CONSTANTS as any).MAINNET = originalMainnet;
     }
   });
+
+  it('serves many new tokens from one portfolio metadata read and uses each entry once', async () => {
+    const contract = 'KT1TokenContract';
+    const ids = Array.from({ length: 12 }, (_, i) => `${contract}:${i}`);
+    const fetchResponse = spyOn(window, 'fetch').and.callFake((input: any) => {
+      const single = new URL(String(input)).searchParams.get('tokenId');
+      return Promise.resolve(
+        Response.json(
+          single
+            ? [[contract, single, 'fa2', { name: `Fresh ${single}`, decimals: '0' }]]
+            : ids.map((_, i) => [contract, String(i), 'fa1.2', i === 3 ? null : { name: `Token ${i}`, decimals: '6' }])
+        )
+      );
+    });
+
+    service.loadPortfolioMetadata('tz1Account', ids);
+    const found = await Promise.all(ids.map((_, i) => service.getTokenMetadata(contract, String(i), MetadataSource.TzktOnly)));
+
+    expect(fetchResponse).toHaveBeenCalledTimes(1);
+    expect(found[7]).toEqual(jasmine.objectContaining({ name: 'Token 7', decimals: '6', tokenType: 'FA1.2' }));
+    expect(found[3]).toBeNull();
+
+    // A later recheck, for example after a ttl, must not see the old entry.
+    const recheck = await service.getTokenMetadata(contract, '7', MetadataSource.TzktOnly);
+    expect(recheck).toEqual(jasmine.objectContaining({ name: 'Fresh 7', tokenType: 'FA2' }));
+  });
+
+  it('falls back to single lookups when the portfolio metadata read fails', async () => {
+    const contract = 'KT1TokenContract';
+    const fetchResponse = spyOn(window, 'fetch').and.returnValues(
+      Promise.resolve(new Response('{}', { status: 429 })),
+      Promise.resolve(Response.json([[contract, '0', 'fa2', { name: 'Token 0', decimals: '0' }]]))
+    );
+
+    service.loadPortfolioMetadata('tz1Account', [`${contract}:0`]);
+
+    await expectAsync(service.getTokenMetadata(contract, '0', MetadataSource.TzktOnly)).toBeResolvedTo(jasmine.objectContaining({ name: 'Token 0' }));
+    expect(fetchResponse).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up on a stalled metadata lookup and asks only for the requested token', fakeAsync(() => {
+    let signal: AbortSignal;
+    const fetchResponse = spyOn(window, 'fetch').and.callFake((_: any, init: any) => {
+      signal = init.signal;
+      return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
+    });
+    let result: any = 'pending';
+    service.getTokenMetadata('KT1TokenContract', '5', MetadataSource.TzktOnly).then((metadata) => (result = metadata));
+
+    tick(9999);
+    expect(result).toBe('pending');
+    tick(1);
+    expect(signal.aborted).toBeTrue();
+    expect(result).toBeNull();
+    expect(fetchResponse.calls.argsFor(0)[0]).toContain('/tokens?contract=KT1TokenContract&tokenId=5&');
+  }));
 
   it('returns null when TzKT has no token metadata row', async () => {
     spyOn(window, 'fetch').and.resolveTo(Response.json([]));

@@ -78,6 +78,8 @@ export interface FA2 extends TokensInterface {
   kind: 'FA2';
   tokens: Record<number | string, TokenData>;
 }
+const PORTFOLIO_METADATA_THRESHOLD = 10;
+
 @Injectable({
   providedIn: 'root'
 })
@@ -253,8 +255,15 @@ export class TokenService {
       this.subjectService.metadataUpdated.next(null);
     }
   }
-  async searchAllMetadata(unknownTokenIds: any) {
+  async searchAllMetadata(unknownTokenIds: any, address?: string) {
     if (unknownTokenIds.length) {
+      if (address) {
+        // Tokens seen for the first time share one portfolio read instead of one request each.
+        const firstSeen = unknownTokenIds.filter((tokenId: string) => !this.exploredIds[tokenId] && !this.isKnownTokenId(tokenId));
+        if (firstSeen.length >= PORTFOLIO_METADATA_THRESHOLD) {
+          this.indexerService.loadPortfolioMetadata(address, firstSeen);
+        }
+      }
       for (const tokenId of unknownTokenIds) {
         this.searchMetadata(tokenId);
       }
