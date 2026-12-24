@@ -66,7 +66,7 @@ describe('TzktService', () => {
     expect(result.tokens).toEqual([{ tokenId: `${contract}:0`, balance: '3' }]);
     expect(fetchResponse.calls.argsFor(0)[0]).toContain('/accounts?address=');
     expect(fetchResponse.calls.argsFor(0)[0]).toContain(
-      'select.values=address%2Cbalance%2Ccounter%2CstakedBalance%2CunstakedBalance%2Cdelegate.address%2CactiveTokensCount%2CtokenBalancesCount%2CtokenTransfersCount'
+      'select.values=address%2Cbalance%2Ccounter%2CstakedBalance%2CunstakedBalance%2Cdelegate%2CactiveTokensCount%2CtokenBalancesCount%2CtokenTransfersCount'
     );
     expect(fetchResponse.calls.argsFor(2)[0]).toContain('select.values=balance%2Ctoken.contract.address%2Ctoken.tokenId%2Ctoken.standard%2Centrypoint');
   });
@@ -101,6 +101,16 @@ describe('TzktService', () => {
 
     expect(result.tokens).toEqual([]);
     expect(fetchResponse).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves the baker from a selected delegate object', async () => {
+    const address = 'tz1Account';
+    const baker = 'tz1Baker';
+    spyOn(window, 'fetch').and.resolveTo(indexedResponse([[address, 10, 1, 0, 0, { alias: 'Baker', address: baker, active: true }, 0, 0, 0]]));
+
+    const result = await service.accountInfo(address, []);
+
+    expect(result.delegate).toBe(baker);
   });
 
   it('applies finalized delta rows and removes zero balances', async () => {

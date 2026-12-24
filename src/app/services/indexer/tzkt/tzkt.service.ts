@@ -77,8 +77,7 @@ export class TzktService implements Indexer {
   private readonly TOKEN_BALANCE_FIELDS = 'balance,token.contract.address,token.tokenId,token.standard,entrypoint';
   private readonly TOKEN_BALANCE_DELTA_FIELDS = `id,${this.TOKEN_BALANCE_FIELDS},lastLevel`;
   private readonly TOKEN_TRANSFER_FIELDS = 'token.contract.address,token.tokenId,from.address,to.address,transactionId,amount,timestamp';
-  private readonly ACCOUNT_FIELDS =
-    'address,balance,counter,stakedBalance,unstakedBalance,delegate.address,activeTokensCount,tokenBalancesCount,tokenTransfersCount';
+  private readonly ACCOUNT_FIELDS = 'address,balance,counter,stakedBalance,unstakedBalance,delegate,activeTokensCount,tokenBalancesCount,tokenTransfersCount';
   private readonly TOKEN_SYNC_FINALITY_DEPTH = 5;
   private readonly TOKEN_FULL_RESYNC_POLLS = 20;
   private readonly tokenBalanceStates = new Map<string, TokenBalanceSyncState>();
@@ -145,13 +144,14 @@ export class TzktService implements Indexer {
     if (!Array.isArray(row)) {
       return row;
     }
+    const delegate = row[5];
     return {
       address: row[0],
       balance: row[1],
       counter: row[2],
       stakedBalance: row[3],
       unstakedBalance: row[4],
-      delegate: row[5] == null ? null : { address: row[5] },
+      delegate: delegate == null ? null : typeof delegate === 'string' ? { address: delegate } : delegate,
       activeTokensCount: row[6],
       tokenBalancesCount: row[7],
       tokenTransfersCount: row[8]
