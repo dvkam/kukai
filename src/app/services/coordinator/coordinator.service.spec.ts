@@ -93,6 +93,23 @@ describe('[ Coordinator ]', () => {
     expect(service).toBeTruthy();
   });
 
+  it('keeps discover out of the background price scheduler', () => {
+    const internals = service as any;
+    spyOn(internals.signalService, 'init');
+    spyOn(internals.tzrateService, 'getTzrate');
+    spyOn(internals.dipdupService, 'fetchTokensMidPrice');
+    spyOn(internals.lookupService, 'recheckWalletAddresses');
+    const fetchExploreData = spyOn(internals.kukaiService, 'fetchExploreData');
+    const fetchDiscoverItems = spyOn(internals.kukaiService, 'fetchDiscoverItems');
+
+    service.startXTZ();
+
+    expect(fetchExploreData).toHaveBeenCalledTimes(1);
+    expect(fetchDiscoverItems).not.toHaveBeenCalled();
+    internals.tzrateInterval.unsubscribe();
+    internals.tzrateInterval = null;
+  });
+
   it('keeps inactive accounts on the long polling cadence', async () => {
     jasmine.clock().install();
     const address = 'tz1InactiveAccount';

@@ -7,6 +7,7 @@
     "experiments/ed25519-signing/exit/check_tz1.py",
     "experiments/secp256k1-signing/exit/check.py",
     "experiments/secp256k1-signing/exit/check_threshold.py",
+    "experiments/secp256k1-signing/exit/check_tz2.py",
     "experiments/secp256k1-signing/exit/openssl_verify.py",
     "experiments/p256-signing/exit/check_tz3.py",
     "scripts/check-program-docs.py",

@@ -1,0 +1,50 @@
+{
+  "mode": "private_network_namespace",
+  "interfaces": ["lo"],
+  "external_ipv4_route": "unreachable",
+  "fixture_sha256": "133f78bdb54b945737242fb0f73ab532c503918b2f828719568843f08fba15ff",
+  "signer_sha256": "9263dc63094c0a25f95c6e0b835e53446da2d6136717d6b07ede9d08b70c124c",
+  "tz2": {
+    "taquito": {
+      "commitHash": "1cc2663cf397066ce46065a2595aaeaf41c42552",
+      "version": "25.1.1"
+    },
+    "protocol": "PsUshuai9QapM5TGj1JpuVGkdxz5GykdnEvS6Rh8SUVrARvZLCY",
+    "tz2": "tz2FP1KXF4uTyQb179T6oDwNdKUeBwhhwfuw",
+    "sppk": "sppk7aZmYvL2cVWQSzYQqKYX4mvuT2HcLqjMF1FzDdcA76s2Csxw8H8",
+    "evm_sppk": "sppk7aSjMAB3tqAJ2V1GVmh3vu9T3QsQMQsVeCMC9TqcgRW2Vjhs9Xt",
+    "watermark_hex": "03",
+    "reveal_unsigned_hex": "42424242424242424242424242424242424242424242424242424242424242426b014d7f684550a30a14604773baee468e6d6e371583f40301dc0b000102a60e8448317ea0214641295b18241a1ff53639e08439dc2be05ac1a29df7424500",
+    "reveal_signature": "spsig1Az5R4BKpZ2xi7hnz52iG29LviicXEHywibjBMy5PWnztiFSmbq4a77FQ8C8FsvRSTvZQM1BjWkkVcTyRgFaxaUXWB5n6N",
+    "transfer_unsigned_hex": "42424242424242424242424242424242424242424242424242424242424242426c014d7f684550a30a14604773baee468e6d6e371583f40302dc0b00c0843d00008d1693a0906bde5679fe3ac63dd9b94774e4e96c00",
+    "transfer_signature": "spsig1cTktJJiaPGPNGGJ9efmmXBsWyETi4cw6S1f8KkKtDo2Htc99vYFt1fUYUVx3Nbuvk2XLCfwmGPkNJhxXYcsAhUiq5zRcf",
+    "taquito_verified": true,
+    "taquito_rejected": [
+      "reveal_wrong_watermark_02",
+      "reveal_wrong_watermark_05",
+      "reveal_missing_watermark",
+      "reveal_high_s_malleable",
+      "reveal_cross_key_evm_sppk",
+      "reveal_changed_public_key",
+      "transfer_wrong_watermark_02",
+      "transfer_wrong_watermark_05",
+      "transfer_missing_watermark",
+      "transfer_high_s_malleable",
+      "transfer_cross_key_evm_sppk",
+      "transfer_changed_amount",
+      "transfer_explicit_default_unit"
+    ],
+    "prefix_and_checksum_rejected": ["edsig_prefix_rejected_as_spsig", "p2sig_prefix_rejected_as_spsig", "corrupted_spsig_checksum", "corrupted_sppk_checksum"]
+  },
+  "signer_refused": [
+    "device_only",
+    "recovery_only",
+    "swapped_roles",
+    "duplicated_device",
+    "wrong_public_key",
+    "wrong_tz2_address",
+    "evm_recovery_share",
+    "truncated_recovery",
+    "extra_cli_argument"
+  ]
+}
