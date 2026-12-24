@@ -412,7 +412,7 @@ describe('[ Coordinator ]', () => {
     expect(fetchPrices).toHaveBeenCalledTimes(2);
   });
 
-  it('does not mark contracts as refreshed when a price request fails', async () => {
+  it('retries a failed price request after a pause, not on every account poll', async () => {
     const walletService = TestBed.inject(WalletService);
     const dipdupService = TestBed.inject(DipDupService);
     const contractA = 'KT1VYsVfmobT7rsMVivvZ4J8i3bPiqz12NaH';
@@ -422,12 +422,18 @@ describe('[ Coordinator ]', () => {
       getAccounts: () => [{ getTokenBalances: () => [{ tokenId: `${contractA}:0` }] }]
     };
 
+    const now = Date.now();
+    const clock = spyOn(Date, 'now').and.returnValue(now);
     (service as any).refreshDipDupPrices(true);
     await Promise.resolve();
     await Promise.resolve();
     (service as any).refreshDipDupPrices();
 
     expect(consoleError).toHaveBeenCalled();
+    expect(fetchPrices).toHaveBeenCalledTimes(1);
+
+    clock.and.returnValue(now + 60000);
+    (service as any).refreshDipDupPrices();
     expect(fetchPrices).toHaveBeenCalledTimes(2);
   });
 });

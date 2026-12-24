@@ -49,6 +49,8 @@ export class CoordinatorService {
   private dipdupPriceRefreshForced = false;
   private dipdupPriceRefreshContracts = new Set<string>();
   private dipdupPriceRefreshGeneration = 0;
+  private readonly dipdupRetryDelay = 60000; // 1m
+  private dipdupRetryAt = 0;
   constructor(
     private activityService: ActivityService,
     private tzrateService: TzrateService,
@@ -251,7 +253,7 @@ export class CoordinatorService {
       }
     }
     const newContracts = [...tokenContracts].filter((contract) => !this.dipdupTokenContracts.has(contract));
-    if (!force && !newContracts.length) {
+    if (!force && (!newContracts.length || Date.now() < this.dipdupRetryAt)) {
       return;
     }
     if (this.dipdupPriceRefreshInFlight) {
@@ -282,6 +284,8 @@ export class CoordinatorService {
       this.dipdupPriceRefreshInFlight = false;
       this.dipdupPriceRefreshForced = false;
       this.dipdupPriceRefreshContracts.clear();
+      // Every account poll ends up here, so without a pause an outage would be retried on each of them.
+      this.dipdupRetryAt = success ? 0 : Date.now() + this.dipdupRetryDelay;
       if (success) {
         const currentContracts = this.getHeldTokenContracts();
         for (const contract of contracts) {
@@ -358,6 +362,7 @@ export class CoordinatorService {
     this.dipdupPriceRefreshForced = false;
     this.dipdupPriceRefreshContracts.clear();
     this.dipdupTokenContracts.clear();
+    this.dipdupRetryAt = 0;
   }
   async stop(pkh) {
     console.log('Stop scheduler ' + this.accounts.findIndex((a) => a.address === pkh));
