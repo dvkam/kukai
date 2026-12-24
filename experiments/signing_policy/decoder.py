@@ -46,6 +46,8 @@ _TEZOS_IMPLICIT_PREFIXES: dict[int, bytes] = {
     0x04: b"\x06\xa1\xa9",  # tz5 (ML-DSA-44)
 }
 _TEZOS_KT1_PREFIX = b"\x02\x5a\x79"
+TEZOS_COST_PER_BYTE_MUTEZ = 250  # protocol constant cost_per_byte
+
 _TEZOS_PUBKEY_LENGTHS: dict[int, int] = {
     0x00: 32,  # edpk
     0x01: 33,  # sppk
@@ -712,6 +714,16 @@ def _decode_tezos_fa2_update_operators(param_bytes: bytes) -> tuple[str, str, in
     return owner, operator, token_id, is_add
 
 
+def _tezos_costs(fee: int, gas_limit: int, storage_limit: int) -> tuple[tuple[str, str], ...]:
+    # The protocol burns cost_per_byte for new storage on top of the fee, up to the storage limit.
+    return (
+        ("fee_mutez", str(fee)),
+        ("gas_limit", str(gas_limit)),
+        ("storage_limit", str(storage_limit)),
+        ("max_cost_mutez", str(fee + storage_limit * TEZOS_COST_PER_BYTE_MUTEZ)),
+    )
+
+
 def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
     """Strictly decode a single unsigned Tezos manager operation (branch + op)."""
     if len(payload) < 33:
@@ -726,7 +738,7 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
         _counter, pos = _read_zarith_nat(payload, pos)
         gas_limit, pos = _read_zarith_nat(payload, pos)
         storage_limit, pos = _read_zarith_nat(payload, pos)
-        costs = (("fee_mutez", str(fee)), ("gas_limit", str(gas_limit)), ("storage_limit", str(storage_limit)))
+        costs = _tezos_costs(fee, gas_limit, storage_limit)
         amount, pos = _read_zarith_nat(payload, pos)
         destination, pos = _read_tezos_contract(payload, pos)
         if pos >= len(payload):
@@ -789,7 +801,7 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
         _counter, pos = _read_zarith_nat(payload, pos)
         gas_limit, pos = _read_zarith_nat(payload, pos)
         storage_limit, pos = _read_zarith_nat(payload, pos)
-        costs = (("fee_mutez", str(fee)), ("gas_limit", str(gas_limit)), ("storage_limit", str(storage_limit)))
+        costs = _tezos_costs(fee, gas_limit, storage_limit)
         if pos >= len(payload):
             raise DecodeError("tezos_reveal_pk_truncated")
         pk_tag = payload[pos]
@@ -835,7 +847,7 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
         _counter, pos = _read_zarith_nat(payload, pos)
         gas_limit, pos = _read_zarith_nat(payload, pos)
         storage_limit, pos = _read_zarith_nat(payload, pos)
-        costs = (("fee_mutez", str(fee)), ("gas_limit", str(gas_limit)), ("storage_limit", str(storage_limit)))
+        costs = _tezos_costs(fee, gas_limit, storage_limit)
         if pos >= len(payload):
             raise DecodeError("tezos_delegate_flag_truncated")
         has_delegate = payload[pos]
