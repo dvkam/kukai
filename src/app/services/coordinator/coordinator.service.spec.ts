@@ -16,6 +16,7 @@ import { ErrorHandlingService } from '../../services/error-handling/error-handli
 // class mocks
 import { EncryptionService } from '../encryption/encryption.service';
 import 'rxjs/add/operator/mergeMap';
+import { of, throwError } from 'rxjs';
 
 import { MessageService } from '../message/message.service';
 import { TzrateService } from '../tzrate/tzrate.service';
@@ -88,5 +89,187 @@ describe('[ Coordinator ]', () => {
 
   it('should be created', () => {
     expect(service).toBeTruthy();
+  });
+
+  it('keeps inactive accounts on the long polling cadence', async () => {
+    jasmine.clock().install();
+    const address = 'tz1InactiveAccount';
+    const walletService = TestBed.inject(WalletService);
+    const activityService = TestBed.inject(ActivityService);
+    (walletService as any).wallet = {
+      getAccounts: () => [],
+      getAccount: () => undefined
+    };
+    const updateTransactions = spyOn(activityService, 'updateTransactions').and.returnValue(of({ upToDate: true, balance: 0 } as any));
+
+    try {
+      await service.start(address, service.longDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(1);
+
+      jasmine.clock().tick(service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(1);
+
+      jasmine.clock().tick(service.longDelayActivity - service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+    } finally {
+      service.stop(address);
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('switches base cadences while an account is up to date', async () => {
+    jasmine.clock().install();
+    const address = 'tz1InactiveAccount';
+    const walletService = TestBed.inject(WalletService);
+    const activityService = TestBed.inject(ActivityService);
+    (walletService as any).wallet = {
+      getAccounts: () => [],
+      getAccount: () => undefined
+    };
+    const updateTransactions = spyOn(activityService, 'updateTransactions').and.returnValue(of({ upToDate: true, balance: 0 } as any));
+
+    try {
+      await service.start(address, service.longDelayActivity);
+      await service.start(address, service.defaultDelayActivity);
+      jasmine.clock().tick(service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      await service.start(address, service.longDelayActivity);
+      jasmine.clock().tick(service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      jasmine.clock().tick(service.longDelayActivity - service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(3);
+    } finally {
+      service.stop(address);
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('does not reset an inactive timer when its cadence is unchanged', async () => {
+    jasmine.clock().install();
+    const address = 'tz1InactiveAccount';
+    const walletService = TestBed.inject(WalletService);
+    const activityService = TestBed.inject(ActivityService);
+    (walletService as any).wallet = {
+      getAccounts: () => [],
+      getAccount: () => undefined
+    };
+    const updateTransactions = spyOn(activityService, 'updateTransactions').and.returnValue(of({ upToDate: true, balance: 0 } as any));
+
+    try {
+      await service.start(address, service.longDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(1);
+
+      jasmine.clock().tick(60000);
+      await service.start(address, service.longDelayActivity);
+      jasmine.clock().tick(60000);
+
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+    } finally {
+      service.stop(address);
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('applies a changed base cadence after a refresh completes', async () => {
+    jasmine.clock().install();
+    const address = 'tz1InactiveAccount';
+    const walletService = TestBed.inject(WalletService);
+    const activityService = TestBed.inject(ActivityService);
+    (walletService as any).wallet = {
+      getAccounts: () => [],
+      getAccount: () => undefined
+    };
+    const updateTransactions = spyOn(activityService, 'updateTransactions').and.returnValues(
+      of({ upToDate: false, balance: 0 } as any),
+      of({ upToDate: false, balance: 0 } as any),
+      of({ upToDate: true, balance: 0 } as any),
+      of({ upToDate: true, balance: 0 } as any)
+    );
+
+    try {
+      await service.start(address, service.longDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(1);
+
+      await service.start(address, service.defaultDelayActivity);
+      jasmine.clock().tick(service.shortDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      jasmine.clock().tick(service.shortDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(3);
+
+      jasmine.clock().tick(service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(4);
+    } finally {
+      service.stop(address);
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('restores the long polling cadence after a short refresh state', async () => {
+    jasmine.clock().install();
+    const address = 'tz1InactiveAccount';
+    const walletService = TestBed.inject(WalletService);
+    const activityService = TestBed.inject(ActivityService);
+    (walletService as any).wallet = {
+      getAccounts: () => [],
+      getAccount: () => undefined
+    };
+    const updateTransactions = spyOn(activityService, 'updateTransactions').and.returnValues(
+      of({ upToDate: false, balance: 0 } as any),
+      of({ upToDate: true, balance: 0 } as any),
+      of({ upToDate: true, balance: 0 } as any)
+    );
+
+    try {
+      await service.start(address, service.longDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(1);
+
+      jasmine.clock().tick(service.shortDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      jasmine.clock().tick(service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      jasmine.clock().tick(service.longDelayActivity - service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(3);
+    } finally {
+      service.stop(address);
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('backs off to the base cadence after refresh errors', async () => {
+    jasmine.clock().install();
+    const address = 'tz1InactiveAccount';
+    const walletService = TestBed.inject(WalletService);
+    const activityService = TestBed.inject(ActivityService);
+    (walletService as any).wallet = {
+      getAccounts: () => [],
+      getAccount: () => undefined
+    };
+    const updateTransactions = spyOn(activityService, 'updateTransactions').and.returnValues(
+      of({ upToDate: false, balance: 0 } as any),
+      throwError(new Error('indexer unavailable')),
+      of({ upToDate: true, balance: 0 } as any)
+    );
+
+    try {
+      await service.start(address, service.longDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(1);
+
+      jasmine.clock().tick(service.shortDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      jasmine.clock().tick(service.shortDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      jasmine.clock().tick(service.longDelayActivity - service.shortDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(3);
+    } finally {
+      service.stop(address);
+      jasmine.clock().uninstall();
+    }
   });
 });
