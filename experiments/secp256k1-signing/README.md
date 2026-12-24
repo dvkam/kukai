@@ -81,4 +81,6 @@ This is an experimental latency decision, not production approval. Presignatures
 
 The separate [EIP-1559 exit experiment](exit/README.md) exercises retained core packages in fresh processes. It reconstructs the exportable key and signs synthetic Ethereum and Base transactions in a runner designed for a private Linux network namespace.
 
+Separate Tezos `tz2` admission evidence for [issue #25](https://github.com/dvkam/kukai/issues/25) exercises a dedicated Tezos secp256k1 key distinct from the EVM key across reveal and transfer threshold signing, negative/tamper controls, recovery and offline independent exit. [Tezos tz2 admission evidence](tz2-admission.md) · [Tezos tz2 exit replay](exit/tz2.md)
+
 The issue stays open until its full acceptance criteria are met. Headless Linux Chromium execution is Run; physical iPhone execution remains Deferred under POC-001. Metadata replay, concurrency and SQLite crash boundaries are Run in the fixture, while service-database rollback behavior, distributed stores, in-memory secret erasure and power-loss durability remain Unrun. Authenticated transport, malicious and offline participants, protocol release cutoffs, migration and the full G3 exit drill are Unrun. Independent review and production approval of the conditional presignature policy are Deferred. These results do not pass a production gate.
