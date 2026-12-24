@@ -688,7 +688,7 @@ export class TzktService implements Indexer {
         break;
       }
       const lastRowId = Number(records[records.length - 1]?.id);
-      if (!Number.isFinite(lastRowId)) {
+      if (!Number.isInteger(lastRowId) || lastRowId <= (lastId ?? 0)) {
         complete = false;
         break;
       }
@@ -739,9 +739,8 @@ export class TzktService implements Indexer {
       }
       if (useKeyset) {
         const lastRowId = Number(records[records.length - 1]?.id);
-        if (!Number.isFinite(lastRowId)) {
-          cacheComplete = false;
-          break;
+        if (!Number.isInteger(lastRowId) || lastRowId <= (lastId ?? 0)) {
+          throw new Error('Invalid token balance page');
         }
         lastId = lastRowId;
       } else {
@@ -823,18 +822,6 @@ export class TzktService implements Indexer {
     }
 
     const headWatermark = account.tzktLevel - this.TOKEN_SYNC_FINALITY_DEPTH;
-    if (!newCountObserved && headWatermark <= state.cursor) {
-      if (generation === this.tokenBalanceSyncGeneration) {
-        this.tokenBalanceStates.set(address, {
-          ...state,
-          pollsSinceFull: state.pollsSinceFull + 1,
-          pendingTokenTransfersCount: pendingCount,
-          pendingTokenTransfersLevel: pendingLevel
-        });
-      }
-      return this.sortedTokenBalances(state.rows.values());
-    }
-
     // Do not cap this scan at the account-response level: a row rewritten in a
     // block arriving before the balance response must still be observed, or it
     // would look identical to a row deleted by a reorg.

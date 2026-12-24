@@ -284,6 +284,54 @@ describe('TzktService', () => {
     ]);
   });
 
+  it('re-reads provisional rows when the head level has not moved', async () => {
+    const address = 'tz1Account';
+    const contract = 'KT1TokenContract';
+    let balance = '4';
+    spyOn(window, 'fetch').and.callFake((input: any) => {
+      const url = String(input);
+      if (url.includes('/accounts?')) {
+        return Promise.resolve(indexedResponse(accountRows(address, 1, 1, 10), 1000));
+      }
+      if (url.includes('balance.ne=0')) {
+        return Promise.resolve(indexedResponse([[balance, contract, '0', 'fa2', null]], 1000));
+      }
+      return Promise.resolve(indexedResponse([[10, balance, contract, '0', 'fa2', null, 999]], 1000));
+    });
+
+    await service.accountInfo(address, []);
+    balance = '3';
+    const healed = await service.accountInfo(address, []);
+
+    expect(healed.tokens).toEqual([{ tokenId: `${contract}:0`, balance: '3' }]);
+  });
+
+  it('rejects a full page without a usable last id instead of looping or truncating', async () => {
+    const address = 'tz1Account';
+    const contract = 'KT1TokenContract';
+    (service as any).TZKT_TOKEN_QUERY_SIZE = 2;
+    for (const lastId of [null, undefined, 11]) {
+      let pages = 0;
+      const row = (id: any, tokenId: string) => [id, '3', contract, tokenId, 'fa2', null];
+      const fetchPage = (input: any) => {
+        if (String(input).includes('/accounts?')) {
+          return Promise.resolve(indexedResponse(accountRows(address, 4, 4, 10)));
+        }
+        if (++pages > 3) {
+          return Promise.reject(new Error('Endless pagination'));
+        }
+        return Promise.resolve(indexedResponse([row(11, '0'), row(lastId, '1')]));
+      };
+      if (jasmine.isSpy(window.fetch)) {
+        (window.fetch as jasmine.Spy).and.callFake(fetchPage);
+      } else {
+        spyOn(window, 'fetch').and.callFake(fetchPage);
+      }
+
+      await expectAsync(service.accountInfo(address, [])).toBeRejectedWithError('Invalid token balance page');
+    }
+  });
+
   it('keeps provisional rows rewritten after the account response level', async () => {
     const address = 'tz1Account';
     const contract = 'KT1TokenContract';
