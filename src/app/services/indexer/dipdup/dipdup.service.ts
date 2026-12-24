@@ -10,6 +10,7 @@ export class DipDupService {
   // Around this many contract ids, filtering stops beating the measured optimized unfiltered scan.
   private readonly maxFilteredTokenContracts = 275;
   private readonly requestTimeoutMs = 30000;
+  private generation = 0;
   public tokens = new Map<string, any>();
   constructor(private subjectService: SubjectService) {
     this.subjectService.logout.subscribe((loggedOut) => {
@@ -20,6 +21,7 @@ export class DipDupService {
     this.rehydrate();
   }
   async fetchTokensMidPrice(tokenContracts?: string[]): Promise<void> {
+    const generation = this.generation;
     const contracts = this.normalizeTokenContracts(tokenContracts);
     if (tokenContracts && !contracts.length) {
       return;
@@ -29,6 +31,9 @@ export class DipDupService {
     const stagedTokens = new Map<string, any>();
     let offset = 0;
     while (true) {
+      if (generation !== this.generation) {
+        return;
+      }
       const rows = await this.fetchTokensMidPricePage(where, offset);
       for (const token of rows) {
         const exchange = token.exchanges?.[0];
@@ -48,6 +53,9 @@ export class DipDupService {
       offset += this.maxTokensReturned;
     }
 
+    if (generation !== this.generation) {
+      return;
+    }
     if (useUnfilteredScan) {
       this.tokens = stagedTokens;
     } else {
@@ -106,6 +114,7 @@ export class DipDupService {
     return [...new Set(tokenContracts)].filter((contract) => /^KT1[0-9A-Za-z]{33}$/.test(contract)).sort();
   }
   private clear(): void {
+    this.generation++;
     this.tokens = new Map<string, any>();
     localStorage.removeItem(this.storeKey);
   }

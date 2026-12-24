@@ -95,6 +95,23 @@ describe('DipDupService', () => {
     subjectService.logout.next(false);
   });
 
+  it('does not commit an in-flight price scan after logout', async () => {
+    const subjectService = TestBed.inject(SubjectService);
+    let resolveFetch: (response: any) => void;
+    const pendingFetch = new Promise<any>((resolve) => {
+      resolveFetch = resolve;
+    });
+    spyOn(window, 'fetch').and.returnValue(pendingFetch);
+
+    const scan = service.fetchTokensMidPrice([contractA]);
+    subjectService.logout.next(true);
+    resolveFetch({ json: () => Promise.resolve(tokenResponse(contractA, 2)) });
+    await scan;
+
+    expect(service.tokens.size).toBe(0);
+    expect(localStorage.getItem('dipdup')).toBeNull();
+  });
+
   it('uses server-side highest-liquidity selection for each token', async () => {
     const fetchSpy = mockFetch(tokenResponse(contractA, 1.25));
 
