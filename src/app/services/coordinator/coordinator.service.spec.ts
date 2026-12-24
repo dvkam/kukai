@@ -357,7 +357,7 @@ describe('[ Coordinator ]', () => {
     await Promise.resolve();
 
     expect(fetchPrices).toHaveBeenCalledTimes(2);
-    expect(fetchPrices.calls.mostRecent().args[0].sort()).toEqual([contractA, contractB].sort());
+    expect(fetchPrices.calls.mostRecent().args[0]).toEqual([contractB]);
   });
 
   it('refetches a sold contract immediately when it is reacquired', async () => {

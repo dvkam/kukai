@@ -45,6 +45,7 @@ export class CoordinatorService {
   private readonly dipdupTokenContracts = new Set<string>();
   private dipdupPriceRefreshInFlight = false;
   private dipdupPriceRefreshQueued = false;
+  private dipdupPriceRefreshQueuedForce = false;
   private dipdupPriceRefreshForced = false;
   private dipdupPriceRefreshContracts = new Set<string>();
   private dipdupPriceRefreshGeneration = 0;
@@ -238,6 +239,7 @@ export class CoordinatorService {
       this.dipdupPriceRefreshGeneration++;
       this.dipdupPriceRefreshInFlight = false;
       this.dipdupPriceRefreshQueued = false;
+      this.dipdupPriceRefreshQueuedForce = false;
       this.dipdupPriceRefreshForced = false;
       this.dipdupPriceRefreshContracts.clear();
       this.dipdupTokenContracts.clear();
@@ -257,7 +259,10 @@ export class CoordinatorService {
       const discoveryNeeded = [...tokenContracts].some(
         (contract) => !this.dipdupTokenContracts.has(contract) && !this.dipdupPriceRefreshContracts.has(contract)
       );
-      if ((force && !forceCovered) || discoveryNeeded) {
+      if (force && !forceCovered) {
+        this.dipdupPriceRefreshQueued = true;
+        this.dipdupPriceRefreshQueuedForce = true;
+      } else if (discoveryNeeded) {
         this.dipdupPriceRefreshQueued = true;
       }
       return;
@@ -286,8 +291,10 @@ export class CoordinatorService {
         }
       }
       if (this.dipdupPriceRefreshQueued) {
+        const queuedForce = this.dipdupPriceRefreshQueuedForce;
         this.dipdupPriceRefreshQueued = false;
-        this.refreshDipDupPrices(true);
+        this.dipdupPriceRefreshQueuedForce = false;
+        this.refreshDipDupPrices(queuedForce);
       }
     };
     this.dipdupService.fetchTokensMidPrice(contracts).then(
@@ -346,6 +353,7 @@ export class CoordinatorService {
       this.dipdupPriceRefreshGeneration++;
       this.dipdupPriceRefreshInFlight = false;
       this.dipdupPriceRefreshQueued = false;
+      this.dipdupPriceRefreshQueuedForce = false;
       this.dipdupPriceRefreshForced = false;
       this.dipdupPriceRefreshContracts.clear();
       this.dipdupTokenContracts.clear();
