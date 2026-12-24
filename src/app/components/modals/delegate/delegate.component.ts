@@ -33,7 +33,6 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
   activeAccount: Account;
   toPkh: string;
   delegate = null;
-  delegates = [];
   fee: string = '';
   password: string;
   pwdValid: string;
@@ -47,6 +46,7 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
   name = 'delegate-confirm';
 
   private subscriptions: Subscription = new Subscription();
+  private destroyed = false;
 
   constructor(
     private route: ActivatedRoute,
@@ -77,11 +77,6 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
           this.activeAccount = activeAccount;
         })
       );
-      this.subscriptions.add(
-        this.delegateService.delegates.subscribe((d) => {
-          this.delegates = d;
-        })
-      );
     }
   }
   ngOnChanges(changes: SimpleChanges): void {
@@ -91,16 +86,25 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
           ? this.externalRequest.operationRequest.operationDetails
           : this.externalRequest.operationRequest;
         if (shouldHandleOperations(opReq, this.name)) {
-          void this.openExternalDelegate(opReq, this.externalRequest);
+          this.openExternalDelegate(opReq, this.externalRequest);
         }
       }
     }
   }
 
-  private async openExternalDelegate(opReq: any, request: any): Promise<void> {
+  private openExternalDelegate(opReq: any, request: any): void {
     const address = opReq[0].delegate;
-    const theDelegate = (await this.delegateService.resolveDelegateByAddress(address)) ?? { address };
-    if (this.externalRequest !== request) {
+    const fallback = { address };
+    this.showExternalDelegate(request, fallback);
+    void this.delegateService.resolveDelegateByAddress(address).then((theDelegate) => {
+      if (theDelegate && !this.destroyed && this.isOpen && this.externalRequest === request && this.delegate?.address === address) {
+        this.delegate = theDelegate;
+      }
+    });
+  }
+
+  private showExternalDelegate(request: any, theDelegate: any): void {
+    if (this.destroyed || this.externalRequest !== request) {
       return;
     }
     this.activeAccount = request.selectedAccount;
@@ -116,6 +120,7 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.subscriptions.unsubscribe();
   }
 

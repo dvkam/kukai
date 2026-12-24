@@ -47,7 +47,7 @@ A steady refresh is the account detail request plus the nonzero token-balance re
 python3 experiments/api-wire-bytes/measure_delegate.py --output experiments/api-wire-bytes/delegate-latest.json
 ```
 
-The checked-in `delegate-wire-bytes.json` live snapshot measured 19,275 compressed response-body bytes for the full baker list and 322 B for one active baker. Candidate authenticated-session cost is therefore 0 B for an undelegated account (100% reduction) and 322 B for a delegated account (98.33% reduction). Logged-out startup already has no account-dependent delegate metadata cost in either implementation. Opening the stakers/delegate view still pays the full-list cost once; that cost is deferred, not removed.
+The checked-in `delegate-wire-bytes.json` live snapshot measured 19,351 compressed response-body bytes for the full baker list and 322 B for one active baker. The inherited header constructed `DelegateService` on non-embedded startup, so candidate startup cost is 0 B for logged-out or undelegated sessions (100% reduction) and 322 B for a delegated account (98.34% reduction). Opening the stakers/delegate view still pays the full-list cost once; that cost is deferred, not removed.
 
 ## Next measurement layer
 

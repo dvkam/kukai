@@ -144,44 +144,65 @@ describe('[ DelegateService ]', () => {
   });
 
   it('should resolve one baker without loading the full list', async () => {
-    const baker = {
-      address: 'tz1P6WKJu2rcbxKiKRZHKQKmKrpC9TfW1AwM',
-      name: 'TzC - BakeBuddy #1'
-    };
-    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(
-      new Response(JSON.stringify(baker), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      })
-    );
+    const originalMainnet = CONSTANTS.MAINNET;
+    CONSTANTS.MAINNET = true;
+    try {
+      const baker = {
+        address: 'tz1P6WKJu2rcbxKiKRZHKQKmKrpC9TfW1AwM',
+        name: 'TzC - BakeBuddy #1'
+      };
+      const fetchSpy = spyOn(window, 'fetch').and.resolveTo(
+        new Response(JSON.stringify(baker), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      );
 
-    const resolved = await service.resolveDelegateByAddress(baker.address);
+      const resolved = await service.resolveDelegateByAddress(baker.address);
 
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(fetchSpy.calls.mostRecent().args[0]).toBe(`${service.bb}/bakers/${baker.address}`);
-    expect(resolved).toEqual(baker);
-    expect((service as any).delegatesFetch).toBeNull();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.calls.mostRecent().args[0]).toBe(`${service.bb}/bakers/${baker.address}`);
+      expect(resolved).toEqual(baker);
+      expect((service as any).delegatesFetch).toBeNull();
+    } finally {
+      CONSTANTS.MAINNET = originalMainnet;
+    }
   });
 
   it('should dedupe repeated single-baker resolution', async () => {
-    const baker = {
-      address: 'tz1P6WKJu2rcbxKiKRZHKQKmKrpC9TfW1AwM',
-      name: 'TzC - BakeBuddy #1'
-    };
-    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(
-      new Response(JSON.stringify(baker), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      })
-    );
+    const originalMainnet = CONSTANTS.MAINNET;
+    CONSTANTS.MAINNET = true;
+    try {
+      const baker = {
+        address: 'tz1P6WKJu2rcbxKiKRZHKQKmKrpC9TfW1AwM',
+        name: 'TzC - BakeBuddy #1'
+      };
+      const fetchSpy = spyOn(window, 'fetch').and.resolveTo(
+        new Response(JSON.stringify(baker), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        })
+      );
 
-    const [first, second] = await Promise.all([service.resolveDelegateByAddress(baker.address), service.resolveDelegateByAddress(baker.address)]);
+      const [first, second] = await Promise.all([service.resolveDelegateByAddress(baker.address), service.resolveDelegateByAddress(baker.address)]);
 
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(first).toEqual(baker);
-    expect(second).toEqual(baker);
-    expect(await service.resolveDelegateByAddress(baker.address)).toEqual(baker);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(first).toEqual(baker);
+      expect(second).toEqual(baker);
+      expect(await service.resolveDelegateByAddress(baker.address)).toEqual(baker);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      CONSTANTS.MAINNET = originalMainnet;
+    }
+  });
+
+  it('should resolve shadownet bakers locally without a mainnet request', async () => {
+    const fetchSpy = spyOn(window, 'fetch');
+
+    const resolved = await service.resolveDelegateByAddress('tz1LHvQWc46rtzVvpKq5QdTcLdzAH1o6YCmU');
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(resolved?.name).toBe('Baking Benjamins');
   });
 
   it('should lazily load the full baker list once', async () => {

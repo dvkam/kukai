@@ -119,6 +119,15 @@ export class DelegateService {
     if (!address) {
       return Promise.resolve(null);
     }
+    if (CONSTANTS.TEZOS_X) {
+      return Promise.resolve(null);
+    }
+    if (!CONSTANTS.MAINNET) {
+      if (CONSTANTS.NETWORK === 'shadownet' && !this.delegates.value?.length) {
+        this.getDelegates();
+      }
+      return Promise.resolve(this.delegates.value?.find((d) => d?.address === address) ?? null);
+    }
     const listed = this.delegates.value?.find((d) => d?.address === address);
     if (listed) {
       return Promise.resolve(listed);
