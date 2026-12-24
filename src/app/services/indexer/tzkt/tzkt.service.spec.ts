@@ -36,8 +36,8 @@ describe('TzktService', () => {
     const balances = [row('2', '1', 'a'), row('0', '3'), row('1', '5'), row('2', '8', 'b')];
     spyOn(window, 'fetch').and.returnValues(
       Promise.resolve(indexedResponse(accountRows(address, 4, 4))),
-      Promise.resolve(indexedResponse([[900]])),
-      Promise.resolve(indexedResponse(balances))
+      Promise.resolve(indexedResponse(balances)),
+      Promise.resolve(indexedResponse([]))
     );
 
     const known = `${contract}:0`;
@@ -57,8 +57,8 @@ describe('TzktService', () => {
     const contract = 'KT1TokenContract';
     const fetchResponse = spyOn(window, 'fetch').and.returnValues(
       Promise.resolve(indexedResponse(accountRows(address))),
-      Promise.resolve(indexedResponse([[900]])),
-      Promise.resolve(indexedResponse([['3', contract, '0', 'fa2', null]]))
+      Promise.resolve(indexedResponse([['3', contract, '0', 'fa2', null]])),
+      Promise.resolve(indexedResponse([]))
     );
 
     const result = await service.accountInfo(address, []);
@@ -68,7 +68,10 @@ describe('TzktService', () => {
     expect(fetchResponse.calls.argsFor(0)[0]).toContain(
       'select.values=address%2Cbalance%2Ccounter%2CstakedBalance%2CunstakedBalance%2Cdelegate%2CactiveTokensCount%2CtokenBalancesCount%2CtokenTransfersCount'
     );
-    expect(fetchResponse.calls.argsFor(2)[0]).toContain('select.values=balance%2Ctoken.contract.address%2Ctoken.tokenId%2Ctoken.standard%2Centrypoint');
+    expect(fetchResponse.calls.argsFor(1)[0]).toContain('select.values=balance%2Ctoken.contract.address%2Ctoken.tokenId%2Ctoken.standard%2Centrypoint');
+    expect(fetchResponse.calls.argsFor(2)[0]).toContain(
+      'select.values=id%2Cbalance%2Ctoken.contract.address%2Ctoken.tokenId%2Ctoken.standard%2Centrypoint%2ClastLevel'
+    );
   });
 
   it('keeps large selected balance strings and ignores malformed rows', async () => {
@@ -77,7 +80,6 @@ describe('TzktService', () => {
     const largeBalance = '123456789012345678901234567890';
     spyOn(window, 'fetch').and.returnValues(
       Promise.resolve(indexedResponse(accountRows(address))),
-      Promise.resolve(indexedResponse([[900]])),
       Promise.resolve(
         indexedResponse([
           [largeBalance, contract, '0', 'fa2', null],
@@ -85,7 +87,8 @@ describe('TzktService', () => {
           ['2', null, '1'],
           ['2', contract, null]
         ])
-      )
+      ),
+      Promise.resolve(indexedResponse([]))
     );
 
     const result = await service.accountInfo(address, []);
@@ -113,7 +116,7 @@ describe('TzktService', () => {
     expect(result.delegate).toBe(baker);
   });
 
-  it('applies finalized delta rows and removes zero balances', async () => {
+  it('applies unfinalized delta rows immediately and removes zero balances', async () => {
     const address = 'tz1Account';
     const contract = 'KT1TokenContract';
     let accountLevel = 1000;
@@ -123,9 +126,6 @@ describe('TzktService', () => {
       const url = String(input);
       if (url.includes('/accounts?')) {
         return Promise.resolve(indexedResponse(accountRows(address, activeTokensCount, 2, tokenTransfersCount), accountLevel));
-      }
-      if (url.includes('sort.desc=lastLevel')) {
-        return Promise.resolve(indexedResponse([[900]], accountLevel));
       }
       if (url.includes('balance.ne=0')) {
         return Promise.resolve(
@@ -138,11 +138,13 @@ describe('TzktService', () => {
           )
         );
       }
-      if (url.includes('lastLevel.gt=900')) {
-        expect(url).toContain('lastLevel.le=1005');
+      if (url.includes('lastLevel.gt=995') && url.includes('lastLevel.le=1000')) {
+        return Promise.resolve(indexedResponse([], accountLevel));
+      }
+      if (url.includes('lastLevel.gt=995') && url.includes('lastLevel.le=1010')) {
         expect(url).toContain('sort.asc=id');
         expect(url).not.toContain('balance.ne=0');
-        return Promise.resolve(indexedResponse([[11, '0', contract, '1', 'fa2', null, 1001]], accountLevel));
+        return Promise.resolve(indexedResponse([[11, '0', contract, '1', 'fa2', null, 1008]], accountLevel));
       }
       return Promise.reject(new Error(`Unexpected URL: ${url}`));
     });
@@ -159,37 +161,51 @@ describe('TzktService', () => {
     const updated = await service.accountInfo(address, []);
 
     expect(updated.tokens).toEqual([{ tokenId: `${contract}:0`, balance: '3' }]);
-    expect(fetchResponse.calls.allArgs().filter((args) => String(args[0]).includes('lastLevel.gt=')).length).toBe(1);
+    const deltaUrls = fetchResponse.calls
+      .allArgs()
+      .map((args) => String(args[0]))
+      .filter((url) => url.includes('lastLevel.gt='));
+    expect(deltaUrls.length).toBe(2);
+    expect(deltaUrls[1]).toContain('lastLevel.le=1010');
   });
 
-  it('skips the delta request when token transfer count is unchanged', async () => {
+  it('skips the delta request once transfer count and provisional state are settled', async () => {
     const address = 'tz1Account';
     const contract = 'KT1TokenContract';
     let accountLevel = 1000;
+    let tokenTransfersCount = 10;
     const fetchResponse = spyOn(window, 'fetch').and.callFake((input: any) => {
       const url = String(input);
       if (url.includes('/accounts?')) {
-        return Promise.resolve(indexedResponse(accountRows(address, 1, 1, 10), accountLevel));
-      }
-      if (url.includes('sort.desc=lastLevel')) {
-        return Promise.resolve(indexedResponse([[900]], accountLevel));
+        return Promise.resolve(indexedResponse(accountRows(address, 1, 1, tokenTransfersCount), accountLevel));
       }
       if (url.includes('balance.ne=0')) {
         return Promise.resolve(indexedResponse([['3', contract, '0', 'fa2', null]], accountLevel));
       }
-      if (url.includes('lastLevel.gt=')) {
+      if (url.includes('lastLevel.gt=995') || url.includes('lastLevel.gt=1005')) {
         return Promise.resolve(indexedResponse([], accountLevel));
+      }
+      if (url.includes('lastLevel.gt=1015') && url.includes('lastLevel.le=1021')) {
+        return Promise.resolve(indexedResponse([[11, '4', contract, '0', 'fa2', null, 1016]], accountLevel));
       }
       return Promise.reject(new Error(`Unexpected URL: ${url}`));
     });
 
     await service.accountInfo(address, []);
     accountLevel = 1010;
+    await service.accountInfo(address, []);
+    const callsBeforeSettledPoll = fetchResponse.calls.count();
+    accountLevel = 1020;
     const result = await service.accountInfo(address, []);
 
     expect(result.tokens).toEqual([{ tokenId: `${contract}:0`, balance: '3' }]);
-    expect(fetchResponse).toHaveBeenCalledTimes(4);
-    expect(fetchResponse.calls.allArgs().some((args) => String(args[0]).includes('lastLevel.gt='))).toBeFalse();
+    expect(fetchResponse.calls.count()).toBe(callsBeforeSettledPoll + 1);
+    expect(fetchResponse.calls.mostRecent().args[0]).toContain('/accounts?');
+
+    accountLevel = 1021;
+    tokenTransfersCount = 11;
+    const changed = await service.accountInfo(address, []);
+    expect(changed.tokens).toEqual([{ tokenId: `${contract}:0`, balance: '4' }]);
   });
 
   it('runs a final delta when a pending transfer count returns to the stored count', async () => {
@@ -202,17 +218,16 @@ describe('TzktService', () => {
       if (url.includes('/accounts?')) {
         return Promise.resolve(indexedResponse(accountRows(address, 1, 1, tokenTransfersCount), accountLevel));
       }
-      if (url.includes('sort.desc=lastLevel')) {
-        return Promise.resolve(indexedResponse([[900]], accountLevel));
-      }
       if (url.includes('balance.ne=0')) {
         return Promise.resolve(indexedResponse([['3', contract, '0', 'fa2', null]], accountLevel));
       }
-      if (url.includes('lastLevel.gt=900')) {
-        return Promise.resolve(indexedResponse([[11, '4', contract, '0', 'fa2', null, 1001]], accountLevel));
+      if (url.includes('lastLevel.gt=995') && url.includes('lastLevel.le=1000')) {
+        return Promise.resolve(indexedResponse([], accountLevel));
       }
-      if (url.includes('lastLevel.gt=1005')) {
-        expect(url).toContain('lastLevel.le=1010');
+      if (url.includes('lastLevel.gt=995') && url.includes('lastLevel.le=1010')) {
+        return Promise.resolve(indexedResponse([[11, '4', contract, '0', 'fa2', null, 1008]], accountLevel));
+      }
+      if (url.includes('lastLevel.gt=1005') && url.includes('lastLevel.le=1015')) {
         return Promise.resolve(indexedResponse([[11, '3', contract, '0', 'fa2', null, 1010]], accountLevel));
       }
       return Promise.reject(new Error(`Unexpected URL: ${url}`));
@@ -230,6 +245,45 @@ describe('TzktService', () => {
     expect(healed.tokens).toEqual([{ tokenId: `${contract}:0`, balance: '3' }]);
   });
 
+  it('drops provisional rows replaced by a same-count reorg', async () => {
+    const address = 'tz1Account';
+    const contract = 'KT1TokenContract';
+    let accountLevel = 1000;
+    spyOn(window, 'fetch').and.callFake((input: any) => {
+      const url = String(input);
+      if (url.includes('/accounts?')) {
+        return Promise.resolve(indexedResponse(accountRows(address, 2, 2, 10), accountLevel));
+      }
+      if (url.includes('balance.ne=0')) {
+        return Promise.resolve(
+          indexedResponse(
+            [
+              ['3', contract, '0', 'fa2', null],
+              ['4', contract, '1', 'fa2', null]
+            ],
+            accountLevel
+          )
+        );
+      }
+      if (url.includes('lastLevel.gt=995') && url.includes('lastLevel.le=1000')) {
+        return Promise.resolve(indexedResponse([[10, '4', contract, '1', 'fa2', null, 999]], accountLevel));
+      }
+      if (url.includes('lastLevel.gt=995') && url.includes('lastLevel.le=1010')) {
+        return Promise.resolve(indexedResponse([[11, '7', contract, '2', 'fa2', null, 1004]], accountLevel));
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    await service.accountInfo(address, []);
+    accountLevel = 1010;
+    const healed = await service.accountInfo(address, []);
+
+    expect(healed.tokens).toEqual([
+      { tokenId: `${contract}:0`, balance: '3' },
+      { tokenId: `${contract}:2`, balance: '7' }
+    ]);
+  });
+
   it('forces a full resync when the account token row count changes', async () => {
     const address = 'tz1Account';
     const contract = 'KT1TokenContract';
@@ -241,11 +295,11 @@ describe('TzktService', () => {
       if (url.includes('/accounts?')) {
         return Promise.resolve(indexedResponse(accountRows(address, 1, tokenBalancesCount), accountLevel));
       }
-      if (url.includes('sort.desc=lastLevel')) {
-        return Promise.resolve(indexedResponse([[900]], accountLevel));
-      }
       if (url.includes('balance.ne=0')) {
         return Promise.resolve(indexedResponse(balanceRows, accountLevel));
+      }
+      if (url.includes('lastLevel.gt=')) {
+        return Promise.resolve(indexedResponse([], accountLevel));
       }
       return Promise.reject(new Error(`Unexpected URL: ${url}`));
     });
@@ -260,6 +314,50 @@ describe('TzktService', () => {
       { tokenId: `${contract}:0`, balance: '3' },
       { tokenId: `${contract}:1`, balance: '7' }
     ]);
+  });
+
+  it('uses keyset pagination for large token-balance scans', async () => {
+    const address = 'tz1Account';
+    const contract = 'KT1TokenContract';
+    (service as any).TZKT_TOKEN_QUERY_SIZE = 2;
+    const fullUrls: string[] = [];
+    spyOn(window, 'fetch').and.callFake((input: any) => {
+      const url = String(input);
+      if (url.includes('/accounts?')) {
+        return Promise.resolve(indexedResponse(accountRows(address, 3, 3, 10), 1000));
+      }
+      if (url.includes('balance.ne=0')) {
+        fullUrls.push(url);
+        if (!url.includes('id.gt=')) {
+          return Promise.resolve(
+            indexedResponse(
+              [
+                [11, '3', contract, '0', 'fa2', null],
+                [12, '5', contract, '1', 'fa2', null]
+              ],
+              1000
+            )
+          );
+        }
+        return Promise.resolve(indexedResponse([[13, '7', contract, '2', 'fa2', null]], 1000));
+      }
+      if (url.includes('lastLevel.gt=')) {
+        return Promise.resolve(indexedResponse([], 1000));
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    const result = await service.accountInfo(address, []);
+
+    expect(result.tokens).toEqual([
+      { tokenId: `${contract}:0`, balance: '3' },
+      { tokenId: `${contract}:1`, balance: '5' },
+      { tokenId: `${contract}:2`, balance: '7' }
+    ]);
+    expect(fullUrls.length).toBe(2);
+    expect(fullUrls[0]).toContain('sort.asc=id');
+    expect(fullUrls[0]).toContain('select.values=id%2Cbalance');
+    expect(fullUrls[1]).toContain('id.gt=12');
   });
 
   it('fetches token metadata from TzKT when the balance row has none', async () => {

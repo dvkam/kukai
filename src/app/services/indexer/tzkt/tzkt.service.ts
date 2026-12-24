@@ -48,6 +48,7 @@ interface TokenBalanceSyncState {
   tokenTransfersCount: number;
   pendingTokenTransfersCount: number | null;
   pendingTokenTransfersLevel: number | null;
+  provisionalRows: Map<string, number>;
 }
 
 interface TokenBalanceAccountContext {
@@ -75,6 +76,7 @@ export class TzktService implements Indexer {
   tokenBalanceCache = {};
   readonly TZKT_TOKEN_QUERY_SIZE: number = 10000;
   private readonly TOKEN_BALANCE_FIELDS = 'balance,token.contract.address,token.tokenId,token.standard,entrypoint';
+  private readonly TOKEN_BALANCE_KEYSET_FIELDS = `id,${this.TOKEN_BALANCE_FIELDS}`;
   private readonly TOKEN_BALANCE_DELTA_FIELDS = `id,${this.TOKEN_BALANCE_FIELDS},lastLevel`;
   private readonly TOKEN_TRANSFER_FIELDS = 'token.contract.address,token.tokenId,from.address,to.address,transactionId,amount,timestamp';
   private readonly ACCOUNT_FIELDS = 'address,balance,counter,stakedBalance,unstakedBalance,delegate,activeTokensCount,tokenBalancesCount,tokenTransfersCount';
@@ -121,8 +123,9 @@ export class TzktService implements Indexer {
   private async fetchRecordsWithMetadata(url: string, signal?: AbortSignal): Promise<TzktRecordsResponse> {
     const response = await fetch(url, { signal });
     const records = await this.readRecords(response);
-    const headerLevel = Number(response.headers.get('Tzkt-Level'));
-    return { records, tzktLevel: Number.isFinite(headerLevel) ? headerLevel : null };
+    const rawLevel = response.headers.get('Tzkt-Level');
+    const headerLevel = rawLevel?.trim() ? Number(rawLevel) : NaN;
+    return { records, tzktLevel: Number.isInteger(headerLevel) && headerLevel > 0 ? headerLevel : null };
   }
 
   private async readRecords(response: Response): Promise<any[]> {
@@ -162,16 +165,17 @@ export class TzktService implements Indexer {
     if (!Array.isArray(row)) {
       return row;
     }
-    const isDeltaRow = row.length > 5;
+    const hasKeysetId = row.length >= 6;
+    const isDeltaRow = row.length >= 7;
     return {
-      id: isDeltaRow ? row[0] : undefined,
-      balance: isDeltaRow ? row[1] : row[0],
+      id: hasKeysetId ? row[0] : undefined,
+      balance: hasKeysetId ? row[1] : row[0],
       token: {
-        contract: { address: isDeltaRow ? row[2] : row[1] },
-        tokenId: isDeltaRow ? row[3] : row[2],
-        standard: isDeltaRow ? row[4] : row[3]
+        contract: { address: hasKeysetId ? row[2] : row[1] },
+        tokenId: hasKeysetId ? row[3] : row[2],
+        standard: hasKeysetId ? row[4] : row[3]
       },
-      entrypoint: isDeltaRow ? row[5] : row[4],
+      entrypoint: hasKeysetId ? row[5] : row[4],
       lastLevel: isDeltaRow ? row[6] : undefined
     };
   }
@@ -538,9 +542,10 @@ export class TzktService implements Indexer {
       return [];
     }
     const state = this.tokenBalanceStates.get(address);
-    const canUseDelta = !!state && tokenBalancesCount !== null && state.tokenBalancesCount === tokenBalancesCount && account?.tzktLevel !== null;
+    const hasIndexerHead = typeof account?.tzktLevel === 'number';
+    const canUseDelta = !!state && tokenBalancesCount !== null && state.tokenBalancesCount === tokenBalancesCount && hasIndexerHead;
     if (!canUseDelta || state.pollsSinceFull >= this.TOKEN_FULL_RESYNC_POLLS) {
-      return this.fullTokenBalanceSync(address, signal, account, generation, tokenBalancesCount !== null && account?.tzktLevel !== null);
+      return this.fullTokenBalanceSync(address, signal, account, generation, tokenBalancesCount !== null && hasIndexerHead);
     }
     return this.deltaTokenBalanceSync(address, signal, account, generation, state);
   }
@@ -599,6 +604,42 @@ export class TzktService implements Indexer {
     }
   }
 
+  private async fetchTokenBalanceChanges(
+    address: string,
+    lowerLevelExclusive: number,
+    upperLevelInclusive: number,
+    signal?: AbortSignal
+  ): Promise<{ records: any[]; responseLevel: number | null; complete: boolean }> {
+    const changedRows: any[] = [];
+    let lastId: number | null = null;
+    let responseLevel: number | null = null;
+    let complete = true;
+    while (true) {
+      const keyset = lastId === null ? '' : `&id.gt=${lastId}`;
+      const response = await this.fetchRecordsWithMetadata(
+        `${CONSTANTS.API_URL}/tokens/balances?account=${address}&lastLevel.gt=${lowerLevelExclusive}&lastLevel.le=${upperLevelInclusive}&sort.asc=id&limit=${
+          this.TZKT_TOKEN_QUERY_SIZE
+        }${keyset}&${this.selectedValues(this.TOKEN_BALANCE_DELTA_FIELDS)}`,
+        signal
+      );
+      if (response.tzktLevel !== null) {
+        responseLevel = responseLevel === null ? response.tzktLevel : Math.min(responseLevel, response.tzktLevel);
+      }
+      const records = response.records.map((row) => this.readTokenBalanceRow(row));
+      changedRows.push(...records);
+      if (records.length < this.TZKT_TOKEN_QUERY_SIZE) {
+        break;
+      }
+      const lastRowId = Number(records[records.length - 1]?.id);
+      if (!Number.isFinite(lastRowId)) {
+        complete = false;
+        break;
+      }
+      lastId = lastRowId;
+    }
+    return { records: changedRows, responseLevel, complete };
+  }
+
   private async fullTokenBalanceSync(
     address: string,
     signal: AbortSignal | undefined,
@@ -606,32 +647,30 @@ export class TzktService implements Indexer {
     generation: number,
     cacheable: boolean
   ): Promise<Array<Token>> {
-    const existingCursor = this.tokenBalanceStates.get(address)?.cursor;
-    const topLevelResponse =
-      cacheable && existingCursor == null
-        ? await this.fetchRecordsWithMetadata(
-            `${CONSTANTS.API_URL}/tokens/balances?account=${address}&limit=1&sort.desc=lastLevel&${this.selectedValues('lastLevel')}`,
-            signal
-          )
-        : { records: [], tzktLevel: null };
-    const topLastLevel = Number(topLevelResponse.records[0]?.[0]);
-    const headLevel = topLevelResponse.tzktLevel ?? account?.tzktLevel ?? null;
-    const cursor =
-      existingCursor ??
-      (headLevel === null ? 0 : Math.max(0, Math.min(Number.isFinite(topLastLevel) ? topLastLevel : headLevel, headLevel - this.TOKEN_SYNC_FINALITY_DEPTH)));
-
     const rows = new Map<string, TokenBalanceSyncRow>();
-    let cacheComplete = cacheable;
+    const useKeyset = (account?.tokenBalancesCount ?? 0) >= this.TZKT_TOKEN_QUERY_SIZE;
+    let cacheComplete = cacheable && typeof account?.tzktLevel === 'number';
+    let scanStartLevel: number | null = null;
+    let scanEndLevel: number | null = null;
     let offset = 0;
+    let lastId: number | null = null;
     while (true) {
-      const records = (
-        await this.fetchRecords(
-          `${CONSTANTS.API_URL}/tokens/balances?account=${address}&offset=${offset}&limit=${this.TZKT_TOKEN_QUERY_SIZE}&balance.ne=0&${this.selectedValues(
-            this.TOKEN_BALANCE_FIELDS
-          )}`,
-          signal
-        )
-      ).map((row) => this.readTokenBalanceRow(row));
+      const pagination = useKeyset ? `&sort.asc=id${lastId === null ? '' : `&id.gt=${lastId}`}` : `&offset=${offset}`;
+      const response = await this.fetchRecordsWithMetadata(
+        `${CONSTANTS.API_URL}/tokens/balances?account=${address}${pagination}&limit=${this.TZKT_TOKEN_QUERY_SIZE}&balance.ne=0&${this.selectedValues(
+          useKeyset ? this.TOKEN_BALANCE_KEYSET_FIELDS : this.TOKEN_BALANCE_FIELDS
+        )}`,
+        signal
+      );
+      if (response.tzktLevel !== null) {
+        if (scanStartLevel === null) {
+          scanStartLevel = response.tzktLevel;
+        }
+        scanEndLevel = response.tzktLevel;
+      } else {
+        cacheComplete = false;
+      }
+      const records = response.records.map((row) => this.readTokenBalanceRow(row));
       for (const row of records) {
         const syncRow = this.toSyncRow(row);
         if (syncRow) {
@@ -641,8 +680,40 @@ export class TzktService implements Indexer {
       if (records.length < this.TZKT_TOKEN_QUERY_SIZE) {
         break;
       }
+      if (useKeyset) {
+        const lastRowId = Number(records[records.length - 1]?.id);
+        if (!Number.isFinite(lastRowId)) {
+          cacheComplete = false;
+          break;
+        }
+        lastId = lastRowId;
+      } else {
+        cacheComplete = false;
+        offset += this.TZKT_TOKEN_QUERY_SIZE;
+      }
+    }
+
+    const provisionalRows = new Map<string, number>();
+    const cursor = scanStartLevel === null ? 0 : Math.max(0, scanStartLevel - this.TOKEN_SYNC_FINALITY_DEPTH);
+    if (scanStartLevel !== null && scanEndLevel !== null) {
+      const tailRows = await this.fetchTokenBalanceChanges(address, cursor, scanEndLevel, signal);
+      cacheComplete = cacheComplete && tailRows.complete;
+      for (const row of tailRows.records) {
+        const rowLevel = Number(row.lastLevel);
+        const syncRow = this.toSyncRow(row);
+        if (!Number.isFinite(rowLevel) || !syncRow) {
+          continue;
+        }
+        if (syncRow.balance === '0') {
+          rows.delete(syncRow.key);
+          provisionalRows.delete(syncRow.key);
+        } else {
+          rows.set(syncRow.key, syncRow);
+          provisionalRows.set(syncRow.key, rowLevel);
+        }
+      }
+    } else {
       cacheComplete = false;
-      offset += this.TZKT_TOKEN_QUERY_SIZE;
     }
 
     this.cacheTokenBalanceRows(rows.values());
@@ -654,8 +725,9 @@ export class TzktService implements Indexer {
         pollsSinceFull: 0,
         tokenBalancesCount: account.tokenBalancesCount,
         tokenTransfersCount: account.tokenTransfersCount ?? 0,
-        pendingTokenTransfersCount: null,
-        pendingTokenTransfersLevel: null
+        pendingTokenTransfersCount: account.tokenTransfersCount ?? 0,
+        pendingTokenTransfersLevel: scanEndLevel,
+        provisionalRows
       });
     }
     return this.sortedTokenBalances(rows.values());
@@ -670,27 +742,31 @@ export class TzktService implements Indexer {
   ): Promise<Array<Token>> {
     const accountTransfersCount = account.tokenTransfersCount ?? 0;
     const hasPendingCount = state.pendingTokenTransfersCount !== null;
-    if (!hasPendingCount && accountTransfersCount === state.tokenTransfersCount) {
+    const countChanged = accountTransfersCount !== state.tokenTransfersCount;
+    if (!hasPendingCount && state.provisionalRows.size === 0 && !countChanged) {
       if (typeof account.activeTokensCount === 'number' && state.rows.size !== account.activeTokensCount) {
         return this.fullTokenBalanceSync(address, signal, account, generation, true);
       }
       if (generation === this.tokenBalanceSyncGeneration) {
-        this.tokenBalanceStates.set(address, { ...state, pollsSinceFull: state.pollsSinceFull + 1 });
+        this.tokenBalanceStates.set(address, {
+          ...state,
+          cursor: Math.max(state.cursor, account.tzktLevel - this.TOKEN_SYNC_FINALITY_DEPTH),
+          pollsSinceFull: state.pollsSinceFull + 1
+        });
       }
       return this.sortedTokenBalances(state.rows.values());
     }
 
     let pendingCount = state.pendingTokenTransfersCount;
     let pendingLevel = state.pendingTokenTransfersLevel;
-    if (!hasPendingCount || (accountTransfersCount !== state.tokenTransfersCount && accountTransfersCount !== pendingCount)) {
+    const newCountObserved = countChanged && accountTransfersCount !== pendingCount;
+    if (!hasPendingCount || newCountObserved) {
       pendingCount = accountTransfersCount;
       pendingLevel = account.tzktLevel;
     }
 
-    // The count is observed at an unfinalized head; keep it pending until that
-    // observation level is inside the finalized watermark.
-    const queryFinalizedLevel = account.tzktLevel - this.TOKEN_SYNC_FINALITY_DEPTH;
-    if (queryFinalizedLevel <= state.cursor) {
+    const headWatermark = account.tzktLevel - this.TOKEN_SYNC_FINALITY_DEPTH;
+    if (!newCountObserved && headWatermark <= state.cursor) {
       if (generation === this.tokenBalanceSyncGeneration) {
         this.tokenBalanceStates.set(address, {
           ...state,
@@ -702,54 +778,24 @@ export class TzktService implements Indexer {
       return this.sortedTokenBalances(state.rows.values());
     }
 
-    const changedRows: any[] = [];
-    let lastId: number | null = null;
-    let firstResponseLevel: number | null = null;
-    while (true) {
-      const keyset = lastId === null ? '' : `&id.gt=${lastId}`;
-      const response = await this.fetchRecordsWithMetadata(
-        `${CONSTANTS.API_URL}/tokens/balances?account=${address}&lastLevel.gt=${state.cursor}&lastLevel.le=${queryFinalizedLevel}&sort.asc=id&limit=${
-          this.TZKT_TOKEN_QUERY_SIZE
-        }${keyset}&${this.selectedValues(this.TOKEN_BALANCE_DELTA_FIELDS)}`,
-        signal
-      );
-      if (firstResponseLevel === null) {
-        firstResponseLevel = response.tzktLevel;
-      }
-      const records = response.records.map((row) => this.readTokenBalanceRow(row));
-      changedRows.push(...records);
-      const lastRowId = Number(records[records.length - 1]?.id);
-      if (records.length < this.TZKT_TOKEN_QUERY_SIZE || !Number.isFinite(lastRowId)) {
-        break;
-      }
-      lastId = lastRowId;
+    const deltaRows = await this.fetchTokenBalanceChanges(address, state.cursor, account.tzktLevel, signal);
+    if (!deltaRows.complete || deltaRows.responseLevel === null) {
+      return this.fullTokenBalanceSync(address, signal, account, generation, true);
     }
 
-    // TzKT rewrites reverted rows at the reverted level, so only finalized rows
-    // may advance the cursor. The response level also guards replica skew.
-    const responseFinalizedLevel = firstResponseLevel === null ? queryFinalizedLevel : firstResponseLevel - this.TOKEN_SYNC_FINALITY_DEPTH;
-    const watermark = Math.min(queryFinalizedLevel, responseFinalizedLevel);
-    if (watermark < state.cursor) {
-      if (generation === this.tokenBalanceSyncGeneration) {
-        this.tokenBalanceStates.set(address, {
-          ...state,
-          pollsSinceFull: state.pollsSinceFull + 1,
-          pendingTokenTransfersCount: pendingCount,
-          pendingTokenTransfersLevel: pendingLevel
-        });
-      }
-      return this.sortedTokenBalances(state.rows.values());
-    }
-
+    // Apply rows through the indexer head so balances stay fresh, but only the
+    // finalized watermark may advance the persistent cursor. Rows above that
+    // watermark stay provisional and are re-read until they finalize or disappear.
+    const responseWatermark = deltaRows.responseLevel === null ? headWatermark : deltaRows.responseLevel - this.TOKEN_SYNC_FINALITY_DEPTH;
+    const watermark = Math.min(headWatermark, responseWatermark);
     const nextRows = new Map(state.rows);
+    const nextProvisionalRows = new Map(state.provisionalRows);
+    const confirmedKeys = new Set<string>();
     let appliedRowCount = 0;
-    for (const row of changedRows) {
+    for (const row of deltaRows.records) {
       const rowLevel = Number(row.lastLevel);
-      if (!Number.isFinite(rowLevel) || rowLevel > watermark) {
-        continue;
-      }
       const syncRow = this.toSyncRow(row);
-      if (!syncRow) {
+      if (!Number.isFinite(rowLevel) || !syncRow) {
         continue;
       }
       appliedRowCount++;
@@ -757,6 +803,22 @@ export class TzktService implements Indexer {
         nextRows.delete(syncRow.key);
       } else {
         nextRows.set(syncRow.key, syncRow);
+      }
+      if (rowLevel > watermark) {
+        nextProvisionalRows.set(syncRow.key, rowLevel);
+      } else {
+        nextProvisionalRows.delete(syncRow.key);
+        confirmedKeys.add(syncRow.key);
+      }
+    }
+
+    // A provisional row missing once its level is inside the finalized scan
+    // window was created by a reverted block. Rows that predated the reverted
+    // block are rewritten by TzKT at the reverted level and are seen above.
+    for (const [key, level] of nextProvisionalRows) {
+      if (level <= watermark && !confirmedKeys.has(key)) {
+        nextRows.delete(key);
+        nextProvisionalRows.delete(key);
       }
     }
 
@@ -771,13 +833,14 @@ export class TzktService implements Indexer {
     this.cacheTokenBalanceRows(nextRows.values());
     if (generation === this.tokenBalanceSyncGeneration) {
       this.tokenBalanceStates.set(address, {
-        cursor: watermark,
+        cursor: Math.max(state.cursor, watermark),
         rows: nextRows,
         pollsSinceFull: state.pollsSinceFull + 1,
         tokenBalancesCount: account.tokenBalancesCount,
         tokenTransfersCount: pendingResolved ? accountTransfersCount : state.tokenTransfersCount,
         pendingTokenTransfersCount: pendingResolved ? null : pendingCount,
-        pendingTokenTransfersLevel: pendingResolved ? null : pendingLevel
+        pendingTokenTransfersLevel: pendingResolved ? null : pendingLevel,
+        provisionalRows: nextProvisionalRows
       });
     }
     return this.sortedTokenBalances(nextRows.values());
