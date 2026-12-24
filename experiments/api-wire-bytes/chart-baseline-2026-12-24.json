@@ -1,0 +1,108 @@
+{
+  "endpoint": "https://dex.dipdup.net/v1/graphql",
+  "measured_at": "2026-12-24T16:31:10Z",
+  "metric": "request-body bytes and response-body bytes as received with Accept-Encoding: gzip; headers, HPACK, TLS/TCP framing, browser cache behavior, and WebSockets are excluded",
+  "modal_open_four_series": {
+    "candidate": {
+      "calls": 5,
+      "compressed_body_bytes": 7245,
+      "request_body_bytes": 1086,
+      "uncompressed_body_bytes": 23263
+    },
+    "compressed_body_reduction_pct": 94.18,
+    "current": {
+      "calls": 12,
+      "compressed_body_bytes": 124467,
+      "request_body_bytes": 3084,
+      "uncompressed_body_bytes": 510554
+    },
+    "note": "derived from measured per-query bodies: inherited flow issues 4 identical concurrent stats requests, candidate flow deduplicates them to 1"
+  },
+  "series": {
+    "day": {
+      "candidate": {
+        "calls": 1,
+        "compressed_body_bytes": 697,
+        "request_body_bytes": 223,
+        "uncompressed_body_bytes": 697
+      },
+      "candidate_rows": 25,
+      "consumed_rows_equal": true,
+      "current": {
+        "calls": 1,
+        "compressed_body_bytes": 833,
+        "request_body_bytes": 209,
+        "uncompressed_body_bytes": 2722
+      },
+      "current_rows": 100
+    },
+    "month": {
+      "candidate": {
+        "calls": 1,
+        "compressed_body_bytes": 334,
+        "request_body_bytes": 223,
+        "uncompressed_body_bytes": 886
+      },
+      "candidate_rows": 32,
+      "consumed_rows_equal": true,
+      "current": {
+        "calls": 1,
+        "compressed_body_bytes": 876,
+        "request_body_bytes": 209,
+        "uncompressed_body_bytes": 2722
+      },
+      "current_rows": 100
+    },
+    "week": {
+      "candidate": {
+        "calls": 1,
+        "compressed_body_bytes": 1021,
+        "request_body_bytes": 224,
+        "uncompressed_body_bytes": 3397
+      },
+      "candidate_rows": 125,
+      "consumed_rows_equal": true,
+      "current": {
+        "calls": 2,
+        "compressed_body_bytes": 1530,
+        "request_body_bytes": 420,
+        "uncompressed_body_bytes": 3419
+      },
+      "current_rows": 125
+    },
+    "year": {
+      "candidate": {
+        "calls": 1,
+        "compressed_body_bytes": 3087,
+        "request_body_bytes": 224,
+        "uncompressed_body_bytes": 9877
+      },
+      "candidate_rows": 365,
+      "consumed_rows_equal": true,
+      "current": {
+        "calls": 4,
+        "compressed_body_bytes": 3244,
+        "request_body_bytes": 842,
+        "uncompressed_body_bytes": 9943
+      },
+      "current_rows": 365
+    }
+  },
+  "stats": {
+    "candidate": {
+      "calls": 1,
+      "compressed_body_bytes": 2106,
+      "request_body_bytes": 192,
+      "uncompressed_body_bytes": 8406
+    },
+    "candidate_rows": 365,
+    "consumed_tvl_usd_equal": true,
+    "current": {
+      "calls": 1,
+      "compressed_body_bytes": 29496,
+      "request_body_bytes": 351,
+      "uncompressed_body_bytes": 122937
+    },
+    "current_rows": 366
+  }
+}
