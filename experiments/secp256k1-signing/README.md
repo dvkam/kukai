@@ -36,7 +36,7 @@ The test-only approval target exercises deterministic review comparison for the 
 
 ## Native results
 
-The 20 November 2026 Linux x86_64 run passed formatting, Clippy with warnings denied, and all three tests. The [result record](evidence/native-results.json) identifies the tested source commit, platform, compiler, commands, exit codes, dependency lock digest, and output digests. Captured outputs cover [formatting](evidence/format.txt), [Clippy](evidence/clippy.txt), and [tests](evidence/tests.txt).
+The 24 December 2026 Linux x86_64 run passed formatting, Clippy with warnings denied, seven approval-binding tests, and all three quorum tests. The [result record](evidence/native-results.json) identifies the tested source commit, platform, compiler, commands, exit codes, dependency lock digest, and output digests. Captured outputs cover [formatting](evidence/format.txt), [Clippy](evidence/clippy.txt), and [tests](evidence/tests.txt).
 
 | Case | Expected and observed outcome | Status |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ The 20 November 2026 Linux x86_64 run passed formatting, Clippy with warnings de
 | Restore long-lived user shares from the memory buffer | A new threshold-signing session succeeds without saved nonces or presignatures. | Passed |
 | Retain original shares after restoration | The original quorum still reconstructs the private key for the same account. | Passed |
 
-The retained run took about 169 seconds for safe-prime generation and 57 seconds for the auxiliary protocol. Its three signing sessions took about 2.7 to 3.0 seconds each. These are raw observations under the recorded conditions. They do not choose a presignature policy or predict browser or iPhone latency.
+The retained run took 109973 ms for safe-prime generation and 38630 ms for the auxiliary protocol. Its unoptimized signing sessions took 2050 to 2278 ms each. These are raw observations under the recorded conditions. They do not choose a presignature policy or predict browser or iPhone latency.
 
 ## Native multiexponentiation measurement
 
