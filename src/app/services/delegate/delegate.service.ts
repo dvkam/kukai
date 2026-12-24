@@ -41,13 +41,13 @@ export class DelegateService {
       }
     }
   }
-  getDelegates(): void {
+  getDelegates(force = false): void {
     if (CONSTANTS.TEZOS_X) {
       // Delegation and staking are not supported on Tezos X
       return;
     }
     if (CONSTANTS.MAINNET) {
-      if (this.delegatesLoaded || this.delegatesFetch) {
+      if (this.delegatesFetch || (!force && this.delegatesLoaded)) {
         return;
       }
       const request = fetch(`${this.bb}/bakers`)

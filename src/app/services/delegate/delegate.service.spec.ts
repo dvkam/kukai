@@ -213,11 +213,13 @@ describe('[ DelegateService ]', () => {
         address: 'tz1P6WKJu2rcbxKiKRZHKQKmKrpC9TfW1AwM',
         name: 'TzC - BakeBuddy #1'
       };
-      const fetchSpy = spyOn(window, 'fetch').and.resolveTo(
-        new Response(JSON.stringify([baker]), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' }
-        })
+      const fetchSpy = spyOn(window, 'fetch').and.callFake(() =>
+        Promise.resolve(
+          new Response(JSON.stringify([baker]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+          })
+        )
       );
 
       service.getDelegates();
@@ -228,6 +230,10 @@ describe('[ DelegateService ]', () => {
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(service.delegates.value).toEqual([baker]);
+
+      service.getDelegates(true);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      await (service as any).delegatesFetch;
     } finally {
       CONSTANTS.MAINNET = originalMainnet;
     }
