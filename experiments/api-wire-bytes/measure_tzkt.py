@@ -13,7 +13,7 @@ import subprocess
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 BASE = 'https://kukai.api.tzkt.io/v1'
 USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36'
@@ -61,19 +61,16 @@ def fetch(path):
 
 
 def endpoint_result(path):
-    try:
-        result = fetch(path)
-        rows = result['json'] if isinstance(result['json'], list) else [result['json']]
-        return {
-            'status': result['status'],
-            'compressed_body_bytes': result['compressed_body_bytes'],
-            'raw_bytes': result['raw_bytes'],
-            'encoding': result['encoding'],
-            'elapsed_ms': result['elapsed_ms'],
-            'rows': len(rows),
-        }, result['json']
-    except Exception as error:
-        return {'error': repr(error)}, None
+    result = fetch(path)
+    rows = result['json'] if isinstance(result['json'], list) else [result['json']]
+    return {
+        'status': result['status'],
+        'compressed_body_bytes': result['compressed_body_bytes'],
+        'raw_bytes': result['raw_bytes'],
+        'encoding': result['encoding'],
+        'elapsed_ms': result['elapsed_ms'],
+        'rows': len(rows),
+    }, result['json']
 
 
 def transaction_ids(token_transfers):
@@ -88,7 +85,10 @@ def transaction_ids(token_transfers):
 
 
 def sum_compressed_bodies(results, names):
-    return sum(results[name].get('compressed_body_bytes', 0) for name in names)
+    failed = [name for name in names if 'error' in results[name] or 'compressed_body_bytes' not in results[name]]
+    if failed:
+        raise RuntimeError('measurement failed for: ' + ', '.join(failed))
+    return sum(results[name]['compressed_body_bytes'] for name in names)
 
 
 def reduction(current, candidate):
@@ -171,7 +171,7 @@ def print_report(results):
 def git_commit():
     try:
         return subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         return None
 
 
@@ -183,7 +183,7 @@ def main():
     results = [measure_account(label, address) for label, address in ACCOUNTS]
     print_report(results)
     report = {
-        'measured_at': datetime.now(timezone.utc).isoformat(),
+        'measured_at': datetime.now(UTC).isoformat(),
         'base_url': BASE,
         'git_commit': git_commit(),
         'metric': 'compressed response body bytes; excludes headers, TLS/TCP overhead, static assets and media',
