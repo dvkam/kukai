@@ -688,7 +688,7 @@ export class TzktService implements Indexer {
         break;
       }
       const lastRowId = Number(records[records.length - 1]?.id);
-      if (!Number.isInteger(lastRowId) || lastRowId <= (lastId ?? 0)) {
+      if (!Number.isSafeInteger(lastRowId) || lastRowId <= (lastId ?? 0)) {
         complete = false;
         break;
       }
@@ -739,7 +739,7 @@ export class TzktService implements Indexer {
       }
       if (useKeyset) {
         const lastRowId = Number(records[records.length - 1]?.id);
-        if (!Number.isInteger(lastRowId) || lastRowId <= (lastId ?? 0)) {
+        if (!Number.isSafeInteger(lastRowId) || lastRowId <= (lastId ?? 0)) {
           throw new Error('Invalid token balance page');
         }
         lastId = lastRowId;

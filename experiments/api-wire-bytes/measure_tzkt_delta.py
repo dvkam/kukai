@@ -24,7 +24,7 @@ import subprocess
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 BASE = 'https://kukai.api.tzkt.io/v1'
 HOST = 'kukai.api.tzkt.io'
@@ -105,28 +105,28 @@ def fetch(path):
 
 
 def endpoint_result(path):
-    try:
-        result = fetch(path)
-        rows = result['json'] if isinstance(result['json'], list) else [result['json']]
-        return {
-            'status': result['status'],
-            'compressed_body_bytes': result['compressed_body_bytes'],
-            'raw_bytes': result['raw_bytes'],
-            'encoding': result['encoding'],
-            'elapsed_ms': result['elapsed_ms'],
-            'tzkt_level': result['tzkt_level'],
-            'rows': len(rows),
-            'estimated_request_header_bytes': result['estimated_request_header_bytes'],
-            'estimated_response_header_bytes': result['estimated_response_header_bytes'],
-            'estimated_http1_header_bytes': result['estimated_http1_header_bytes'],
-            'estimated_http1_body_and_header_bytes': result['estimated_http1_body_and_header_bytes'],
-        }, result['json']
-    except Exception as error:
-        return {'error': repr(error)}, None
+    result = fetch(path)
+    rows = result['json'] if isinstance(result['json'], list) else [result['json']]
+    return {
+        'status': result['status'],
+        'compressed_body_bytes': result['compressed_body_bytes'],
+        'raw_bytes': result['raw_bytes'],
+        'encoding': result['encoding'],
+        'elapsed_ms': result['elapsed_ms'],
+        'tzkt_level': result['tzkt_level'],
+        'rows': len(rows),
+        'estimated_request_header_bytes': result['estimated_request_header_bytes'],
+        'estimated_response_header_bytes': result['estimated_response_header_bytes'],
+        'estimated_http1_header_bytes': result['estimated_http1_header_bytes'],
+        'estimated_http1_body_and_header_bytes': result['estimated_http1_body_and_header_bytes'],
+    }, result['json']
 
 
 def sum_metric(endpoints, names, metric):
-    return sum(endpoints[name].get(metric, 0) for name in names)
+    missing = [name for name in names if metric not in endpoints[name]]
+    if missing:
+        raise RuntimeError(f'measurement missing {metric} for: ' + ', '.join(missing))
+    return sum(endpoints[name][metric] for name in names)
 
 
 def reduction(current, candidate):
@@ -397,7 +397,7 @@ def print_report(results):
 def git_commit():
     try:
         return subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         return None
 
 
@@ -409,7 +409,7 @@ def main():
     _, head_rows = endpoint_result('/blocks?sort.desc=level&limit=1&select.values=level')
     head_level = head_rows[0] if isinstance(head_rows, list) and head_rows else None
     if not isinstance(head_level, int):
-        raise RuntimeError('Could not measure current TzKT head level')
+        raise TypeError('Could not measure current TzKT head level')
 
     nonzero_delta_samples = discover_nonzero_delta_samples(head_level)
     mutation_reference = nonzero_delta_samples['samples'][0] if nonzero_delta_samples['samples'] else None
@@ -424,7 +424,7 @@ def main():
     results = [measure_account(label, address, head_level, mutation_reference) for label, address in ACCOUNTS]
     print_report(results)
     report = {
-        'measured_at': datetime.now(timezone.utc).isoformat(),
+        'measured_at': datetime.now(UTC).isoformat(),
         'base_url': BASE,
         'git_commit': git_commit(),
         'head_level': head_level,
