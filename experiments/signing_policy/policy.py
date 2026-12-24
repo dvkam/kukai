@@ -55,8 +55,8 @@ MAX_APPROVAL_LIFETIME_SECS = 120
 DEFAULT_MAX_SIMULATION_AGE_SECS = 30
 UINT256_MAX = (1 << 256) - 1
 EVM_UNLIMITED_THRESHOLD = 1 << 255
-# Decoded facts that carry the most a transaction can cost on top of the value it moves. Solana has none:
-# its base fee is 5000 lamports per signature, and the decoder refuses a transfer with a priority fee.
+# Decoded facts that carry the highest network cost the signed bytes allow. Solana has none: its base fee is
+# 5000 lamports per signature, and the decoder refuses a transfer with a priority fee.
 NETWORK_COST_FACTS = ("max_fee_wei", "max_cost_mutez")
 PERMIT2_ALLOWANCE_UNLIMITED = (1 << 160) - 1  # Permit2 AllowanceTransfer uint160 sentinel
 SPL_U64_MAX = (1 << 64) - 1
