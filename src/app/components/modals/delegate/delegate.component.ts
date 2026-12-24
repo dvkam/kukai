@@ -1,4 +1,5 @@
-import { Component, OnInit, Input, ViewChild, ElementRef, Output, EventEmitter, OnChanges, SimpleChanges, OnDestroy } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, Input, ViewChild, ElementRef, Output, EventEmitter, OnChanges, SimpleChanges, OnDestroy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { KeyPair, ExternalRequest } from '../../../interfaces';
 import { WalletService } from '../../../services/wallet/wallet.service';
 import { CoordinatorService } from '../../../services/coordinator/coordinator.service';
@@ -10,20 +11,30 @@ import { LedgerWallet, Account, ImplicitAccount, OriginatedAccount, TorusWallet 
 import { MessageService } from '../../../services/message/message.service';
 import { DelegateService } from '../../../services/delegate/delegate.service';
 import { TezosDomainsService } from '../../../services/tezos-domains/tezos-domains.service';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, NavigationStart, Router } from '@angular/router';
+import { DialogInvocation, InvokedDialog } from '../invoked-dialog';
 import { ModalComponent } from '../modal.component';
 import { Subscription } from 'rxjs';
+import { filter } from 'rxjs/operators';
 import { SubjectService } from '../../../services/subject/subject.service';
 import { shouldHandleOperations } from '../../../libraries/beacon-type-check';
 import { EstimateService } from '../../../services/estimate/estimate.service';
 import Big from 'big.js';
 
+export interface DelegateModalData {
+  delegate: any;
+  invocation?: DialogInvocation;
+}
+
 @Component({
   selector: 'app-delegate',
   templateUrl: './delegate.component.html',
-  styleUrls: ['../../../../scss/components/modals/modal.scss']
+  styleUrls: ['../../../../scss/components/modals/modal.scss', '../../../../scss/components/modals/invoked-dialog.scss']
 })
 export class DelegateComponent extends ModalComponent implements OnInit, OnChanges, OnDestroy {
+  @ViewChild('dialog', { static: true }) private dialog: ElementRef<HTMLDialogElement>;
+  @ViewChild('content', { static: true }) private content: ElementRef<HTMLElement>;
+  private invokedDialog?: InvokedDialog;
   domainPendingLookup = false;
   estimationResult: any;
   @ViewChild('toPkhInput') toPkhView: ElementRef;
@@ -56,17 +67,27 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
     private exportService: ExportService,
     private inputValidationService: InputValidationService,
     private ledgerService: LedgerService,
-    private messageService: MessageService,
+    public messageService: MessageService,
     private tezosDomains: TezosDomainsService,
     private subjectService: SubjectService,
     private router: Router,
     private estimateService: EstimateService,
-    private delegateService: DelegateService
+    public delegateService: DelegateService,
+    private changeDetector: ChangeDetectorRef
   ) {
-    super();
+    super(changeDetector);
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationStart),
+        takeUntilDestroyed()
+      )
+      .subscribe(() => {
+        if (this.isOpen) this.closeModalAction(false, false);
+      });
   }
 
-  ngOnInit(): void {
+  override ngOnInit(): void {
+    this.invokedDialog = new InvokedDialog(this.dialog.nativeElement, this.content.nativeElement);
     if (this.walletService.wallet) {
       let address = this.route.snapshot.paramMap.get('address');
       if (this.walletService.addressExists(address)) {
@@ -119,17 +140,22 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
     });
   }
 
-  ngOnDestroy(): void {
+  override ngOnDestroy(): void {
     this.destroyed = true;
+    this.invokedDialog?.close();
+    this.syncSub?.unsubscribe();
     this.subscriptions.unsubscribe();
+    super.ngOnDestroy();
   }
 
-  open(data): void {
+  override open(data: DelegateModalData | any): void {
     if (this.walletService.wallet) {
+      const delegate = data?.delegate !== undefined ? data.delegate : data;
+      const invocation: DialogInvocation | undefined = data?.invocation;
       this.clearForm(true);
+      this.toPkh = delegate?.address;
+      this.delegate = delegate;
       this.estimate();
-      this.toPkh = data.address;
-      this.delegate = data;
       this.balanceXTZ = this.activeAccount ? this.activeAccount.balanceXTZ / 1000000 : 0;
       if (this.walletService.isLedgerWallet()) {
         this.ledgerError = '?';
@@ -139,8 +165,15 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
           this.operationResponse.emit(response ? 'silent' : '');
         });
       }
-      super.open();
+      this.isOpen = true;
+      this.changeDetector.detectChanges();
+      this.invokedDialog?.open(this.beaconMode ? undefined : invocation);
     }
+  }
+
+  override close(animate = false, restoreFocus = false): void {
+    this.invokedDialog?.close({ animate, restoreFocus });
+    this.isOpen = false;
   }
 
   async inject(): Promise<void> {
@@ -172,6 +205,7 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
     }
   }
   async ledgerSign(): Promise<void> {
+    if (this.messageService.spinnerOn) return;
     const keys = await this.walletService.getKeys('', this.activeAccount.pkh);
     if (keys) {
       this.messageService.startSpinner('');
@@ -362,13 +396,17 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
     this.exportService.downloadOperationData(this.sendResponse.payload.unsignedOperation, false);
   }
 
-  closeModalAction(): void {
+  closeModalAction(animate = true, restoreFocus = true): void {
+    if (!this.isOpen || this.messageService.spinnerOn) return;
     this.operationResponse.emit(null);
-    this.closeModal();
+    this.closeModal(animate, restoreFocus);
   }
 
-  closeModal(): void {
-    ModalComponent.currentModel.next({ name: '', data: null });
+  closeModal(animate = false, restoreFocus = false): void {
+    this.close(animate, restoreFocus);
+    if (ModalComponent.currentModel.value.name === this.name) {
+      ModalComponent.currentModel.next({ name: '', data: null });
+    }
     this.clearForm();
     this.ledgerError = '';
     this.messageService.stopSpinner();

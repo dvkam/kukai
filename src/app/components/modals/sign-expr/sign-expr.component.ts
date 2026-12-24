@@ -1,4 +1,17 @@
-import { Component, OnInit, SimpleChanges, Input, Output, EventEmitter, OnChanges } from '@angular/core';
+import {
+  AfterViewInit,
+  ChangeDetectorRef,
+  Component,
+  ElementRef,
+  OnDestroy,
+  OnInit,
+  SimpleChanges,
+  Input,
+  Output,
+  EventEmitter,
+  OnChanges,
+  ViewChild
+} from '@angular/core';
 import { WalletService } from '../../../services/wallet/wallet.service';
 import { MessageService } from '../../../services/message/message.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -9,6 +22,7 @@ import { valueDecoder } from '@taquito/local-forging/dist/lib/michelson/codec';
 import { Uint8ArrayConsumer } from '@taquito/local-forging/dist/lib/uint8array-consumer';
 import { LedgerService } from '../../../services/ledger/ledger.service';
 import { InputValidationService } from '../../../services/input-validation/input-validation.service';
+import { InvokedDialog } from '../invoked-dialog';
 import { ModalComponent } from '../modal.component';
 import { Subscription } from 'rxjs';
 import { SubjectService } from '../../../services/subject/subject.service';
@@ -16,9 +30,12 @@ import { SubjectService } from '../../../services/subject/subject.service';
 @Component({
   selector: 'app-sign-expr',
   templateUrl: './sign-expr.component.html',
-  styleUrls: ['../../../../scss/components/modals/modal.scss']
+  styleUrls: ['../../../../scss/components/modals/modal.scss', '../../../../scss/components/modals/invoked-dialog.scss']
 })
-export class SignExprComponent extends ModalComponent implements OnInit, OnChanges {
+export class SignExprComponent extends ModalComponent implements OnInit, OnChanges, AfterViewInit, OnDestroy {
+  @ViewChild('dialog', { static: true }) private dialog: ElementRef<HTMLDialogElement>;
+  @ViewChild('content', { static: true }) private content: ElementRef<HTMLElement>;
+  private invokedDialog?: InvokedDialog;
   @Input() signRequest: any;
   @Input() activeAccount: Account;
   // Only set by internal (first-party) callers, never derived from the request
@@ -34,17 +51,31 @@ export class SignExprComponent extends ModalComponent implements OnInit, OnChang
   name = 'sign-expr';
   constructor(
     public walletService: WalletService,
-    private messageService: MessageService,
+    public messageService: MessageService,
     public translate: TranslateService,
     private operationService: OperationService,
     private ledgerService: LedgerService,
     private inputValidationService: InputValidationService,
-    private subjectService: SubjectService
+    private subjectService: SubjectService,
+    private changeDetector: ChangeDetectorRef
   ) {
-    super();
+    super(changeDetector);
   }
-  ngOnInit(): void {}
+  override ngOnInit(): void {}
+  ngAfterViewInit(): void {
+    this.invokedDialog = new InvokedDialog(this.dialog.nativeElement, this.content.nativeElement);
+    if (this.signRequest && !this.dialog.nativeElement.open) {
+      this.isOpen = true;
+      this.changeDetector.detectChanges();
+      this.invokedDialog.open();
+    }
+  }
+  override ngOnDestroy(): void {
+    this.closeModal(false);
+    super.ngOnDestroy();
+  }
   ngOnChanges(changes: SimpleChanges): void {
+    if (!changes.signRequest) return;
     if (this.signRequest) {
       ModalComponent.currentModel.next({ name: this.name, data: null });
       this.isMessage = this.inputValidationService.isMessageSigning(this.signRequest.payload) || (this.internal && this.signRequest.payload.startsWith('0501'));
@@ -54,10 +85,16 @@ export class SignExprComponent extends ModalComponent implements OnInit, OnChang
         newline: '\n'
       });
       this.payload = this.isMessage ? value.string : payload;
+      this.syncSub?.unsubscribe();
       this.syncSub = this.subjectService.beaconResponse.subscribe((response) => {
         this.signResponse.emit(response ? 'silent' : '');
-        this.closeModal();
+        this.closeModal(false);
       });
+      this.isOpen = true;
+      this.changeDetector.detectChanges();
+      this.invokedDialog?.open();
+    } else {
+      this.closeModal(false);
     }
   }
   async sign(): Promise<void> {
@@ -112,17 +149,30 @@ export class SignExprComponent extends ModalComponent implements OnInit, OnChang
       this.messageService.stopSpinner();
     }
   }
+  override open(): void {
+    this.isOpen = true;
+    this.changeDetector.detectChanges();
+    this.invokedDialog?.open();
+  }
+  override close(restoreFocus = false): void {
+    this.invokedDialog?.close({ restoreFocus });
+    this.isOpen = false;
+  }
   rejectSigning(): void {
-    this.closeModal();
+    if ((!this.isOpen && !this.signRequest) || this.messageService.spinnerOn) return;
+    this.closeModal(true);
     this.signResponse.emit(null);
   }
   acceptSigning(signature: string): void {
     this.messageService.addSuccess(this.isMessage ? 'Message signed!' : 'Payload signed!');
-    this.closeModal();
+    this.closeModal(false);
     this.signResponse.emit(signature);
   }
-  closeModal(): void {
-    ModalComponent.currentModel.next({ name: '', data: null });
+  closeModal(restoreFocus = false): void {
+    this.close(restoreFocus);
+    if (ModalComponent.currentModel.value.name === this.name) {
+      ModalComponent.currentModel.next({ name: '', data: null });
+    }
     this.clear();
   }
   clear(): void {
