@@ -1,0 +1,63 @@
+{
+  "candidate_refresh_seconds": 3600,
+  "cold_session_first_poll": {
+    "candidate": {
+      "compressed_body_bytes": 11605,
+      "requests": 1
+    },
+    "compressed_body_reduction_pct": 22.33,
+    "legacy": {
+      "compressed_body_bytes": 14941,
+      "requests": 2
+    }
+  },
+  "endpoints": {
+    "discover": {
+      "all_item_count": 11,
+      "compressed_body_bytes": 3336,
+      "content_encoding": "gzip",
+      "schema_valid": true,
+      "signature": "56dce7cfb52a761b6e17616d8e3160d22914efb70d56950f699b247e8517db70072a2ac2f573ea91248cd93b9cee1f7a582b1025e4d148457a7ac1dcc473f30e",
+      "status": 200,
+      "uncompressed_body_bytes": 15869,
+      "url": "https://services.kukai.app/v4/discover?all=true"
+    },
+    "explore": {
+      "compressed_body_bytes": 11605,
+      "content_encoding": "gzip",
+      "schema_valid": true,
+      "signature": "5e7b46e5256a5611465ab9e0323ddfa234859fe1dc7d07ef8ab894ab9c02fb58c8ecc30565ebbdebfd736addf3bb0b3b65323d0bc448595bb1975261e1161d0b",
+      "status": 200,
+      "uncompressed_body_bytes": 34261,
+      "url": "https://services.kukai.app/v2/explore"
+    }
+  },
+  "legacy_background_poll": {
+    "compressed_body_bytes": 14941,
+    "requests": 2
+  },
+  "measured_at": "2026-12-24T20:24:13Z",
+  "metric": "response-body bytes as received with Accept-Encoding: gzip; GET request headers/bodies, HPACK, TLS/TCP framing, browser cache behavior, static assets, media, and WebSockets are excluded",
+  "on_demand_discover_open": {
+    "compressed_body_bytes": 3336,
+    "note": "unchanged response cost when a user opens/auto-opens Discover; it is no longer paid repeatedly in the background"
+  },
+  "polls_per_hour_inherited": 12,
+  "steady_state_hour": {
+    "candidate": {
+      "compressed_body_bytes": 11605,
+      "note": "one TTL-gated Explore refresh; Discover has no background request",
+      "requests": 1
+    },
+    "compressed_body_reduction_pct": 93.53,
+    "legacy": {
+      "compressed_body_bytes": 179292,
+      "requests": 24
+    }
+  },
+  "warm_session_within_ttl": {
+    "candidate_first_poll_compressed_body_bytes": 0,
+    "compressed_body_reduction_pct": 100.0,
+    "legacy_first_poll_compressed_body_bytes": 14941
+  }
+}
