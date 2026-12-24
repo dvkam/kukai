@@ -78,6 +78,8 @@ export interface FA2 extends TokensInterface {
   kind: 'FA2';
   tokens: Record<number | string, TokenData>;
 }
+const PORTFOLIO_METADATA_THRESHOLD = 10;
+
 @Injectable({
   providedIn: 'root'
 })
@@ -92,6 +94,7 @@ export class TokenService {
   readonly unlockablesKey = 'unlockables';
   queue = [];
   workers = 0;
+  private metadataInFlight = new Set<string>();
 
   constructor(
     public indexerService: IndexerService,
@@ -252,8 +255,15 @@ export class TokenService {
       this.subjectService.metadataUpdated.next(null);
     }
   }
-  async searchAllMetadata(unknownTokenIds: any) {
+  async searchAllMetadata(unknownTokenIds: any, address?: string) {
     if (unknownTokenIds.length) {
+      if (address) {
+        // Tokens seen for the first time share one portfolio read instead of one request each.
+        const firstSeen = unknownTokenIds.filter((tokenId: string) => !this.exploredIds[tokenId] && !this.isKnownTokenId(tokenId));
+        if (firstSeen.length >= PORTFOLIO_METADATA_THRESHOLD) {
+          this.indexerService.loadPortfolioMetadata(address, firstSeen);
+        }
+      }
       for (const tokenId of unknownTokenIds) {
         this.searchMetadata(tokenId);
       }
@@ -284,7 +294,11 @@ export class TokenService {
     }
   }
   private async searchMetadata(tokenId: string, force = false) {
-    if ((!this.isKnownTokenId(tokenId) && !this.queue.includes(tokenId) && this.explore(tokenId)) || force) {
+    if (this.queue.includes(tokenId) || this.metadataInFlight.has(tokenId)) {
+      return;
+    }
+    const shouldSearch = (!this.isKnownTokenId(tokenId) && this.explore(tokenId)) || force;
+    if (shouldSearch) {
       this.queue.push(tokenId);
       if (this.workers < 2) {
         this.startWorker();
@@ -295,6 +309,7 @@ export class TokenService {
     this.workers++;
     while (this.queue.length) {
       const tokenId = this.queue.shift();
+      this.metadataInFlight.add(tokenId);
       try {
         const a = tokenId.split(':');
         const contractAddress = a[0];
@@ -307,7 +322,10 @@ export class TokenService {
         }
         const metadata = await this.indexerService.getTokenMetadata(contractAddress, id, metadataSource);
         this.handleMetadata(metadata, contractAddress, id);
-      } catch (e) {}
+      } catch (e) {
+      } finally {
+        this.metadataInFlight.delete(tokenId);
+      }
     }
     this.workers--;
   }

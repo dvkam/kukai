@@ -19,6 +19,9 @@ export class IndexerService {
   async getContractAddresses(address: string): Promise<any> {
     return this.tzktService.getContractAddresses(address);
   }
+  loadPortfolioMetadata(address: string, tokenIds: string[]): void {
+    this.tzktService.loadPortfolioMetadata(address, tokenIds);
+  }
   async accountInfo(address: string, knownTokenIds: string[] = [], signal?: AbortSignal): Promise<any> {
     return this.tzktService.accountInfo(address, knownTokenIds, signal);
   }
