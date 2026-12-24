@@ -33,7 +33,7 @@
         <img src="../../../assets/img/qr.svg" alt="" />
         <span class="tooltip" aria-hidden="true"><span class="description">ADDRESS QR</span></span>
       </button>
-      <button #desktopAddAccount *ngIf="walletService.isHdWallet() || walletService.isLedgerWallet()" type="button" class="button icon"
+      <button #desktopAddAccount *ngIf="walletService.isHdWallet() || walletService.isLedgerWallet()" type="button" class="button icon add-account"
         aria-label="Add account" aria-haspopup="dialog" (click)="newAccount(desktopAddAccount)">
         <img src="../../../assets/img/add.svg" alt="" />
         <span class="tooltip" aria-hidden="true">

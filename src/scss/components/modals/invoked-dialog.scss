@@ -47,6 +47,20 @@
     }
   }
 
+  // Text-like controls: undo the global pill style of <button>.
+  & button:is(.tab, .transaction, .show-all, .key, .attr-info, .more-info, .expand) {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    letter-spacing: inherit;
+    text-align: inherit;
+    text-transform: inherit;
+  }
+
   & :is(button, a, input, textarea, [tabindex]):focus-visible {
     outline: 2px solid var(--dialog-focus-ring);
     outline-offset: -3px;
