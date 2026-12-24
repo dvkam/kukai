@@ -45,7 +45,9 @@ export class CoordinatorService {
   private readonly dipdupTokenContracts = new Set<string>();
   private dipdupPriceRefreshInFlight = false;
   private dipdupPriceRefreshQueued = false;
+  private dipdupPriceRefreshForced = false;
   private dipdupPriceRefreshContracts = new Set<string>();
+  private dipdupPriceRefreshGeneration = 0;
   constructor(
     private activityService: ActivityService,
     private tzrateService: TzrateService,
@@ -215,10 +217,7 @@ export class CoordinatorService {
   private isDipDupEnabled(): boolean {
     return CONSTANTS.MAINNET;
   }
-  private refreshDipDupPrices(force = false) {
-    if (!this.isDipDupEnabled()) {
-      return;
-    }
+  private getHeldTokenContracts(): Set<string> {
     const tokenContracts = new Set<string>();
     for (const account of this.walletService.wallet?.getAccounts() ?? []) {
       for (const token of account.getTokenBalances()) {
@@ -228,31 +227,62 @@ export class CoordinatorService {
         }
       }
     }
-    if (!tokenContracts.size) {
+    return tokenContracts;
+  }
+  private refreshDipDupPrices(force = false) {
+    if (!this.isDipDupEnabled()) {
       return;
+    }
+    const tokenContracts = this.getHeldTokenContracts();
+    if (!tokenContracts.size) {
+      this.dipdupPriceRefreshGeneration++;
+      this.dipdupPriceRefreshInFlight = false;
+      this.dipdupPriceRefreshQueued = false;
+      this.dipdupPriceRefreshForced = false;
+      this.dipdupPriceRefreshContracts.clear();
+      this.dipdupTokenContracts.clear();
+      return;
+    }
+    for (const contract of [...this.dipdupTokenContracts]) {
+      if (!tokenContracts.has(contract)) {
+        this.dipdupTokenContracts.delete(contract);
+      }
     }
     const newContracts = [...tokenContracts].filter((contract) => !this.dipdupTokenContracts.has(contract));
     if (!force && !newContracts.length) {
       return;
     }
     if (this.dipdupPriceRefreshInFlight) {
-      if ([...tokenContracts].some((contract) => !this.dipdupPriceRefreshContracts.has(contract))) {
+      const forceCovered = this.dipdupPriceRefreshForced && [...tokenContracts].every((contract) => this.dipdupPriceRefreshContracts.has(contract));
+      const discoveryNeeded = [...tokenContracts].some(
+        (contract) => !this.dipdupTokenContracts.has(contract) && !this.dipdupPriceRefreshContracts.has(contract)
+      );
+      if ((force && !forceCovered) || discoveryNeeded) {
         this.dipdupPriceRefreshQueued = true;
       }
       return;
     }
     this.dipdupPriceRefreshInFlight = true;
-    this.dipdupPriceRefreshContracts = new Set(tokenContracts);
-    const contracts = [...tokenContracts];
+    this.dipdupPriceRefreshForced = force;
+    const contracts = force ? [...tokenContracts] : newContracts;
+    this.dipdupPriceRefreshContracts = new Set(contracts);
+    const generation = this.dipdupPriceRefreshGeneration;
     const finish = (success: boolean, error?: unknown) => {
+      if (generation !== this.dipdupPriceRefreshGeneration) {
+        return;
+      }
       if (error) {
         console.error(error);
       }
       this.dipdupPriceRefreshInFlight = false;
+      this.dipdupPriceRefreshForced = false;
       this.dipdupPriceRefreshContracts.clear();
       if (success) {
+        const currentContracts = this.getHeldTokenContracts();
         for (const contract of contracts) {
-          this.dipdupTokenContracts.add(contract);
+          if (currentContracts.has(contract)) {
+            this.dipdupTokenContracts.add(contract);
+          }
         }
       }
       if (this.dipdupPriceRefreshQueued) {
@@ -313,6 +343,11 @@ export class CoordinatorService {
         this.tzrateInterval.unsubscribe();
         this.tzrateInterval = null;
       }
+      this.dipdupPriceRefreshGeneration++;
+      this.dipdupPriceRefreshInFlight = false;
+      this.dipdupPriceRefreshQueued = false;
+      this.dipdupPriceRefreshForced = false;
+      this.dipdupPriceRefreshContracts.clear();
       this.dipdupTokenContracts.clear();
     }
   }

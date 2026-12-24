@@ -328,7 +328,7 @@ describe('[ Coordinator ]', () => {
     (service as any).refreshDipDupPrices();
 
     expect(fetchPrices).toHaveBeenCalledTimes(2);
-    expect(fetchPrices.calls.mostRecent().args[0].sort()).toEqual([contractA, contractB].sort());
+    expect(fetchPrices.calls.mostRecent().args[0]).toEqual([contractB]);
   });
 
   it('queues a refresh for contracts discovered while another price refresh is in flight', async () => {
@@ -358,6 +358,58 @@ describe('[ Coordinator ]', () => {
 
     expect(fetchPrices).toHaveBeenCalledTimes(2);
     expect(fetchPrices.calls.mostRecent().args[0].sort()).toEqual([contractA, contractB].sort());
+  });
+
+  it('refetches a sold contract immediately when it is reacquired', async () => {
+    const walletService = TestBed.inject(WalletService);
+    const dipdupService = TestBed.inject(DipDupService);
+    const contractA = 'KT1VYsVfmobT7rsMVivvZ4J8i3bPiqz12NaH';
+    const tokens = [{ tokenId: `${contractA}:0` }];
+    const fetchPrices = spyOn(dipdupService, 'fetchTokensMidPrice').and.returnValue(Promise.resolve());
+    (walletService as any).wallet = {
+      getAccounts: () => [{ getTokenBalances: () => tokens }]
+    };
+
+    (service as any).refreshDipDupPrices(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fetchPrices).toHaveBeenCalledTimes(1);
+
+    tokens.pop();
+    (service as any).refreshDipDupPrices(true);
+    tokens.push({ tokenId: `${contractA}:0` });
+    (service as any).refreshDipDupPrices();
+
+    expect(fetchPrices).toHaveBeenCalledTimes(2);
+    expect(fetchPrices.calls.mostRecent().args[0]).toEqual([contractA]);
+  });
+
+  it('ignores an in-flight price refresh that completes after stopAll', async () => {
+    const walletService = TestBed.inject(WalletService);
+    const dipdupService = TestBed.inject(DipDupService);
+    const contractA = 'KT1VYsVfmobT7rsMVivvZ4J8i3bPiqz12NaH';
+    let resolveFirst: () => void;
+    const firstRefresh = new Promise<void>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const fetchPrices = spyOn(dipdupService, 'fetchTokensMidPrice').and.returnValues(firstRefresh, Promise.resolve());
+    (walletService as any).wallet = {
+      getAccounts: () => [{ getTokenBalances: () => [{ tokenId: `${contractA}:0` }] }]
+    };
+
+    (service as any).refreshDipDupPrices(true);
+    expect(fetchPrices).toHaveBeenCalledTimes(1);
+    service.stopAll();
+    resolveFirst();
+    await firstRefresh;
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(fetchPrices).toHaveBeenCalledTimes(1);
+
+    (service as any).refreshDipDupPrices(true);
+
+    expect(fetchPrices).toHaveBeenCalledTimes(2);
   });
 
   it('does not mark contracts as refreshed when a price request fails', async () => {
