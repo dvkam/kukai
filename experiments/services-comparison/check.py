@@ -112,20 +112,31 @@ def download_verified(url: str, dest: Path, expected_sha256: str) -> Path:
     return dest
 
 
-def ensure_verus(cache_dir: Path) -> tuple[Path, Path | None]:
+def safe_extract_zip(archive_path: Path, dest_dir: Path) -> None:
+    dest_resolved = dest_dir.resolve()
+    with zipfile.ZipFile(archive_path) as archive:
+        for info in archive.infolist():
+            mode = info.external_attr >> 16
+            if stat.S_ISLNK(mode):
+                raise ValueError(f"Refusing symlink entry in {archive_path.name}: {info.filename}")
+            target = (dest_resolved / info.filename).resolve()
+            if target != dest_resolved and dest_resolved not in target.parents:
+                raise ValueError(f"Refusing path traversal entry in {archive_path.name}: {info.filename}")
+        archive.extractall(dest_resolved)
+
+
+def ensure_verus(cache_dir: Path, work_dir: Path) -> tuple[Path, Path | None]:
     verus_zip = download_verified(
         VERUS_URL, cache_dir / f"verus-{VERUS_VERSION}-x86-linux.zip", VERUS_SHA256
     )
-    verus_dir = cache_dir / f"verus-{VERUS_VERSION}"
+    verus_dir = work_dir / f"verus-{VERUS_VERSION}"
+    verus_dir.mkdir(parents=True, exist_ok=True)
+    safe_extract_zip(verus_zip, verus_dir)
     verus_bin = verus_dir / "verus-x86-linux/verus"
-    if not verus_bin.exists():
-        verus_dir.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(verus_zip) as archive:
-            archive.extractall(verus_dir)
-        for name in ("verus", "cargo-verus", "rust_verify", "z3"):
-            p = verus_dir / "verus-x86-linux" / name
-            if p.exists():
-                p.chmod(p.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    for name in ("verus", "cargo-verus", "rust_verify", "z3"):
+        p = verus_dir / "verus-x86-linux" / name
+        if p.exists():
+            p.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
 
     bundled_z3 = verus_dir / "verus-x86-linux/z3"
     probe = subprocess.run(
@@ -142,13 +153,11 @@ def ensure_verus(cache_dir: Path) -> tuple[Path, Path | None]:
         cache_dir / f"z3_solver-{Z3_WHL_VERSION}-manylinux_2_27.whl",
         Z3_WHL_SHA256,
     )
-    z3_dir = cache_dir / f"z3-{Z3_WHL_VERSION}"
+    z3_dir = work_dir / f"z3-{Z3_WHL_VERSION}"
+    z3_dir.mkdir(parents=True, exist_ok=True)
+    safe_extract_zip(z3_whl, z3_dir)
     z3_bin = z3_dir / f"z3_solver-{Z3_WHL_VERSION}.data/data/bin/z3"
-    if not z3_bin.exists():
-        z3_dir.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(z3_whl) as archive:
-            archive.extractall(z3_dir)
-        z3_bin.chmod(z3_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    z3_bin.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
     return verus_bin, z3_bin
 
 
@@ -173,13 +182,19 @@ def parse_verus_summary(output: str) -> tuple[int, int]:
     return int(match.group(1)), int(match.group(2))
 
 
+def default_cache_dir() -> Path:
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    base = Path(xdg) if xdg else Path.home() / ".cache"
+    return base / "kukai-verus"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run P3-07 Rust+Verus proof and mutation checks.")
     parser.add_argument(
         "--cache-dir",
         type=Path,
-        default=Path(tempfile.gettempdir()) / "kukai-verus-cache",
-        help="Directory for caching checksum-pinned Verus/Z3 binaries.",
+        default=default_cache_dir(),
+        help="Directory for caching checksum-pinned Verus/Z3 archives.",
     )
     parser.add_argument(
         "--write-evidence",
@@ -188,28 +203,31 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    verus_bin, z3_override = ensure_verus(args.cache_dir)
     baseline_src = PROOF_FILE.read_text(encoding="utf-8")
-
-    baseline_proc = run_verus(verus_bin, z3_override, PROOF_FILE)
-    combined = baseline_proc.stdout + "\n" + baseline_proc.stderr
-    if baseline_proc.returncode != 0:
-        raise RuntimeError(f"Verus baseline failed (exit {baseline_proc.returncode}):\n{combined}")
-    verified, errors = parse_verus_summary(combined)
-    if verified != EXPECTED_VERIFIED_COUNT or errors != 0:
-        raise RuntimeError(
-            f"Unexpected Verus baseline counts: {verified} verified, {errors} errors "
-            f"(expected {EXPECTED_VERIFIED_COUNT}, 0)"
-        )
-
     mutation_results: list[dict[str, Any]] = []
-    with tempfile.TemporaryDirectory(prefix="p3-07-verus-mut-") as tmp_dir:
-        tmp_path = Path(tmp_dir)
+
+    with tempfile.TemporaryDirectory(prefix="p3-07-verus-work-") as work_dir:
+        work_path = Path(work_dir)
+        verus_bin, z3_override = ensure_verus(args.cache_dir, work_path / "tools")
+
+        baseline_proc = run_verus(verus_bin, z3_override, PROOF_FILE)
+        combined = baseline_proc.stdout + "\n" + baseline_proc.stderr
+        if baseline_proc.returncode != 0:
+            raise RuntimeError(f"Verus baseline failed (exit {baseline_proc.returncode}):\n{combined}")
+        verified, errors = parse_verus_summary(combined)
+        if verified != EXPECTED_VERIFIED_COUNT or errors != 0:
+            raise RuntimeError(
+                f"Unexpected Verus baseline counts: {verified} verified, {errors} errors "
+                f"(expected {EXPECTED_VERIFIED_COUNT}, 0)"
+            )
+
+        mut_path = work_path / "mutations"
+        mut_path.mkdir(parents=True, exist_ok=True)
         for name, obligation, old, new in MUTATIONS:
             if old not in baseline_src:
                 raise ValueError(f"Mutation {name!r} anchor not found in {PROOF_FILE}")
             mutated = baseline_src.replace(old, new, 1)
-            mut_file = tmp_path / f"{name}.rs"
+            mut_file = mut_path / f"{name}.rs"
             mut_file.write_text(mutated, encoding="utf-8")
             proc = run_verus(verus_bin, z3_override, mut_file)
             out = proc.stdout + "\n" + proc.stderr
