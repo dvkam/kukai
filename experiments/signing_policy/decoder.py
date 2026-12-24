@@ -356,11 +356,16 @@ def decode_evm_unsigned_tx(payload: bytes) -> DecodedPayload:
             raise DecodeError("evm_7702_empty_authorization_list")
         auths: list[tuple[int, str]] = []
         for entry in auth_list_raw:
-            if not isinstance(entry, list) or len(entry) not in (3, 6):
+            if not isinstance(entry, list) or len(entry) != 6:
                 raise DecodeError("evm_7702_invalid_authorization_tuple")
             auth_chain = _rlp_decode_uint(entry[0], max_bytes=8)
             delegate = _rlp_decode_address(entry[1], allow_empty=False)
             _auth_nonce = _rlp_decode_uint(entry[2], max_bytes=8)
+            y_parity = _rlp_decode_uint(entry[3], max_bytes=1)
+            sig_r = _rlp_decode_uint(entry[4], max_bytes=32)
+            sig_s = _rlp_decode_uint(entry[5], max_bytes=32)
+            if y_parity > 1 or sig_r == 0 or sig_s == 0:
+                raise DecodeError("evm_7702_invalid_authorization_signature")
             auths.append((auth_chain, delegate))
         kind: RequestKind = call_fields["kind"]
         if kind == "native_transfer" and value == 0:
@@ -451,18 +456,32 @@ def encode_evm_eip7702_tx(
     gas_limit: int,
     to: str,
     value: int,
-    authorizations: list[tuple[int, str, int]],
+    authorizations: list[tuple[int, str, int] | tuple[int, str, int, int, int, int]],
     data: bytes = b"",
 ) -> bytes:
     to_bytes = bytes.fromhex(to.removeprefix("0x"))
     if len(to_bytes) != 20:
         raise ValueError("to must be 20 bytes")
     auth_items: list[Any] = []
-    for auth_chain, delegate, auth_nonce in authorizations:
+    for auth in authorizations:
+        if len(auth) == 3:
+            auth_chain, delegate, auth_nonce = auth
+            y_parity, sig_r, sig_s = 0, 1, 1
+        else:
+            auth_chain, delegate, auth_nonce, y_parity, sig_r, sig_s = auth
         d_bytes = bytes.fromhex(delegate.removeprefix("0x"))
         if len(d_bytes) != 20:
             raise ValueError("delegate must be 20 bytes")
-        auth_items.append([rlp_int_bytes(auth_chain), d_bytes, rlp_int_bytes(auth_nonce)])
+        auth_items.append(
+            [
+                rlp_int_bytes(auth_chain),
+                d_bytes,
+                rlp_int_bytes(auth_nonce),
+                rlp_int_bytes(y_parity),
+                rlp_int_bytes(sig_r),
+                rlp_int_bytes(sig_s),
+            ]
+        )
     fields: list[Any] = [
         rlp_int_bytes(chain_id),
         rlp_int_bytes(nonce),

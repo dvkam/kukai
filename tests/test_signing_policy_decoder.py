@@ -315,6 +315,27 @@ class SigningPolicyDecoderTests(unittest.TestCase):
         self.assertEqual(dec.verdict, "allow")
         self.assertTrue(dec.requires_ios)
 
+        # Truncated 3-field EIP-7702 authorization tuples (missing y_parity, r, s) must be refused.
+        from experiments.signing_policy.decoder import rlp_encode, rlp_int_bytes
+
+        bad_7702 = b"\x04" + rlp_encode(
+            [
+                rlp_int_bytes(1),
+                rlp_int_bytes(0),
+                rlp_int_bytes(1),
+                rlp_int_bytes(2),
+                rlp_int_bytes(100_000),
+                bytes.fromhex(self.account[2:]),
+                rlp_int_bytes(0),
+                b"",
+                [],
+                [[rlp_int_bytes(1), bytes.fromhex(self.delegate[2:]), rlp_int_bytes(0)]],
+            ]
+        )
+        with self.assertRaises(DecodeError) as cm_7702:
+            decode_evm_unsigned_tx(bad_7702)
+        self.assertEqual(cm_7702.exception.code, "evm_7702_invalid_authorization_tuple")
+
         # Combined EIP-7702 + ERC-20 approve calldata -> refused by policy.
         tx_combined = encode_evm_eip7702_tx(
             chain_id=1,
