@@ -37,7 +37,7 @@ JAR_URL = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools
 JAR_DIGEST = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
 
 # Baseline distinct-state count checked by TLC.
-BASELINE_DISTINCT_STATES: int = 6179
+BASELINE_DISTINCT_STATES: int = 36705
 
 CASES: list[tuple[str, str | None, tuple[str, str] | None]] = [
     ("baseline", None, None),
@@ -49,11 +49,11 @@ CASES: list[tuple[str, str | None, tuple[str, str] | None]] = [
         ("    /\\ reqPayload = approved.payload\n", "    /\\ TRUE\n"),
     ),
     (
-        "skip_ios_check",
+        "skip_ios_digest_binding",
         "OBL15B_IosConfirmation",
         (
-            "    /\\ (~requiresIos \\/ (iosConfirmed.present /\\ ~iosRevoked /\\ iosConfirmed.digest = approved /\\ iosConfirmed.gen = gen))\n",
-            "    /\\ TRUE\n",
+            "iosConfirmed.present /\\ ~iosRevoked /\\ iosConfirmed.digest = approved",
+            "iosConfirmed.present /\\ ~iosRevoked",
         ),
     ),
     (
@@ -62,6 +62,14 @@ CASES: list[tuple[str, str | None, tuple[str, str] | None]] = [
         (
             "    /\\ approved.present\n    /\\ releaseCount = 0\n",
             "    /\\ approved.present\n    /\\ releaseCount < 2\n",
+        ),
+    ),
+    (
+        "allow_post_revoke_approve",
+        "OBL12A_NoPostRevokeApproval",
+        (
+            "Approve ==\n    /\\ ~released.present\n    /\\ ~webRevoked\n",
+            "Approve ==\n    /\\ ~released.present\n    /\\ TRUE\n",
         ),
     ),
     (
@@ -75,6 +83,19 @@ CASES: list[tuple[str, str | None, tuple[str, str] | None]] = [
         (
             "iosConfirmed.present /\\ ~iosRevoked /\\ iosConfirmed.digest = approved",
             "iosConfirmed.present /\\ TRUE /\\ iosConfirmed.digest = approved",
+        ),
+    ),
+    (
+        "ignore_gen_check",
+        "OBL1_AuthorizedRelease",
+        ("    /\\ ~webRevoked\n    /\\ gen = approved.gen\n", "    /\\ ~webRevoked\n    /\\ TRUE\n"),
+    ),
+    (
+        "allow_gen_rollback",
+        "OBL17_GenMonotonic",
+        (
+            "    /\\ prevGen' = gen\n    /\\ gen' = gen + 1\n",
+            "    /\\ prevGen' = MaxGen\n    /\\ gen' = 1\n",
         ),
     ),
     (
@@ -97,10 +118,20 @@ CASES: list[tuple[str, str | None, tuple[str, str] | None]] = [
     ),
     (
         "break_A_signer",
-        "OBL15B_IosConfirmation",
+        "OBL1_AuthorizedRelease",
         (
-            "    /\\ (~requiresIos \\/ (iosConfirmed.present /\\ ~iosRevoked /\\ iosConfirmed.digest = approved /\\ iosConfirmed.gen = gen))\n",
-            "    /\\ (~requiresIos \\/ TRUE)\n",
+            "    \\/ Release\n",
+            (
+                "    \\/ Release\n"
+                "    \\/ (~released.present /\\ releaseCount' = releaseCount + 1\n"
+                "        /\\ released' = [present |-> TRUE, chain |-> reqChain, payload |-> reqPayload,\n"
+                "                        simBlock |-> reqSimBlock, epoch |-> epoch, gen |-> gen, atTime |-> now,\n"
+                "                        webWasRevoked |-> webRevoked, iosWasRevoked |-> iosRevoked,\n"
+                "                        iosMatched |-> FALSE, iosGen |-> 0]\n"
+                "        /\\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, iosRevoked, approvedAfterRevoke,\n"
+                "                       reqChain, reqPayload, reqSimBlock, reqSimTime, requiresIos,\n"
+                "                       approved, iosConfirmed>>)\n"
+            ),
         ),
     ),
     (
@@ -112,6 +143,24 @@ CASES: list[tuple[str, str | None, tuple[str, str] | None]] = [
         ),
     ),
 ]
+
+EXPECTED_COUNTEREXAMPLE_SUBSTRINGS: dict[str, tuple[str, ...]] = {
+    "ordinary_release_witness": ("present |-> TRUE", "requiresIos = FALSE"),
+    "ios_gated_release_witness": ("present |-> TRUE", "requiresIos = TRUE", "iosMatched |-> TRUE"),
+    "skip_payload_binding": ("payload |-> 2", "displayPayload |-> 1"),
+    "skip_ios_digest_binding": ("iosMatched |-> FALSE", "requiresIos = TRUE"),
+    "allow_replay": ("releaseCount = 2",),
+    "allow_post_revoke_approve": ("approvedAfterRevoke = TRUE", "webRevoked = TRUE"),
+    "ignore_web_revocation": ("webWasRevoked |-> TRUE",),
+    "ignore_ios_revocation": ("iosWasRevoked |-> TRUE",),
+    "ignore_gen_check": ("gen = 2", "gen |-> 1"),
+    "allow_gen_rollback": ("prevGen = 2", "gen = 1"),
+    "ignore_epoch_switch": ("epoch = 2", "epoch |-> 1"),
+    "ignore_expiry": ("atTime |-> 2", "expiresAt |-> 2"),
+    "ignore_stale_sim": ("atTime |-> 3",),
+    "break_A_signer": ("present |-> TRUE", "present |-> FALSE"),
+    "break_A_client": ("payload |-> 1", "displayPayload |-> 2"),
+}
 
 
 def check_trace(name: str, property_id: str | None, output: str) -> int | None:
@@ -132,6 +181,10 @@ def check_trace(name: str, property_id: str | None, output: str) -> int | None:
         return distinct
     if f"Invariant {property_id} is violated." not in output or "State 2:" not in output:
         raise ValueError(f"{name} lacks the expected {property_id} counterexample")
+    final_state = output.rsplit("State ", 1)[-1]
+    for expected in EXPECTED_COUNTEREXAMPLE_SUBSTRINGS.get(name, ()):
+        if expected not in final_state:
+            raise ValueError(f"{name} counterexample final state missing {expected!r}")
     return None
 
 
@@ -310,7 +363,11 @@ def record_and_validate_traces() -> list[dict[str, Any]]:
                     dec_grant.approval.digest.hex(), 1, 1, True, dec_grant.verdict,
                 ).__dict__,
                 TraceEvent(
-                    "ios_device", 1002, session_id.hex(), "1", account, "IosConfirm",
+                    "signer", 1002, session_id.hex(), "1", account, "ReleaseRefused",
+                    dec_grant.approval.digest.hex(), 1, 1, True, reason_no_ios,
+                ).__dict__,
+                TraceEvent(
+                    "ios_device", 1003, session_id.hex(), "1", account, "IosConfirm",
                     dec_grant.approval.digest.hex(), 1, 1, True, "confirmed",
                 ).__dict__,
                 TraceEvent(
@@ -411,8 +468,12 @@ def record_and_validate_traces() -> list[dict[str, Any]]:
                 if ev["requires_ios"] and ios_confirmed_digest != approved_digest:
                     raise ValueError("Release violated OBL15B iOS confirmation")
                 released = True
-            elif act == "ReleaseRefused" and cur_epoch == approved_epoch and cur_gen == approved_gen:
-                raise ValueError("Unexpected ReleaseRefused without state drift")
+            elif act == "ReleaseRefused" and (
+                cur_epoch == approved_epoch
+                and cur_gen == approved_gen
+                and (not ev["requires_ios"] or ios_confirmed_digest == approved_digest)
+            ):
+                raise ValueError("Unexpected ReleaseRefused without state drift or missing iOS")
     return traces
 
 
@@ -438,26 +499,37 @@ def replay_traces_in_tlc(
         ios_lit = "TRUE" if req_ios else "FALSE"
 
         disjuncts: list[str] = []
-        for idx, ev in enumerate(events):
+        step_idx = 0
+        prev_clock: int | None = None
+        tick_budget = 1  # stay within ApprovalLifetime=2 so valid approvals remain fresh
+        ticks_used = 0
+        for ev in events:
+            ev_clock = int(ev["clock"])
+            if prev_clock is not None and ev_clock > prev_clock and ticks_used < tick_budget:
+                disjuncts.append(f"    \\/ (step = {step_idx} /\\ Tick /\\ step' = {step_idx + 1})")
+                step_idx += 1
+                ticks_used += 1
+            prev_clock = ev_clock
             act = str(ev["action"])
             ep = int(ev["epoch"])
             gn = int(ev["generation"])
             if act == "Approve":
-                clause = f"(step = {idx} /\\ Approve /\\ epoch' = {ep} /\\ gen' = {gn} /\\ step' = {idx + 1})"
+                clause = f"(step = {step_idx} /\\ Approve /\\ epoch' = {ep} /\\ gen' = {gn} /\\ step' = {step_idx + 1})"
             elif act == "IosConfirm":
-                clause = f"(step = {idx} /\\ IosConfirm /\\ step' = {idx + 1})"
+                clause = f"(step = {step_idx} /\\ IosConfirm /\\ step' = {step_idx + 1})"
             elif act == "SwitchEpoch":
-                clause = f"(step = {idx} /\\ SwitchEpoch /\\ epoch' = {ep} /\\ step' = {idx + 1})"
+                clause = f"(step = {step_idx} /\\ SwitchEpoch /\\ epoch' = {ep} /\\ step' = {step_idx + 1})"
             elif act == "BumpGen":
-                clause = f"(step = {idx} /\\ BumpGen /\\ gen' = {gn} /\\ step' = {idx + 1})"
+                clause = f"(step = {step_idx} /\\ BumpGen /\\ gen' = {gn} /\\ step' = {step_idx + 1})"
             elif act == "Release":
-                clause = f"(step = {idx} /\\ Release /\\ step' = {idx + 1})"
+                clause = f"(step = {step_idx} /\\ Release /\\ step' = {step_idx + 1})"
             elif act == "ReleaseRefused":
-                clause = f"(step = {idx} /\\ ~(ENABLED Release) /\\ UNCHANGED vars /\\ step' = {idx + 1})"
+                clause = f"(step = {step_idx} /\\ ~(ENABLED Release) /\\ UNCHANGED vars /\\ step' = {step_idx + 1})"
             else:
                 raise ValueError(f"Unmapped trace action for TLC replay: {act}")
             disjuncts.append(f"    \\/ {clause}")
-        final_step = len(events)
+            step_idx += 1
+        final_step = step_idx
         disjuncts.append(f"    \\/ (step = {final_step} /\\ UNCHANGED <<vars, step>>)")
 
         trace_tla = (

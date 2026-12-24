@@ -1,20 +1,39 @@
 --------------------------- MODULE SigningApproval ---------------------------
-EXTENDS Integers
-CONSTANTS Horizon, ApprovalLifetime, SimMaxAge, MaxEpoch, MaxGen
-VARIABLES
-    now, epoch, gen, prevGen,
-    webRevoked, iosRevoked,
-    reqChain, reqPayload, reqSimBlock, reqSimTime, requiresIos,
-    approved, iosConfirmed, releaseCount, released
+EXTENDS Naturals, Integers
 
-vars == <<now, epoch, gen, prevGen, webRevoked, iosRevoked,
+CONSTANTS
+    Horizon,          \* Bounded discrete clock horizon (e.g. 4)
+    ApprovalLifetime, \* Bounded approval expiry window (e.g. 2)
+    SimMaxAge,        \* Bounded simulation freshness window (e.g. 2)
+    MaxEpoch,         \* Bounded account/network selection epoch (e.g. 2)
+    MaxGen            \* Bounded device generation counter (e.g. 2)
+
+VARIABLES
+    now,
+    epoch,
+    gen,
+    prevGen,
+    webRevoked,
+    iosRevoked,
+    approvedAfterRevoke,
+    reqChain,
+    reqPayload,
+    reqSimBlock,
+    reqSimTime,
+    requiresIos,
+    approved,
+    iosConfirmed,
+    releaseCount,
+    released
+
+vars == <<now, epoch, gen, prevGen, webRevoked, iosRevoked, approvedAfterRevoke,
           reqChain, reqPayload, reqSimBlock, reqSimTime, requiresIos,
           approved, iosConfirmed, releaseCount, released>>
 
-Digest(pres, c, p, d, sb, ep, g, ra, ex, ri) ==
-    [present |-> pres, chain |-> c, payload |-> p, displayPayload |-> d,
-     simBlock |-> sb, epoch |-> ep, gen |-> g, reviewedAt |-> ra,
-     expiresAt |-> ex, requiresIos |-> ri]
+Digest(pres, ch, pay, disp, blk, ep, gn, revAt, expAt, reqIos) ==
+    [present |-> pres, chain |-> ch, payload |-> pay, displayPayload |-> disp,
+     simBlock |-> blk, epoch |-> ep, gen |-> gn, reviewedAt |-> revAt,
+     expiresAt |-> expAt, requiresIos |-> reqIos]
 
 NoApproval == Digest(FALSE, 0, 0, 0, 0, 0, 0, 0, 0, FALSE)
 NoIos == [present |-> FALSE, digest |-> NoApproval, gen |-> 0]
@@ -30,6 +49,7 @@ Init ==
     /\ prevGen = 1
     /\ webRevoked = FALSE
     /\ iosRevoked = FALSE
+    /\ approvedAfterRevoke = FALSE
     /\ reqChain = 1
     /\ reqPayload = 1
     /\ reqSimBlock = 1
@@ -44,15 +64,16 @@ Tick ==
     /\ ~released.present
     /\ now < Horizon
     /\ now' = now + 1
-    /\ UNCHANGED <<epoch, gen, prevGen, webRevoked, iosRevoked,
+    /\ UNCHANGED <<epoch, gen, prevGen, webRevoked, iosRevoked, approvedAfterRevoke,
                    reqChain, reqPayload, reqSimBlock, reqSimTime, requiresIos,
                    approved, iosConfirmed, releaseCount, released>>
 
 Approve ==
     /\ ~released.present
-    /\ ~approved.present
     /\ ~webRevoked
+    /\ (~approved.present \/ approved.payload # reqPayload)
     /\ now - reqSimTime <= SimMaxAge
+    /\ approvedAfterRevoke' = (approvedAfterRevoke \/ webRevoked)
     /\ approved' = Digest(TRUE, reqChain, reqPayload, reqPayload, reqSimBlock,
                           epoch, gen, now, now + ApprovalLifetime, requiresIos)
     /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, iosRevoked,
@@ -66,7 +87,7 @@ IosConfirm ==
     /\ ~iosRevoked
     /\ approved.gen = gen
     /\ iosConfirmed' = [present |-> TRUE, digest |-> approved, gen |-> gen]
-    /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, iosRevoked,
+    /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, iosRevoked, approvedAfterRevoke,
                    reqChain, reqPayload, reqSimBlock, reqSimTime, requiresIos,
                    approved, releaseCount, released>>
 
@@ -75,7 +96,7 @@ MutateChain ==
     /\ approved.present
     /\ reqChain = 1
     /\ reqChain' = 2
-    /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, iosRevoked,
+    /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, iosRevoked, approvedAfterRevoke,
                    reqPayload, reqSimBlock, reqSimTime, requiresIos,
                    approved, iosConfirmed, releaseCount, released>>
 
@@ -84,7 +105,7 @@ MutatePayload ==
     /\ approved.present
     /\ reqPayload = 1
     /\ reqPayload' = 2
-    /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, iosRevoked,
+    /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, iosRevoked, approvedAfterRevoke,
                    reqChain, reqSimBlock, reqSimTime, requiresIos,
                    approved, iosConfirmed, releaseCount, released>>
 
@@ -93,7 +114,7 @@ DriftSimBlock ==
     /\ approved.present
     /\ reqSimBlock = 1
     /\ reqSimBlock' = 2
-    /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, iosRevoked,
+    /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, iosRevoked, approvedAfterRevoke,
                    reqChain, reqPayload, reqSimTime, requiresIos,
                    approved, iosConfirmed, releaseCount, released>>
 
@@ -102,25 +123,23 @@ SwitchEpoch ==
     /\ approved.present
     /\ epoch < MaxEpoch
     /\ epoch' = epoch + 1
-    /\ UNCHANGED <<now, gen, prevGen, webRevoked, iosRevoked,
+    /\ UNCHANGED <<now, gen, prevGen, webRevoked, iosRevoked, approvedAfterRevoke,
                    reqChain, reqPayload, reqSimBlock, reqSimTime, requiresIos,
                    approved, iosConfirmed, releaseCount, released>>
 
 RevokeWeb ==
     /\ ~released.present
-    /\ approved.present
     /\ ~webRevoked
     /\ webRevoked' = TRUE
-    /\ UNCHANGED <<now, epoch, gen, prevGen, iosRevoked,
+    /\ UNCHANGED <<now, epoch, gen, prevGen, iosRevoked, approvedAfterRevoke,
                    reqChain, reqPayload, reqSimBlock, reqSimTime, requiresIos,
                    approved, iosConfirmed, releaseCount, released>>
 
 RevokeIos ==
     /\ ~released.present
-    /\ approved.present
     /\ ~iosRevoked
     /\ iosRevoked' = TRUE
-    /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked,
+    /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, approvedAfterRevoke,
                    reqChain, reqPayload, reqSimBlock, reqSimTime, requiresIos,
                    approved, iosConfirmed, releaseCount, released>>
 
@@ -130,7 +149,7 @@ BumpGen ==
     /\ gen < MaxGen
     /\ prevGen' = gen
     /\ gen' = gen + 1
-    /\ UNCHANGED <<now, epoch, webRevoked, iosRevoked,
+    /\ UNCHANGED <<now, epoch, webRevoked, iosRevoked, approvedAfterRevoke,
                    reqChain, reqPayload, reqSimBlock, reqSimTime, requiresIos,
                    approved, iosConfirmed, releaseCount, released>>
 
@@ -146,7 +165,7 @@ Release ==
     /\ now >= approved.reviewedAt
     /\ now < approved.expiresAt
     /\ now - reqSimTime <= SimMaxAge
-    /\ (~requiresIos \/ (iosConfirmed.present /\ ~iosRevoked /\ iosConfirmed.digest = approved /\ iosConfirmed.gen = gen))
+    /\ (~requiresIos \/ (iosConfirmed.present /\ ~iosRevoked /\ iosConfirmed.digest = approved))
     /\ releaseCount' = releaseCount + 1
     /\ released' = [
            present |-> TRUE,
@@ -161,7 +180,7 @@ Release ==
            iosMatched |-> (iosConfirmed.present /\ iosConfirmed.digest = approved),
            iosGen |-> iosConfirmed.gen
        ]
-    /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, iosRevoked,
+    /\ UNCHANGED <<now, epoch, gen, prevGen, webRevoked, iosRevoked, approvedAfterRevoke,
                    reqChain, reqPayload, reqSimBlock, reqSimTime, requiresIos,
                    approved, iosConfirmed>>
 
@@ -188,6 +207,7 @@ TypeOK ==
     /\ prevGen \in 1..MaxGen
     /\ webRevoked \in BOOLEAN
     /\ iosRevoked \in BOOLEAN
+    /\ approvedAfterRevoke \in BOOLEAN
     /\ reqChain \in {1, 2}
     /\ reqPayload \in {1, 2}
     /\ reqSimBlock \in {1, 2}
@@ -212,6 +232,9 @@ OBL5_RevocationCutoff ==
 OBL7_ApprovalBinding ==
     ~released.present \/
     (released.chain = approved.chain /\ released.payload = approved.displayPayload)
+
+OBL12A_NoPostRevokeApproval ==
+    ~approvedAfterRevoke
 
 OBL15A_DisplayedDigestBinding ==
     ~released.present \/

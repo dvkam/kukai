@@ -1,15 +1,15 @@
 NOTE: Picked up JDK_JAVA_OPTIONS: -XX:+IgnoreUnrecognizedVMOptions -XX:+UnlockDiagnosticVMOptions -XX:-UseBASE64Intrinsics
 TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
-Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 4 cores with 455MB heap and 64MB offheap memory [pid: 9897] (Linux 6.8.0-1060-aws amd64, Ubuntu 17.0.21.1 x86_64, MSBDiskFPSet, DiskStateQueue).
-Parsing file /tmp/tmpdbgw_bsy/ignore_web_revocation/SigningApproval.tla
-Parsing file /tmp/tmpdbgw_bsy/ignore_web_revocation/Integers.tla
-Parsing file /tmp/tmpdbgw_bsy/ignore_web_revocation/Naturals.tla
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 4 cores with 455MB heap and 64MB offheap memory [pid: 17197] (Linux 6.8.0-1060-aws amd64, Ubuntu 17.0.21.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmpml9pvjre/ignore_web_revocation/SigningApproval.tla
+Parsing file /tmp/tmpml9pvjre/ignore_web_revocation/Naturals.tla
+Parsing file /tmp/tmpml9pvjre/ignore_web_revocation/Integers.tla
 Semantic processing of module Naturals
 Semantic processing of module Integers
 Semantic processing of module SigningApproval
-Starting... (2026-12-24 19:08:48)
+Starting... (2026-12-24 19:41:25)
 Computing initial states...
-Finished computing initial states: 2 distinct states generated at 2026-12-24 19:08:48.
+Finished computing initial states: 2 distinct states generated at 2026-12-24 19:41:25.
 Error: Invariant OBL1_AuthorizedRelease is violated.
 Error: The behavior up to this point is:
 State 1: <Initial predicate>
@@ -31,6 +31,7 @@ State 1: <Initial predicate>
   reviewedAt |-> 0,
   expiresAt |-> 0 ]
 /\ reqPayload = 1
+/\ approvedAfterRevoke = FALSE
 /\ reqChain = 1
 /\ releaseCount = 0
 /\ iosConfirmed = [ gen |-> 0,
@@ -60,7 +61,7 @@ State 1: <Initial predicate>
   iosGen |-> 0 ]
 /\ reqSimTime = 0
 
-State 2: <Approve line 52, col 5 to line 60, col 57 of module SigningApproval>
+State 2: <Approve line 72, col 5 to line 81, col 57 of module SigningApproval>
 /\ now = 0
 /\ epoch = 1
 /\ gen = 1
@@ -79,6 +80,7 @@ State 2: <Approve line 52, col 5 to line 60, col 57 of module SigningApproval>
   reviewedAt |-> 0,
   expiresAt |-> 2 ]
 /\ reqPayload = 1
+/\ approvedAfterRevoke = FALSE
 /\ reqChain = 1
 /\ releaseCount = 0
 /\ iosConfirmed = [ gen |-> 0,
@@ -108,7 +110,7 @@ State 2: <Approve line 52, col 5 to line 60, col 57 of module SigningApproval>
   iosGen |-> 0 ]
 /\ reqSimTime = 0
 
-State 3: <RevokeWeb line 110, col 5 to line 116, col 67 of module SigningApproval>
+State 3: <RevokeWeb line 131, col 5 to line 136, col 67 of module SigningApproval>
 /\ now = 0
 /\ epoch = 1
 /\ gen = 1
@@ -127,6 +129,7 @@ State 3: <RevokeWeb line 110, col 5 to line 116, col 67 of module SigningApprova
   reviewedAt |-> 0,
   expiresAt |-> 2 ]
 /\ reqPayload = 1
+/\ approvedAfterRevoke = FALSE
 /\ reqChain = 1
 /\ releaseCount = 0
 /\ iosConfirmed = [ gen |-> 0,
@@ -156,7 +159,7 @@ State 3: <RevokeWeb line 110, col 5 to line 116, col 67 of module SigningApprova
   iosGen |-> 0 ]
 /\ reqSimTime = 0
 
-State 4: <Release line 138, col 5 to line 166, col 43 of module SigningApproval>
+State 4: <Release line 157, col 5 to line 185, col 43 of module SigningApproval>
 /\ now = 0
 /\ epoch = 1
 /\ gen = 1
@@ -175,6 +178,7 @@ State 4: <Release line 138, col 5 to line 166, col 43 of module SigningApproval>
   reviewedAt |-> 0,
   expiresAt |-> 2 ]
 /\ reqPayload = 1
+/\ approvedAfterRevoke = FALSE
 /\ reqChain = 1
 /\ releaseCount = 1
 /\ iosConfirmed = [ gen |-> 0,
@@ -204,7 +208,7 @@ State 4: <Release line 138, col 5 to line 166, col 43 of module SigningApproval>
   iosGen |-> 0 ]
 /\ reqSimTime = 0
 
-102 states generated, 80 distinct states found, 64 states left on queue.
+136 states generated, 94 distinct states found, 72 states left on queue.
 The depth of the complete state graph search is 4.
-The average outdegree of the complete state graph is 5 (minimum is 2, the maximum 10 and the 95th percentile is 10).
-Finished in 00s at (2026-12-24 19:08:48)
+The average outdegree of the complete state graph is 4 (minimum is 0, the maximum 10 and the 95th percentile is 10).
+Finished in 00s at (2026-12-24 19:41:25)

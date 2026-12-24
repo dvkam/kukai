@@ -51,12 +51,16 @@ _TEZOS_PUBKEY_LENGTHS: dict[int, int] = {
     0x01: 33,  # sppk
     0x02: 33,  # p2pk
     0x03: 48,  # BLpk (tz4)
-    0x04: 32,  # tz5 placeholder length
+    0x04: 1312,  # ML-DSA-44 (tz5, FIPS 204)
 }
 
 _ERC20_TRANSFER_SELECTOR = bytes.fromhex("a9059cbb")
 _ERC20_APPROVE_SELECTOR = bytes.fromhex("095ea7b3")
+_ERC20_INCREASE_ALLOWANCE_SELECTOR = bytes.fromhex("39509351")
+_PERMIT2_APPROVE_SELECTOR = bytes.fromhex("87517c45")
 _NFT_SET_APPROVAL_FOR_ALL_SELECTOR = bytes.fromhex("a22cb465")
+_UINT160_MAX = (1 << 160) - 1
+_UINT48_MAX = (1 << 48) - 1
 
 SOLANA_SYSTEM_PROGRAM = "11111111111111111111111111111111"
 SOLANA_SPL_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
@@ -286,6 +290,42 @@ def _decode_evm_calldata(to_addr: str, value: int, calldata: bytes) -> dict[str,
             "spender": spender,
             "grant_amount": amount,
             "grant_unlimited": amount >= EVM_UNLIMITED_THRESHOLD,
+            "grant_revocation": amount == 0,
+        }
+    if selector == _ERC20_INCREASE_ALLOWANCE_SELECTOR:
+        if len(calldata) != 68:
+            raise DecodeError("evm_erc20_increase_allowance_invalid_length")
+        if value != 0:
+            raise DecodeError("evm_erc20_increase_allowance_nonzero_native_value")
+        spender = _decode_abi_address_word(calldata[4:36])
+        amount = int.from_bytes(calldata[36:68], "big")
+        return {
+            "kind": "erc20_approve",
+            "contract": to_addr,
+            "spender": spender,
+            "grant_amount": amount,
+            "grant_unlimited": amount >= EVM_UNLIMITED_THRESHOLD,
+            "grant_revocation": False,
+        }
+    if selector == _PERMIT2_APPROVE_SELECTOR:
+        if len(calldata) != 132:
+            raise DecodeError("evm_permit2_approve_invalid_length")
+        if value != 0:
+            raise DecodeError("evm_permit2_approve_nonzero_native_value")
+        token = _decode_abi_address_word(calldata[4:36])
+        spender = _decode_abi_address_word(calldata[36:68])
+        amount = int.from_bytes(calldata[68:100], "big")
+        expiration = int.from_bytes(calldata[100:132], "big")
+        if amount > _UINT160_MAX:
+            raise DecodeError("evm_permit2_approve_amount_overflow")
+        if expiration > _UINT48_MAX:
+            raise DecodeError("evm_permit2_approve_expiration_overflow")
+        return {
+            "kind": "erc20_approve",
+            "contract": token,
+            "spender": spender,
+            "grant_amount": amount,
+            "grant_unlimited": amount >= _UINT160_MAX or amount >= EVM_UNLIMITED_THRESHOLD,
             "grant_revocation": amount == 0,
         }
     if selector == _NFT_SET_APPROVAL_FOR_ALL_SELECTOR:
@@ -569,6 +609,89 @@ def _read_tezos_entrypoint(data: bytes, offset: int) -> tuple[str, int]:
     raise DecodeError("tezos_unknown_entrypoint_tag")
 
 
+def _decode_micheline_address(data: bytes, pos: int) -> tuple[str, int]:
+    """Decode a Micheline address encoded as Bytes (0x0a, 22-byte contract) or String (0x01)."""
+    if pos >= len(data):
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    tag = data[pos]
+    pos += 1
+    if pos + 4 > len(data):
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    length = struct.unpack(">I", data[pos : pos + 4])[0]
+    pos += 4
+    if pos + length > len(data):
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    raw = data[pos : pos + length]
+    pos += length
+    if tag == 0x0A:
+        addr, end = _read_tezos_contract(raw, 0)
+        if end != len(raw):
+            raise DecodeError("tezos_fa2_undecodable_operator")
+        return addr, pos
+    if tag == 0x01:
+        try:
+            text = raw.decode("ascii")
+        except UnicodeDecodeError as exc:
+            raise DecodeError("tezos_fa2_undecodable_operator") from exc
+        if not text.startswith(("tz1", "tz2", "tz3", "tz4", "tz5", "KT1")):
+            raise DecodeError("tezos_fa2_undecodable_operator")
+        return text, pos
+    raise DecodeError("tezos_fa2_undecodable_operator")
+
+
+def _skip_micheline_int(data: bytes, pos: int) -> int:
+    if pos >= len(data) or data[pos] != 0x00:
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    pos += 1
+    if pos >= len(data):
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    first = data[pos]
+    pos += 1
+    if first & 0x80:
+        while True:
+            if pos >= len(data):
+                raise DecodeError("tezos_fa2_undecodable_operator")
+            b = data[pos]
+            pos += 1
+            if not (b & 0x80):
+                break
+    return pos
+
+
+def _decode_tezos_fa2_update_operators(param_bytes: bytes) -> tuple[str, bool]:
+    """Decode a single-item FA2 update_operators Micheline sequence -> (operator, is_add)."""
+    if len(param_bytes) < 5 or param_bytes[0] != 0x02:
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    seq_len = struct.unpack(">I", param_bytes[1:5])[0]
+    if 5 + seq_len != len(param_bytes) or seq_len < 2:
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    pos = 5
+    # Prim 1-arg no annot (0x05): Left (0x05) = add_operator, Right (0x08) = remove_operator
+    if param_bytes[pos] != 0x05:
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    prim = param_bytes[pos + 1]
+    if prim == 0x05:
+        is_add = True
+    elif prim == 0x08:
+        is_add = False
+    else:
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    pos += 2
+    # Pair(owner, Pair(operator, token_id)): Prim 2-args no annot (0x07), Pair (0x07)
+    if pos + 2 > len(param_bytes) or param_bytes[pos] != 0x07 or param_bytes[pos + 1] != 0x07:
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    pos += 2
+    _owner, pos = _decode_micheline_address(param_bytes, pos)
+    if pos + 2 > len(param_bytes) or param_bytes[pos] != 0x07 or param_bytes[pos + 1] != 0x07:
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    pos += 2
+    operator, pos = _decode_micheline_address(param_bytes, pos)
+    pos = _skip_micheline_int(param_bytes, pos)
+    if pos != len(param_bytes):
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    return operator, is_add
+
+
 def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
     """Strictly decode a single unsigned Tezos manager operation (branch + op)."""
     if len(payload) < 33:
@@ -608,13 +731,26 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
             pos += 4
             if pos + param_len != len(payload):
                 raise DecodeError("tezos_parameters_length_mismatch")
-            kind: RequestKind = "fa2_update_operators" if entrypoint == "update_operators" else "unknown_contract_call"
+            param_bytes = payload[pos : pos + param_len]
+            if entrypoint == "update_operators":
+                operator, is_add = _decode_tezos_fa2_update_operators(param_bytes)
+                return DecodedPayload(
+                    chain_family="tezos",
+                    kind="fa2_update_operators",
+                    source=source,
+                    contract=destination,
+                    spender=operator,
+                    value_units=amount,
+                    grant_unlimited=is_add,
+                    grant_revocation=not is_add,
+                    tezos_operation_kind="transaction",
+                    decoded_entrypoint=entrypoint,
+                )
             return DecodedPayload(
                 chain_family="tezos",
-                kind=kind,
+                kind="unknown_contract_call",
                 source=source,
-                recipient=destination if kind == "unknown_contract_call" else None,
-                contract=destination if kind == "fa2_update_operators" else None,
+                recipient=destination,
                 value_units=amount,
                 tezos_operation_kind="transaction",
                 decoded_entrypoint=entrypoint,
@@ -817,8 +953,10 @@ def decode_solana_message(payload: bytes) -> DecodedPayload:
     nonce_authority: str | None = None
     action: dict[str, Any] | None = None
 
-    for prog_id, ix_accounts, ix_data in instructions:
+    for ix_idx, (prog_id, ix_accounts, ix_data) in enumerate(instructions):
         if prog_id == SOLANA_SYSTEM_PROGRAM and len(ix_data) == 4 and struct.unpack("<I", ix_data)[0] == 4:
+            if ix_idx != 0 or durable_nonce:
+                raise DecodeError("solana_invalid_durable_nonce_position")
             if len(ix_accounts) < 3:
                 raise DecodeError("solana_advance_nonce_missing_accounts")
             durable_nonce = True
@@ -847,6 +985,19 @@ def decode_solana_message(payload: bytes) -> DecodedPayload:
                 "kind": "spl_approve",
                 "source": ix_accounts[2],
                 "spender": ix_accounts[1],
+                "grant_amount": amount,
+                "grant_unlimited": amount == SPL_U64_MAX,
+                "grant_revocation": amount == 0,
+            }
+        elif prog_id in (SOLANA_SPL_TOKEN_PROGRAM, SOLANA_SPL_TOKEN_2022_PROGRAM) and len(ix_data) == 10 and ix_data[0] == 13:
+            if len(ix_accounts) < 4:
+                raise DecodeError("solana_spl_approve_checked_missing_accounts")
+            amount = struct.unpack("<Q", ix_data[1:9])[0]
+            action = {
+                "kind": "spl_approve",
+                "source": ix_accounts[3],
+                "contract": ix_accounts[1],
+                "spender": ix_accounts[2],
                 "grant_amount": amount,
                 "grant_unlimited": amount == SPL_U64_MAX,
                 "grant_revocation": amount == 0,
@@ -953,6 +1104,23 @@ def _addr_equal(family: ChainFamily, a: str | None, b: str | None) -> bool:
     return a == b
 
 
+def encode_eip712_canonical_payload(
+    domain: dict[str, Any],
+    primary_type: str,
+    message: dict[str, Any],
+) -> bytes:
+    """Canonical EIP-712 byte binding (0x1901 prefix + deterministic UTF-8 JSON)."""
+    import json
+
+    body = json.dumps(
+        {"domain": domain, "primaryType": primary_type, "message": message},
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    return b"\x19\x01" + body
+
+
 def verify_request_matches_bytes(
     request: SigningRequest,
 ) -> tuple[bool, str, DecodedPayload | None]:
@@ -960,7 +1128,32 @@ def verify_request_matches_bytes(
     if request.kind in _OFFCHAIN_KINDS:
         if not isinstance(request.payload_bytes, bytes) or len(request.payload_bytes) == 0:
             return False, "payload_decode_error:empty_offchain_payload", None
-        return True, "ok", None
+        if request.kind in ("eip712_typed_message", "eip712_permit"):
+            if request.chain_family != "evm":
+                return False, "payload_field_mismatch:eip712_chain_family", None
+            if (
+                request.eip712_domain is None
+                or request.eip712_primary_type is None
+                or request.eip712_message is None
+            ):
+                return False, "payload_field_mismatch:eip712_missing_fields", None
+            try:
+                expected_bytes = encode_eip712_canonical_payload(
+                    request.eip712_domain,
+                    request.eip712_primary_type,
+                    request.eip712_message,
+                )
+            except (TypeError, ValueError):
+                return False, "payload_decode_error:eip712_non_serializable", None
+            if request.payload_bytes != expected_bytes:
+                return False, "payload_field_mismatch:eip712_payload_bytes", None
+            return True, "ok", None
+        # arbitrary_payload: refuse any bytes that canonically decode as a transaction on this chain.
+        try:
+            decode_chain_payload(request.chain_family, request.payload_bytes)
+        except DecodeError:
+            return True, "ok", None
+        return False, "payload_field_mismatch:disguised_transaction", None
 
     try:
         decoded = decode_chain_payload(request.chain_family, request.payload_bytes)
@@ -982,7 +1175,7 @@ def verify_request_matches_bytes(
     if decoded.source is not None and not _addr_equal(request.chain_family, request.account, decoded.source):
         return False, "payload_field_mismatch:account", decoded
 
-    if decoded.recipient is not None and not _addr_equal(request.chain_family, request.recipient, decoded.recipient):
+    if not _addr_equal(request.chain_family, request.recipient, decoded.recipient):
         return False, "payload_field_mismatch:recipient", decoded
 
     if (
@@ -992,9 +1185,7 @@ def verify_request_matches_bytes(
     ):
         return False, "payload_field_mismatch:asset_contract", decoded
 
-    if request.kind in ("native_transfer", "token_transfer", "unknown_contract_call") and (
-        request.value_units != decoded.value_units
-    ):
+    if request.value_units != decoded.value_units:
         return False, "payload_field_mismatch:value_units", decoded
 
     if (decoded.spender is not None or request.spender is not None) and not _addr_equal(

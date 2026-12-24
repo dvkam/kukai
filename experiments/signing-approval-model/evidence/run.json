@@ -1,33 +1,31 @@
 {
-  "case_id": "SIGNING_APPROVAL",
-  "date_utc": "2026-12-24",
-  "working_directory": "repository root",
-  "command": "python experiments/signing-approval-model/check.py --logs experiments/signing-approval-model/evidence",
+  "command": "python experiments/signing-approval-model/check.py",
   "exit_code": 0,
-  "baseline_distinct_states": 6179,
-  "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
-  "python": "3.12.16",
-  "java": "NOTE: Picked up JDK_JAVA_OPTIONS: -XX:+IgnoreUnrecognizedVMOptions -XX:+UnlockDiagnosticVMOptions -XX:-UseBASE64Intrinsics\nopenjdk version \"17.0.21.1\" 2026-11-17\nOpenJDK Runtime Environment (build 17.0.21.1+2-1-22.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 17.0.21.1+2-1-22.04.1-Ubuntu, mixed mode, sharing)",
+  "java": "NOTE: Picked up JDK_JAVA_OPTIONS: -XX:+IgnoreUnrecognizedVMOptions -XX:+UnlockDiagnosticVMOptions -XX:-UseBASE64Intrinsics",
+  "tlc_release": "v1.7.4",
   "tlc_jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
-  "files": {
-    "allow_replay.txt": "95e8df10d8ad5abd2132bf062e3d90ea714a67fc7379d3eca20698735aa9e746",
-    "baseline.txt": "dd346b105594d353d52359e15294b270f3edd20e94042e72b7ffcded48b927f7",
-    "break_A_client.txt": "8a6e488f5bac630d280e8275c00936f30fda82e4b39dc7bf4324cd64e7448450",
-    "break_A_signer.txt": "c1d64c5a19af6c1b3ed3930682fed808e40ba7b66cc0c6ddf89eecd195a74b77",
-    "ignore_epoch_switch.txt": "d86bcbc7abd403ae85d669930cc7dbdabff3a5c5d40d61268038b30331eee470",
-    "ignore_expiry.txt": "c5de80a9993438dd486550c1a0e9dbeabd6603f70ab60f6aad6943f41679a9fe",
-    "ignore_ios_revocation.txt": "af4a26e2cf12339f7bff81ab29323acde0b89e88a743922fb6009b8c797fb2c0",
-    "ignore_stale_sim.txt": "aa66d0c1ff73863fd7cae3065d0495ef6c3440030a86ae5256a66b0f339cc8a4",
-    "ignore_web_revocation.txt": "1c7b786c5590a39c945efc178ac21dbd78516e7e15ace7204d2553d8fc6429f6",
-    "ios_gated_release_witness.txt": "d2a4ef22414aae6e8c7c62e8a993113bf9314cc9c41ce0151ae7b824eaf3496c",
-    "ordinary_release_witness.txt": "3c5bca33203249fad0b960e6d82b904204bbf7949b17965ddb5d9830e98f7e18",
-    "skip_ios_check.txt": "1c95b991ba6a66e6abc82e23fe1590656a8a59ec0f7989b1efc8ef8592b9129e",
-    "skip_payload_binding.txt": "aee7e7dbd43eeb52480b9644a1e663338ee298740c34ea2d97b1717d61056cc0"
-  },
   "inputs": {
-    "properties.md": "a8b17818b8fe00eb293fd0038dda29fb9ef04265de72090fbc817342ab25a73a",
-    "SigningApproval.tla": "61afc9d3ddf597597123caa68874345baf36b89fb317ff174177832e5702df66",
-    "SigningApproval.cfg": "628994b1f45bb17c0422e693c954f042df52f061c1f7ded5e1d56a3166eb7158",
-    "check.py": "58eeb574e6b9f53c78451795444eda924ff93cfba2fe25d27535a57a9d454708"
+    "SigningApproval.tla": "f195f15f3269ef44d6436d246da5f6f65fc305c4844bfbafc325e7b8ce5ee28b",
+    "SigningApproval.cfg": "2f13fde2812aa3999c69a8cd8b560dbf4a8f03c6e2312391f2f4274a47bda37b",
+    "properties.md": "04e3b56f3fdc76bd3f0586d665eaf531488e358e96c5f44b39eebfd6b244e15e",
+    "check.py": "59add8c5d53be8472b1761d9758ae576ee355a1933d16c8466121630e7b5a50a"
+  },
+  "files": {
+    "allow_gen_rollback.txt": "7aeca6f204659dfd5b911304d12fbcdc5727763afed31bc83a1d69d14598ec99",
+    "allow_post_revoke_approve.txt": "da6cff982c30d217308690649f9b188d820453ee6f9005090ccb55cf3ce015bc",
+    "allow_replay.txt": "ffc1f9746927c5857a64439bc6dcc3e5f94494a90098ea86bbcada17accd65eb",
+    "baseline.txt": "26f68d179ed9187b665f124806fb29485a636ce34b9fde1a0257a3a48c4ea42a",
+    "break_A_client.txt": "a260a9dd5ac022430844c41b8f99672b185731293ef3cfabc255f4166aa6bfb9",
+    "break_A_signer.txt": "9eb4d3cac0c3f984ee9751564dd588d642af17b90d385ab11c87dff855939784",
+    "ignore_epoch_switch.txt": "d8a6c78f711c01ce66d9f4b2089175ee98b3ebe9154b8cea95ca4cf3b73f3850",
+    "ignore_expiry.txt": "93d5950e426c817d7e39c08554effa7b98bc2d729dbd35b9e9d8dcf996fe7e01",
+    "ignore_gen_check.txt": "c9f13681b983fef68957ebdc77f9f4d1a03bdefc7e835ea5167c0bcecc70ace7",
+    "ignore_ios_revocation.txt": "d3f360cd3c059ed567080bbd1bbedd973da8236a15678ea5dd618b9b68cc35c2",
+    "ignore_stale_sim.txt": "8e07f38521998125463cc46413b3b439dbe511e289f0873c84f625e451b04b9a",
+    "ignore_web_revocation.txt": "f293cc1988f0afcff5781f2138d9505f5b1518c31e3f0d123ec7df72c11f208d",
+    "ios_gated_release_witness.txt": "5a1d8b46209152a344e2f4ac78990a7dba2a929584de19972c436d04fbe00d65",
+    "ordinary_release_witness.txt": "361f4f92480fbf66c4f3f5e3c5275d491258490471308d77f2e60d6938ee9ce6",
+    "skip_ios_digest_binding.txt": "8eed39efb05ab11e44f1e54444f9d288521c5335f75d2d00727e3bf4be9a0255",
+    "skip_payload_binding.txt": "7830fe166f79bbde83107f722b0b9d29327f98ccee75790793ba836a71c9e548"
   }
 }

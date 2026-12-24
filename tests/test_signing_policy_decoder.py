@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 from experiments.signing_policy.decoder import (
+    SOLANA_SPL_TOKEN_2022_PROGRAM,
     SOLANA_SPL_TOKEN_PROGRAM,
     SOLANA_SYSTEM_PROGRAM,
     DecodeError,
@@ -19,6 +20,7 @@ from experiments.signing_policy.decoder import (
     decode_evm_unsigned_tx,
     decode_solana_message,
     decode_tezos_unsigned_op,
+    encode_eip712_canonical_payload,
     encode_erc20_approve_calldata,
     encode_erc20_transfer_calldata,
     encode_evm_eip1559_tx,
@@ -527,6 +529,306 @@ class SigningPolicyDecoderTests(unittest.TestCase):
         with self.assertRaises(DecodeError) as exc_ctx:
             decode_solana_message(msg_spl + b"\x01")
         self.assertEqual(exc_ctx.exception.code, "solana_msg_trailing_bytes")
+
+    def test_eip7702_value_mismatch_and_grant_field_leak_refused(self) -> None:
+        ctx = ActiveContext("evm", "1", self.account, 1, self.session_id, 1, 1)
+        tx_100_eth = encode_evm_eip7702_tx(
+            chain_id=1,
+            nonce=3,
+            max_priority_fee=1,
+            max_fee=10,
+            gas_limit=80_000,
+            to=self.recipient,
+            value=100 * 10**18,
+            authorizations=[(1, self.delegate, 0)],
+        )
+        spoofed_7702 = SigningRequest(
+            kind="eip7702_authorization",
+            chain_family="evm",
+            chain_id="1",
+            account=self.account,
+            payload_bytes=tx_100_eth,
+            recipient=self.recipient,
+            value_units=0,
+            eip7702_authorizations=((1, self.delegate),),
+            simulations=_sim_pair(chain_id="1", account=self.account, payload=tx_100_eth, simulated_at=self.now),
+        )
+        dec = evaluate_decoded_request(
+            spoofed_7702, ctx, self.config, now=self.now, reviewed_at=self.now, expires_at=self.now + 60
+        )
+        self.assertEqual(dec.verdict, "refuse")
+        self.assertEqual(dec.reason, "payload_field_mismatch:value_units")
+
+        # Grant kinds must also reject spoofed recipient / value_units.
+        tx_approve = encode_evm_eip1559_tx(
+            chain_id=1,
+            nonce=4,
+            max_priority_fee=1,
+            max_fee=10,
+            gas_limit=60_000,
+            to=self.token_a,
+            value=0,
+            data=encode_erc20_approve_calldata(self.spender, 500),
+        )
+        spoofed_grant_recipient = SigningRequest(
+            kind="erc20_approve",
+            chain_family="evm",
+            chain_id="1",
+            account=self.account,
+            payload_bytes=tx_approve,
+            recipient=self.recipient,
+            spender=self.spender,
+            grant_amount=500,
+            simulations=_sim_pair(chain_id="1", account=self.account, payload=tx_approve, simulated_at=self.now),
+        )
+        ok_r, reason_r, _ = verify_request_matches_bytes(spoofed_grant_recipient)
+        self.assertFalse(ok_r)
+        self.assertEqual(reason_r, "payload_field_mismatch:recipient")
+
+        spoofed_grant_val = SigningRequest(
+            kind="erc20_approve",
+            chain_family="evm",
+            chain_id="1",
+            account=self.account,
+            payload_bytes=tx_approve,
+            spender=self.spender,
+            grant_amount=500,
+            value_units=999,
+            simulations=_sim_pair(chain_id="1", account=self.account, payload=tx_approve, simulated_at=self.now),
+        )
+        ok_v, reason_v, _ = verify_request_matches_bytes(spoofed_grant_val)
+        self.assertFalse(ok_v)
+        self.assertEqual(reason_v, "payload_field_mismatch:value_units")
+
+    def test_offchain_eip712_disguised_tx_bytes_refused_and_canonical_binding_allowed(self) -> None:
+        ctx = ActiveContext("evm", "1", self.account, 1, self.session_id, 1, 1)
+        attack_tx = encode_evm_eip1559_tx(
+            chain_id=1,
+            nonce=9,
+            max_priority_fee=1,
+            max_fee=10,
+            gas_limit=80_000,
+            to=self.token_a,
+            value=0,
+            data=encode_erc20_approve_calldata(self.unknown_spender, UINT256_MAX),
+        )
+        domain = {"name": "Mail", "version": "1", "chainId": 1, "verifyingContract": self.recipient}
+        msg = {"from": self.account, "contents": "Hello"}
+        disguised = SigningRequest(
+            kind="eip712_typed_message",
+            chain_family="evm",
+            chain_id="1",
+            account=self.account,
+            payload_bytes=attack_tx,
+            eip712_domain=domain,
+            eip712_primary_type="Mail",
+            eip712_message=msg,
+        )
+        dec_bad = evaluate_decoded_request(
+            disguised, ctx, self.config, now=self.now, reviewed_at=self.now, expires_at=self.now + 60
+        )
+        self.assertEqual(dec_bad.verdict, "refuse")
+        self.assertEqual(dec_bad.reason, "payload_field_mismatch:eip712_payload_bytes")
+
+        canonical_bytes = encode_eip712_canonical_payload(domain, "Mail", msg)
+        valid_eip712 = SigningRequest(
+            kind="eip712_typed_message",
+            chain_family="evm",
+            chain_id="1",
+            account=self.account,
+            payload_bytes=canonical_bytes,
+            eip712_domain=domain,
+            eip712_primary_type="Mail",
+            eip712_message=msg,
+        )
+        dec_ok = evaluate_decoded_request(
+            valid_eip712, ctx, self.config, now=self.now, reviewed_at=self.now, expires_at=self.now + 60
+        )
+        self.assertEqual(dec_ok.verdict, "allow")
+
+        disguised_arb = SigningRequest(
+            kind="arbitrary_payload",
+            chain_family="evm",
+            chain_id="1",
+            account=self.account,
+            payload_bytes=attack_tx,
+        )
+        dec_arb = evaluate_decoded_request(
+            disguised_arb, ctx, self.config, now=self.now, reviewed_at=self.now, expires_at=self.now + 60
+        )
+        self.assertEqual(dec_arb.verdict, "refuse")
+        self.assertEqual(dec_arb.reason, "payload_field_mismatch:disguised_transaction")
+
+    def test_solana_dual_advance_nonce_and_approve_checked_refused(self) -> None:
+        payer_pk = b"\x11" * 32
+        foreign_pk = b"\x99" * 32
+        recipient_pk = b"\x22" * 32
+        nonce_pk = b"\x33" * 32
+        mint_pk = b"\x44" * 32
+        delegate_pk = b"\x55" * 32
+        sys_pk = _b58decode_32(SOLANA_SYSTEM_PROGRAM)
+        spl_pk = _b58decode_32(SOLANA_SPL_TOKEN_PROGRAM)
+        spl22_pk = _b58decode_32(SOLANA_SPL_TOKEN_2022_PROGRAM)
+        blockhash = b"\xaa" * 32
+
+        # Dual AdvanceNonceAccount (foreign at ix[0], payer at ix[1]) must be rejected.
+        dual_nonce_msg = encode_solana_v0_message(
+            num_required_signatures=2,
+            num_readonly_signed=0,
+            num_readonly_unsigned=1,
+            account_keys=[payer_pk, foreign_pk, recipient_pk, nonce_pk, sys_pk],
+            recent_blockhash=blockhash,
+            instructions=[
+                (4, [3, 3, 1], struct.pack("<I", 4)),
+                (4, [3, 3, 0], struct.pack("<I", 4)),
+                (4, [0, 2], struct.pack("<IQ", 2, 100)),
+            ],
+        )
+        with self.assertRaises(DecodeError) as cm_nonce:
+            decode_solana_message(dual_nonce_msg)
+        self.assertEqual(cm_nonce.exception.code, "solana_invalid_durable_nonce_position")
+
+        # SPL Token and Token-2022 ApproveChecked (tag 13, u64::MAX, unknown delegate) must be refused.
+        ctx_sol = ActiveContext("solana", "mainnet-beta", b58encode(payer_pk), 1, self.session_id, 1, 1)
+        for prog_pk in (spl_pk, spl22_pk):
+            msg_ac = encode_solana_v0_message(
+                num_required_signatures=1,
+                num_readonly_signed=0,
+                num_readonly_unsigned=1,
+                account_keys=[payer_pk, nonce_pk, mint_pk, delegate_pk, prog_pk],
+                recent_blockhash=blockhash,
+                instructions=[(4, [1, 2, 3, 0], struct.pack("<BQB", 13, SPL_U64_MAX, 6))],
+            )
+            dec_ac_payload = decode_solana_message(msg_ac)
+            self.assertEqual(dec_ac_payload.kind, "spl_approve")
+            self.assertEqual(dec_ac_payload.spender, b58encode(delegate_pk))
+            self.assertTrue(dec_ac_payload.grant_unlimited)
+            req_ac = build_request_from_bytes(
+                chain_family="solana",
+                chain_id="mainnet-beta",
+                account=b58encode(payer_pk),
+                payload_bytes=msg_ac,
+                simulations=_sim_pair(
+                    chain_id="mainnet-beta", account=b58encode(payer_pk), payload=msg_ac, simulated_at=self.now
+                ),
+            )
+            res_ac = evaluate_decoded_request(
+                req_ac, ctx_sol, self.config, now=self.now, reviewed_at=self.now, expires_at=self.now + 60
+            )
+            self.assertEqual(res_ac.verdict, "refuse")
+            self.assertEqual(res_ac.reason, "unlimited_grant_unknown_spender")
+
+    def test_evm_permit2_approve_and_increase_allowance_grants_refused(self) -> None:
+        ctx = ActiveContext("evm", "1", self.account, 1, self.session_id, 1, 1)
+        # 1. Permit2 on-chain approve(token, unknown_spender, uint160_max, exp)
+        uint160_max = (1 << 160) - 1
+        permit2_data = (
+            bytes.fromhex("87517c45")
+            + (b"\x00" * 12) + bytes.fromhex(self.token_a[2:])
+            + (b"\x00" * 12) + bytes.fromhex(self.unknown_spender[2:])
+            + uint160_max.to_bytes(32, "big")
+            + (1_800_000_000).to_bytes(32, "big")
+        )
+        tx_p2 = encode_evm_eip1559_tx(
+            chain_id=1, nonce=10, max_priority_fee=1, max_fee=10, gas_limit=90_000,
+            to=self.token_b, value=0, data=permit2_data,
+        )
+        req_p2 = build_request_from_bytes(
+            chain_family="evm", chain_id="1", account=self.account, payload_bytes=tx_p2,
+            simulations=_sim_pair(chain_id="1", account=self.account, payload=tx_p2, simulated_at=self.now),
+        )
+        dec_p2 = evaluate_decoded_request(
+            req_p2, ctx, self.config, now=self.now, reviewed_at=self.now, expires_at=self.now + 60
+        )
+        self.assertEqual(dec_p2.verdict, "refuse")
+        self.assertEqual(dec_p2.reason, "unlimited_grant_unknown_spender")
+
+        # 2. ERC-20 increaseAllowance(unknown_spender, UINT256_MAX)
+        inc_data = (
+            bytes.fromhex("39509351")
+            + (b"\x00" * 12) + bytes.fromhex(self.unknown_spender[2:])
+            + UINT256_MAX.to_bytes(32, "big")
+        )
+        tx_inc = encode_evm_eip1559_tx(
+            chain_id=1, nonce=11, max_priority_fee=1, max_fee=10, gas_limit=90_000,
+            to=self.token_a, value=0, data=inc_data,
+        )
+        req_inc = build_request_from_bytes(
+            chain_family="evm", chain_id="1", account=self.account, payload_bytes=tx_inc,
+            simulations=_sim_pair(chain_id="1", account=self.account, payload=tx_inc, simulated_at=self.now),
+        )
+        dec_inc = evaluate_decoded_request(
+            req_inc, ctx, self.config, now=self.now, reviewed_at=self.now, expires_at=self.now + 60
+        )
+        self.assertEqual(dec_inc.verdict, "refuse")
+        self.assertEqual(dec_inc.reason, "unlimited_grant_unknown_spender")
+
+    def test_tezos_tz5_1312_byte_pubkey_and_fa2_update_operators(self) -> None:
+        branch = b"\x01" * 32
+        source_pkh = b"\x00" + b"\x11" * 20
+        # 1. tz5 reveal with 32-byte placeholder fails; 1312-byte ML-DSA-44 key succeeds.
+        reveal_hdr = branch + b"\x6b" + b"\x04" + b"\x22" * 20 + b"\x01\x01\x01\x01" + b"\x04"
+        with self.assertRaises(DecodeError) as cm_tz5:
+            decode_tezos_unsigned_op(reveal_hdr + b"\xaa" * 32)
+        self.assertEqual(cm_tz5.exception.code, "tezos_reveal_pk_truncated")
+
+        d_tz5 = decode_tezos_unsigned_op(reveal_hdr + b"\xaa" * 1312)
+        self.assertEqual(d_tz5.kind, "tezos_reveal")
+        self.assertTrue((d_tz5.source or "").startswith("tz5"))
+
+        # 2. FA2 update_operators (add_operator) decodes operator as spender and passes policy cleanly.
+        kt1_dest = b"\x01" + b"\x33" * 20 + b"\x00"
+        owner_bytes = b"\x00" + source_pkh  # 22-byte contract encoding
+        operator_bytes = b"\x00\x00" + b"\x44" * 20
+        micheline_body = (
+            b"\x05\x05"  # Left (add_operator)
+            + b"\x07\x07"  # Pair
+            + b"\x0a" + struct.pack(">I", len(owner_bytes)) + owner_bytes
+            + b"\x07\x07"  # Pair
+            + b"\x0a" + struct.pack(">I", len(operator_bytes)) + operator_bytes
+            + b"\x00\x00"  # int 0 (token_id)
+        )
+        micheline_seq = b"\x02" + struct.pack(">I", len(micheline_body)) + micheline_body
+        ep_name = b"update_operators"
+        fa2_op = (
+            branch
+            + b"\x6c"
+            + source_pkh
+            + b"\x01\x01\x01\x01\x00"  # fee=1, counter=1, gas=1, storage=1, amount=0
+            + kt1_dest
+            + b"\xff"  # has_params
+            + b"\xff" + bytes([len(ep_name)]) + ep_name
+            + struct.pack(">I", len(micheline_seq))
+            + micheline_seq
+        )
+        d_fa2 = decode_tezos_unsigned_op(fa2_op)
+        self.assertEqual(d_fa2.kind, "fa2_update_operators")
+        self.assertIsNotNone(d_fa2.spender)
+        self.assertTrue((d_fa2.spender or "").startswith("tz1"))
+        self.assertTrue(d_fa2.grant_unlimited)
+        self.assertFalse(d_fa2.grant_revocation)
+
+        assert d_fa2.source is not None
+        ctx_xtz = ActiveContext("tezos", "NetXdQprcVkpaWU", d_fa2.source, 1, self.session_id, 1, 1)
+        req_fa2 = build_request_from_bytes(
+            chain_family="tezos",
+            chain_id="NetXdQprcVkpaWU",
+            account=d_fa2.source,
+            payload_bytes=fa2_op,
+            simulations=_sim_pair(
+                chain_id="NetXdQprcVkpaWU", account=d_fa2.source, payload=fa2_op, simulated_at=self.now
+            ),
+            tezos_protocol_reads=(
+                TezosProtocolCapabilities("p1", "NetXdQprcVkpaWU", b"\xb1" * 32, "PsUshuai", tz5_account_enable=True),
+                TezosProtocolCapabilities("p2", "NetXdQprcVkpaWU", b"\xb1" * 32, "PsUshuai", tz5_account_enable=True),
+            ),
+        )
+        dec_fa2 = evaluate_decoded_request(
+            req_fa2, ctx_xtz, self.config, now=self.now, reviewed_at=self.now, expires_at=self.now + 60
+        )
+        # Unknown FA2 operator -> refused as unlimited_grant_unknown_spender (NOT invalid_grant_spender!).
+        self.assertEqual(dec_fa2.verdict, "refuse")
+        self.assertEqual(dec_fa2.reason, "unlimited_grant_unknown_spender")
 
     def test_signing_approval_model_archive_and_trace_conformance(self) -> None:
         spec = importlib.util.spec_from_file_location("signing_approval_check", SIGNING_MODEL_CHECK)
