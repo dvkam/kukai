@@ -116,7 +116,7 @@ jobs:
   crypto-builds:
     name: Pinned crypto native and WASM builds
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -161,3 +161,6 @@ jobs:
       - run: cargo +1.100.0 fmt --manifest-path experiments/tz4-screen/Cargo.toml -- --check
       - run: cargo +1.100.0 clippy --manifest-path experiments/tz4-screen/Cargo.toml --locked --all-targets -- -D warnings
       - run: cargo +1.100.0 test --manifest-path experiments/tz4-screen/Cargo.toml --locked
+      - run: cargo +1.100.0 fmt --manifest-path experiments/minimum-keys-admission/Cargo.toml -- --check
+      - run: cargo +1.100.0 clippy --release --manifest-path experiments/minimum-keys-admission/Cargo.toml --locked --all-targets -- -D warnings
+      - run: cargo +1.100.0 test --release --manifest-path experiments/minimum-keys-admission/Cargo.toml --locked -- --nocapture

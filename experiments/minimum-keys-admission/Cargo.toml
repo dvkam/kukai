@@ -1,0 +1,31 @@
+[package]
+name = "wallet-minimum-keys-admission-experiment"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+alloy-consensus = { version = "=2.6.1", features = ["k256"] }
+alloy-eips = "=2.6.1"
+alloy-primitives = { version = "=1.7.3", features = ["k256"] }
+blake2 = "=0.10.6"
+bs58 = "=0.5.1"
+cggmp24 = { version = "=0.7.0-alpha.3", default-features = false, features = ["std", "backend-num-bigint", "curve-secp256k1", "hd-wallet", "hd-slip10", "spof"] }
+cggmp24-keygen = { version = "=0.7.0-alpha.3", default-features = false, features = ["hd-wallet"] }
+ed25519-dalek = "=2.2.0"
+frost-ed25519 = "=3.0.0"
+k256 = { version = "=0.13.4", features = ["ecdsa"] }
+paillier-zk = { version = "=0.7.0-alpha.3", default-features = false, features = ["std", "backend-num-bigint"] }
+rand_core = { version = "=0.6.4", features = ["getrandom"] }
+round-based = { version = "=0.4.1", features = ["sim", "state-machine"] }
+sha2 = "=0.10.9"
+sha3 = "=0.10.8"
+solana-signature = { version = "=3.6.0", features = ["verify"] }
+tezos_crypto_rs = { version = "=0.6.0", default-features = false }
+
+[dev-dependencies]
+serde_json = "=1.0.149"
+
+[[test]]
+name = "admission"
+path = "tests/admission.rs"
