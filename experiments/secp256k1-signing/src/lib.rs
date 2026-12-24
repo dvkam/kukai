@@ -172,5 +172,7 @@ pub fn threshold_sign(shares: &[KeyShare<Secp256k1>], tx: &TxEip1559) -> Signatu
   evm_signature(shares, tx, threshold_sign_cggmp(shares, tx))
 }
 
+pub mod tezos;
+
 #[cfg(target_arch = "wasm32")]
 mod browser;
