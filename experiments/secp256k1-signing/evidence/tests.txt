@@ -1,18 +1,47 @@
-   Compiling wallet-secp256k1-signing-experiment v0.1.0 (/workspace/kukai/experiments/secp256k1-signing)
-    Finished `release` profile [optimized] target(s) in 5.48s
-     Running tests/quorum.rs (experiments/secp256k1-signing/target/release/build/wallet-secp256k1-signing-experiment/192b463556817efb/out/quorum-192b463556817efb)
+   Compiling wallet-secp256k1-signing-experiment v0.1.0 (/home/ubuntu/repos/kukai/experiments/secp256k1-signing)
+    Finished `release` profile [optimized] target(s) in 9.91s
+     Running unittests src/lib.rs (experiments/secp256k1-signing/target/release/build/wallet-secp256k1-signing-experiment/045461b2e62746ec/out/wallet_secp256k1_signing_experiment-045461b2e62746ec)
+     Running tests/approval_binding.rs (experiments/secp256k1-signing/target/release/build/wallet-secp256k1-signing-experiment/2c069d7646633d27/out/approval_binding-2c069d7646633d27)
+     Running tests/quorum.rs (experiments/secp256k1-signing/target/release/build/wallet-secp256k1-signing-experiment/a19f72835d5912fd/out/quorum-a19f72835d5912fd)
+phase=dkg elapsed_ms=7
+phase=safe_primes elapsed_ms=109973
+phase=auxiliary elapsed_ms=38630
+phase=sign chain_id=1 elapsed_ms=2255
+phase=sign chain_id=8453 elapsed_ms=2050
+phase=precompute_multiexp_tables elapsed_ms=30328 serialized_bytes_before=28048 serialized_bytes_after=3710628 multiexp_table_bytes_per_share=911472
+phase=precomputed_sign chain_id=1 elapsed_ms=1720
+phase=precomputed_sign chain_id=1 elapsed_ms=1587
+phase=precomputed_sign chain_id=1 elapsed_ms=1758
+phase=sign chain_id=8453 elapsed_ms=2278
+   Doc-tests wallet_secp256k1_signing_experiment
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 7 tests
+test checks_session_and_review_lifetime ... ok
+test prepares_and_verifies_review_from_native_transfer_bytes ... ok
+test refuses_unsupported_transfer_fields_and_chain ... ok
+test rejects_signed_trailing_noncanonical_and_other_envelopes ... ok
+test rejects_each_changed_approval_input_even_with_matching_simulation_subject ... ok
+test reproduces_independent_base_digest_vector ... ok
+test requires_a_successful_simulation_for_this_chain_account_and_payload ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
 
 running 3 tests
-phase=dkg elapsed_ms=4
 test device_and_recovery_shares_reconstruct_without_service_share ... ok
 test duplicate_and_mixed_key_shares_cannot_reconstruct ... ok
 test user_quorum_signs_ethereum_and_base_transactions_without_service has been running for over 60 seconds
-phase=safe_primes elapsed_ms=169444
-phase=auxiliary elapsed_ms=57080
-phase=sign chain_id=1 elapsed_ms=2952
-phase=sign chain_id=8453 elapsed_ms=2857
-phase=sign chain_id=8453 elapsed_ms=2739
 test user_quorum_signs_ethereum_and_base_transactions_without_service ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 235.09s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 192.53s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 

@@ -1,6 +1,6 @@
 # secp256k1 signing experiment
 
-This is test-only native work for [issue #15](https://github.com/dvkam/kukai/issues/15), under [POC-001](../../docs/program/poc-scope.md). The accountable owner is `dvkam`. The agent implements and checks the experiment. Independent specialist review and owner acceptance are not claimed.
+This is test-only native and browser work for [issue #15](https://github.com/dvkam/kukai/issues/15), under [POC-001](../../docs/program/poc-scope.md). The accountable owner is `dvkam`. The agent implements and checks the experiment. Independent specialist review and owner acceptance are not claimed.
 
 ## Question and prerequisites
 
@@ -18,17 +18,17 @@ The manifest pins CGGMP24 0.7.0-alpha.3 and Alloy transaction libraries. Cargo.l
 
 An unconstrained lockfile initially selected incompatible alpha.4 versions of `cggmp24-keygen` and `paillier-zk`. The retained lockfile pins both to alpha.3. A dependency update needs a fresh compatibility run. The [capability survey](../../docs/program/capabilities/README.md) records the limited audit coverage and advisory history. The older audit does not establish coverage of this alpha release or its general-threshold extension.
 
-Expected outcomes are successful user-quorum signing and reconstruction, rejection of a single share and duplicated share identities, and verification of signed transaction encodings for chain IDs 1 and 8453. Changed transaction fields must not verify as the original account. Restoring key-share material must not require saved nonces or presignatures.
+Expected outcomes are successful user-quorum signing and reconstruction, rejection of a single share and duplicated share identities, and verification of signed transaction encodings for chain IDs 1 and 8453. Changed transaction fields must not verify as the original account. Restoring key-share material must not require saved nonces or presignatures. The browser run repeats those transaction checks in WebAssembly and measures cold and warm latency. A deliberate native clone-reuse exploit must show why presignatures are single-use, while the metadata fixture must reject replay, conflicting concurrent use, stale generations and crash-recovery reuse.
 
 The library has no production refresh support. Restoring a backup or changing authentication cannot invalidate a stolen share. A retained old quorum must still be expected to control the old account. Migration, remaining assets, approvals, and other authorities need separate on-chain work.
 
-The setup generates four fresh 1536-bit safe primes for each participant, using three worker threads. The in-memory protocol simulator executes the auxiliary protocol and signing rounds. Printed elapsed times are single observations on a shared host, not latency percentiles or device benchmarks. Setup includes all three participants. User-quorum signing begins after the service key package is removed.
+The native setup generates four fresh 1536-bit safe primes for each participant, using three worker threads. The in-memory protocol simulator executes the auxiliary protocol and signing rounds one participant state machine at a time. Printed elapsed times are single observations on a shared host, not latency percentiles or device benchmarks. Setup includes all three participants. User-quorum signing begins after the service key package is removed.
 
 The backup probe serializes only long-lived key packages into a temporary memory buffer. It restores those packages and runs a fresh signing session. No nonces, presignatures, key packages, or reconstructed keys are written to disk or printed. The buffer is not an encrypted backup, and the test does not establish memory erasure.
 
 ## Commands and review
 
-Pinned commands cover the complete native suite, formatting and Clippy in PR CI. The quorum target has three test functions. Its full signing case shares one parameter-generation run across its related checks to avoid generating unused test keys. [Run the experiment](verify.md)
+Pinned commands cover the complete native suite, formatting and Clippy in PR CI. The quorum target has three test functions. Its full signing case shares one parameter-generation run across its related checks to avoid generating unused test keys. [Run the native experiment](verify.md) The [Chromium experiment](browser/README.md) has its own pinned WASM build and replay procedure. The [presignature metadata fixture](../secp256k1_presignatures/README.md) exercises crash, replay and concurrency semantics without storing secret material.
 
 The experiment exercises complete EIP-1559 transaction encodings with synthetic values and chain IDs 1 and 8453. Alloy decodes the signed bytes and recovers the account. CGGMP24 also checks its own signature. These checks do not establish node acceptance, sufficient account balances, fee validity, Base-specific network rules, or asset migration.
 
@@ -51,8 +51,34 @@ The 20 November 2026 Linux x86_64 run passed formatting, Clippy with warnings de
 
 The retained run took about 169 seconds for safe-prime generation and 57 seconds for the auxiliary protocol. Its three signing sessions took about 2.7 to 3.0 seconds each. These are raw observations under the recorded conditions. They do not choose a presignature policy or predict browser or iPhone latency.
 
+## Native multiexponentiation measurement
+
+Dealerless auxiliary generation already retains CRT data for each signer's own Pedersen modulus, so no separate CRT precomputation was added before measurement. The remaining optional hook is CGGMP24's multiexponentiation table. In the release-mode drill, building those tables for the two user shares took 30328 ms. The estimated in-memory table size was 911472 bytes per share, while the two-share JSON serialization grew from 28048 bytes to 3710628 bytes, about 132.3 times larger. Three optimized signings took 1720 ms, 1587 ms and 1758 ms (mean 1688 ms) beside an unoptimized signing of 2255 ms, roughly a 25% latency reduction. These are single observations, not percentile evidence.
+
+That tradeoff is unfavorable for this wallet: a large persistent or export byte increase buys only a modest signing reduction and does not change the browser order of magnitude. The experiment therefore does not enable multiexponentiation tables in the measured default path. CRT data are secret key-share material and must receive the same protection as the rest of the share.
+
+## Browser results
+
+The 24 December 2026 headless Chromium run completed participant-level WASM setup, one cold sample, two warm-ups and ten measured samples on Linux x86_64 with four logical CPUs. It verified Ethereum and Base signatures, changed-value and changed-chain controls, one-use presignature behavior and the entropy control. The [Chromium experiment](browser/README.md) records the exact phases, controls, raw samples, package hashes and caveats.
+
+Core DKG, safe-prime generation and the auxiliary protocol took 926541.7 ms together in the single setup run, about 15 times the 60-second onboarding target in this serialized local drill. Ten-sample nearest-rank p50/p95 timings were 17953.6/22822.3 ms for Ethereum interactive signing, 17916.4/20199.4 ms for Base interactive signing, 17345.3/23728.7 ms for presignature generation and 0.6/0.8 ms for issue plus combination. These timings do not include network transport or physical phone hardware. They show that neither interactive signing nor presignature generation meets the 3-second returning-authentication target in this setup, while a correctly prepared presignature can be consumed fast enough.
+
+## Presignature safety results
+
+The shared native test includes a deliberate clone-reuse exploit: two different messages signed through copies of one CGGMP24 presignature verify as valid signatures, and the reused inverted nonce lets the test algebraically recover the quorum private key. This confirms the library documentation warning that presignatures must never be reused.
+
+The separate [presignature metadata fixture](../secp256k1_presignatures/README.md) passed its ten Python tests. They cover atomic concurrent consumption, exact replay idempotence, changed-payload and changed-path conflicts, crash-before-commit rollback, crash-after-commit burning, strict generation replacement, restart persistence, destruction without nonce export, malformed inputs and conflicting registration. The fixture is metadata-only and does not erase in-memory secrets, run in a service database, or test distributed stores or power-loss durability.
+
+## Presignature latency decision
+
+For a browser secp256k1 path with the 3-second returning-authentication target, the measured policy is conditional use of presignatures. Ordinary interactive signing misses the target by about a factor of six at p50 in the Chromium drill. Presignature generation misses it by a similar factor, so generation cannot start when the user is already waiting. The native multiexponentiation measurement does not close that gap and costs too much serialized data. Local issue plus combination is the only measured operation fast enough for the target.
+
+A production design that uses presignatures must therefore generate them in advance, treat every one as single-use, bind consumption to the account, strictly current device generation, stable request identifier, exact payload digest and derivation path, and commit that binding atomically before any partial signature can be released. A retry of the same request is idempotent, a changed request conflicts, a crash after commit burns the presignature, restoration never contains nonce or presignature secrets, and activation of a newer generation logically destroys older unused inventory. Reuse is not a fallback. If no valid inventory exists, the implementation must either expose the slow interactive path explicitly or report signing unavailable; it must not reuse, persist or weaken the binding of a presignature.
+
+This is an experimental latency decision, not production approval. Presignatures shift computation earlier rather than reducing total computation or energy. The size of a safe inventory, background generation scheduling, memory erasure, physical-device cost and distributed transport behavior remain unmeasured.
+
 ## Remaining evidence
 
 The separate [EIP-1559 exit experiment](exit/README.md) exercises retained core packages in fresh processes. It reconstructs the exportable key and signs synthetic Ethereum and Base transactions in a runner designed for a private Linux network namespace.
 
-The issue stays open until its full acceptance criteria are met. Browser and physical iPhone execution are Deferred under POC-001. Authenticated transport, malicious and offline participants, concurrent requests, crash-safe nonce handling, presignature reuse attacks, protocol release cutoffs, migration, and the full G3 exit drill are Unrun. Independent review and the presignature-policy decision are Deferred. Native results cannot establish those properties or pass a production gate.
+The issue stays open until its full acceptance criteria are met. Headless Linux Chromium execution is Run; physical iPhone execution remains Deferred under POC-001. Metadata replay, concurrency and SQLite crash boundaries are Run in the fixture, while service-database rollback behavior, distributed stores, in-memory secret erasure and power-loss durability remain Unrun. Authenticated transport, malicious and offline participants, protocol release cutoffs, migration and the full G3 exit drill are Unrun. Independent review and production approval of the conditional presignature policy are Deferred. These results do not pass a production gate.

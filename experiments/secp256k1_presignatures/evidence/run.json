@@ -1,0 +1,16 @@
+{
+  "tested_commit": "uncommitted",
+  "date_utc": "2026-12-24",
+  "author": "Devin",
+  "python": "3.12.16",
+  "sqlite": "3.37.2",
+  "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
+  "cpu_model": "Intel(R) Xeon(R) Processor",
+  "working_directory": "repository root",
+  "command": "python -m unittest tests.test_secp256k1_presignatures -v",
+  "exit_code": 0,
+  "output": "tests.txt",
+  "sha256": "3ce055768d7ee0f5da2b5d8ef748e442dfdcd336643f8dd7be953b875ce4e019",
+  "case_id": "RESTORE",
+  "run_id": "RESTORE-e458e0bc-7d13-44cd-b7ff-2775f23d3d9c"
+}

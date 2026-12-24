@@ -1,0 +1,15 @@
+test_concurrent_duplicates_of_one_request_have_one_winner (tests.test_secp256k1_presignatures.Secp256k1PresignatureTests.test_concurrent_duplicates_of_one_request_have_one_winner) ... ok
+test_concurrent_requests_consume_at_most_one_presignature (tests.test_secp256k1_presignatures.Secp256k1PresignatureTests.test_concurrent_requests_consume_at_most_one_presignature) ... ok
+test_crash_after_consumption_commit_burns_the_presignature (tests.test_secp256k1_presignatures.Secp256k1PresignatureTests.test_crash_after_consumption_commit_burns_the_presignature) ... ok
+test_crash_inside_consumption_rolls_back_and_allows_one_retry (tests.test_secp256k1_presignatures.Secp256k1PresignatureTests.test_crash_inside_consumption_rolls_back_and_allows_one_retry) ... ok
+test_destroyed_inventory_cannot_be_consumed_after_restart (tests.test_secp256k1_presignatures.Secp256k1PresignatureTests.test_destroyed_inventory_cannot_be_consumed_after_restart) ... ok
+test_malformed_requests_and_identities_are_refused (tests.test_secp256k1_presignatures.Secp256k1PresignatureTests.test_malformed_requests_and_identities_are_refused) ... ok
+test_registration_rejects_duplicates_conflicts_and_stale_generations (tests.test_secp256k1_presignatures.Secp256k1PresignatureTests.test_registration_rejects_duplicates_conflicts_and_stale_generations) ... ok
+test_replay_detection_survives_generation_replacement (tests.test_secp256k1_presignatures.Secp256k1PresignatureTests.test_replay_detection_survives_generation_replacement) ... ok
+test_replayed_and_changed_requests_never_receive_a_second_presignature (tests.test_secp256k1_presignatures.Secp256k1PresignatureTests.test_replayed_and_changed_requests_never_receive_a_second_presignature) ... ok
+test_two_restores_strictly_increase_generation_and_reject_earlier_state (tests.test_secp256k1_presignatures.Secp256k1PresignatureTests.test_two_restores_strictly_increase_generation_and_reject_earlier_state) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.258s
+
+OK

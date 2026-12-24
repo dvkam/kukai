@@ -1,1 +1,2 @@
-    Finished `release` profile [optimized] target(s) in 0.27s
+    Checking wallet-secp256k1-signing-experiment v0.1.0 (/home/ubuntu/repos/kukai/experiments/secp256k1-signing)
+    Finished `release` profile [optimized] target(s) in 0.28s

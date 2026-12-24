@@ -1,0 +1,17 @@
+{
+  "tested_commit": "uncommitted",
+  "date_utc": "2026-12-24",
+  "author": "Devin",
+  "working_directory": "repository root",
+  "command": "bash experiments/secp256k1-signing/browser/check.sh --warmups 2 --samples 10",
+  "exit_code": 0,
+  "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0\nLLVM version: 23.1.5",
+  "python": "3.12.16",
+  "playwright": "1.62.0",
+  "wasm_bindgen": "0.2.108",
+  "cargo_lock_sha256": "679e302079fc575e1396e70af328c31775a947cd6e1866b61d163031f49c1f29",
+  "files": {
+    "build.txt": "59ae088b9368cab30e9f94ad065ff925534a8f60c16fcd9138e99ae3372fad02",
+    "latency-2026-12-24.json": "dbe4fa28ecb6b6f21caf79fc0f98a5b7448a62a7106ded8161e87160cfa106c1"
+  }
+}
