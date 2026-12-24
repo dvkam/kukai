@@ -342,6 +342,60 @@ function createServiceGate(initialGen, initialServiceShareHex) {
 }
 
 /**
+ * Recovery dispute state machine (Obligation 6 / RECOVER-03):
+ * enforces base delay, single non-renewing dispute extension, and extra factor on disputed completion.
+ * @param {number} baseDelay
+ * @param {number} disputeDelay
+ */
+function createRecoveryStateMachine(baseDelay, disputeDelay) {
+  let active = false;
+  let disputed = false;
+  let deadline = 0;
+
+  return {
+    /** @param {number} now */
+    initiate(now) {
+      active = true;
+      disputed = false;
+      deadline = now + baseDelay;
+      return { ok: true, deadline, disputed };
+    },
+    /** @param {number} now */
+    object(now) {
+      if (!active) {
+        return { ok: false, error: 'NO_ACTIVE_RECOVERY', deadline, disputed };
+      }
+      if (!disputed) {
+        disputed = true;
+        deadline = Math.max(deadline, now + disputeDelay);
+        return { ok: true, error: null, extended: true, deadline, disputed };
+      }
+      // Repeated objection must NOT extend the deadline
+      return { ok: true, error: null, extended: false, deadline, disputed };
+    },
+    /**
+     * @param {number} now
+     * @param {boolean} extraFactorVerified
+     * @param {() => GroupJson} performRepairAndRefresh
+     */
+    complete(now, extraFactorVerified, performRepairAndRefresh) {
+      if (!active) {
+        return { ok: false, error: 'NO_ACTIVE_RECOVERY', group: null };
+      }
+      if (now < deadline) {
+        return { ok: false, error: 'RECOVERY_DELAY_ACTIVE', group: null };
+      }
+      if (disputed && !extraFactorVerified) {
+        return { ok: false, error: 'MISSING_DISPUTE_FACTOR', group: null };
+      }
+      const group = performRepairAndRefresh();
+      active = false;
+      return { ok: true, error: null, group };
+    }
+  };
+}
+
+/**
  * Phase 1: Enroll generation-1 device share into non-extractable WebCrypto + IndexedDB
  * and PRF-wrapped IndexedDB store, then return peer fixture so the runner can reload
  * the page and verify durable persistence across reloads.
@@ -774,25 +828,51 @@ async function runCustodyPhase2(peer, startSeq) {
   );
 
   // --- Case 5: Recovery delay, repeated objections, recovery-quorum re-enrollment, restore without nonces ---
-  const baseDeadline = 2;
-  const disputeDelay = 3;
-  let recoveryDeadline = baseDeadline;
-  let recoveryDisputed = false;
-  const earlyAttemptAtT1Rejected = 1 < recoveryDeadline;
+  const recoverySm = createRecoveryStateMachine(2, 3);
+  recoverySm.initiate(0);
+  const performGen3Repair = () => {
+    const repaired = core.repair_device_share_hex(
+      gen2.service,
+      gen2.recovery,
+      gen2.public_key_package
+    );
+    return /** @type {GroupJson} */ (
+      JSON.parse(
+        core.refresh_group_json(repaired, gen2.service, gen2.recovery, gen2.public_key_package, false)
+      )
+    );
+  };
+
+  const earlyRes = recoverySm.complete(1, false, performGen3Repair);
+  const earlyAttemptAtT1Rejected =
+    !earlyRes.ok && earlyRes.error === 'RECOVERY_DELAY_ACTIVE' && earlyRes.group === null;
+
   // First objection at t=1 extends deadline to max(2, 1 + 3) = 4
-  if (!recoveryDisputed) {
-    recoveryDisputed = true;
-    recoveryDeadline = Math.max(recoveryDeadline, 1 + disputeDelay);
+  const firstObj = recoverySm.object(1);
+  const deadlineAfterFirstObjection = firstObj.deadline;
+
+  // Second objection at t=3 submitted to RecoveryStateMachine must NOT move deadline
+  const secondObj = recoverySm.object(3);
+  const repeatedObjectionAttempted = secondObj.ok && secondObj.extended === false;
+  const deadlineAfterSecondObjection = secondObj.deadline;
+
+  const preDisputeRes = recoverySm.complete(3, true, performGen3Repair);
+  const preDisputeDeadlineRejected =
+    !preDisputeRes.ok && preDisputeRes.error === 'RECOVERY_DELAY_ACTIVE' && preDisputeRes.group === null;
+
+  const missingFactorRes = recoverySm.complete(4, false, performGen3Repair);
+  const missingExtraFactorRejected =
+    !missingFactorRes.ok &&
+    missingFactorRes.error === 'MISSING_DISPUTE_FACTOR' &&
+    missingFactorRes.group === null;
+
+  // Lost device gen-2 wiped; recovery completion gated on RecoveryStateMachine at t=4 with extra factor
+  await idbOp(db, STORE_DEVICE, 'readwrite', (store) => store.delete('dev-1'));
+  const completeRes = recoverySm.complete(4, true, performGen3Repair);
+  if (!completeRes.ok || completeRes.group === null) {
+    throw new Error(`Expected disputed recovery completion to succeed, got ${completeRes.error}`);
   }
-  const deadlineAfterFirstObjection = recoveryDeadline;
-  // Repeated objection at t=3 must NOT move deadline
-  const repeatedObjectionAttempted = true;
-  const deadlineAfterSecondObjection = recoveryDeadline;
-  const preDisputeDeadlineRejected = 3 < recoveryDeadline;
-  const missingFactor = false;
-  const missingExtraFactorRejected = recoveryDisputed && !missingFactor;
-  const suppliedFactor = true;
-  const disputedCompletionAllowed = recoveryDisputed && 4 >= recoveryDeadline && suppliedFactor;
+  const disputedCompletionAllowed = completeRes.ok;
   record(
     'RECOVERY_REENROLL',
     'DISPUTE_POLICY_ENFORCED',
@@ -809,17 +889,7 @@ async function runCustodyPhase2(peer, startSeq) {
       : 'failed'
   );
 
-  // Lost device gen-2 wiped; Recovery + Service repair Device share and rotate to gen-3
-  await idbOp(db, STORE_DEVICE, 'readwrite', (store) => store.delete('dev-1'));
-  const repairedDeviceHex = core.repair_device_share_hex(
-    gen2.service,
-    gen2.recovery,
-    gen2.public_key_package
-  );
-  /** @type {GroupJson} */
-  const gen3 = JSON.parse(
-    core.refresh_group_json(repairedDeviceHex, gen2.service, gen2.recovery, gen2.public_key_package, false)
-  );
+  const gen3 = completeRes.group;
   secretNeedles.push(gen3.device.slice(0, 32), gen3.service.slice(0, 32), gen3.recovery.slice(0, 32));
   activeGeneration = 3;
 
