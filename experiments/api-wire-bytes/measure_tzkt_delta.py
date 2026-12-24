@@ -165,7 +165,64 @@ def delta_path(address, lower_exclusive, upper_inclusive=None):
     )
 
 
-def measure_account(label, address, head_level):
+def discover_nonzero_delta_samples(head_level):
+    """Measure live delta responses for accounts with observed recent mutations."""
+    lower = max(0, head_level - CHANGED_WINDOW_BLOCKS)
+    transfer_fields = select_values('level,from.address,to.address')
+    discovery_endpoint, transfers = endpoint_result(f'/tokens/transfers?sort.desc=id&limit=100&{transfer_fields}')
+    samples = []
+    seen = set()
+    if not isinstance(transfers, list):
+        return {'discovery_endpoint': discovery_endpoint, 'samples': samples}
+
+    for row in transfers:
+        if not isinstance(row, list) or len(row) < 3 or not isinstance(row[0], int) or row[0] <= lower:
+            continue
+        for address in row[1:3]:
+            if not isinstance(address, str) or not address.startswith('tz') or address in seen:
+                continue
+            seen.add(address)
+            endpoint, _payload = endpoint_result(delta_path(address, lower))
+            rows = endpoint.get('rows', 0)
+            if rows:
+                _account_endpoint, account_payload = endpoint_result(
+                    f'/accounts?address={address}&limit=1&{select_values(ACCOUNT_FIELDS)}'
+                )
+                samples.append(
+                    {
+                        'address': address,
+                        'rows': rows,
+                        'compressed_body_bytes': endpoint.get('compressed_body_bytes'),
+                        'raw_bytes': endpoint.get('raw_bytes'),
+                        'estimated_http1_body_and_header_bytes': endpoint.get('estimated_http1_body_and_header_bytes'),
+                        'delta_endpoint': endpoint,
+                        'account_counts': projected_account_counts(account_payload),
+                    }
+                )
+            if len(seen) >= 20 or len(samples) >= 8:
+                break
+        if len(seen) >= 20 or len(samples) >= 8:
+            break
+
+    samples.sort(key=lambda sample: (sample['rows'], sample['compressed_body_bytes'] or 0))
+    chosen = []
+    for predicate in (
+        lambda sample: sample['rows'] == 1,
+        lambda sample: 2 <= sample['rows'] <= 5,
+        lambda sample: sample['rows'] > 5,
+    ):
+        match = next((sample for sample in samples if predicate(sample) and sample not in chosen), None)
+        if match:
+            chosen.append(match)
+    for sample in samples:
+        if len(chosen) >= 3:
+            break
+        if sample not in chosen:
+            chosen.append(sample)
+    return {'discovery_endpoint': discovery_endpoint, 'samples': chosen[:3], 'candidate_accounts_checked': len(seen)}
+
+
+def measure_account(label, address, head_level, mutation_reference):
     full_path = f'/tokens/balances?account={address}&offset=0&limit=10000&balance.ne=0&{select_values(TOKEN_BALANCE_FIELDS_DELTA)}'
     initialization_tail_path = delta_path(address, max(0, head_level - FINALITY_DEPTH), head_level)
     changed_window_path = delta_path(address, max(0, head_level - CHANGED_WINDOW_BLOCKS))
@@ -229,7 +286,8 @@ def measure_account(label, address, head_level):
     cold_candidate = sum_metric(endpoints, cold_names, 'compressed_body_bytes')
     cold_pr95 = sum_metric(endpoints, ['account_detail_inherited', 'balances_values_pr95'], 'compressed_body_bytes')
 
-    changed_groups = {}
+    activity_changed_groups = {}
+    token_mutation_groups = {}
     for metric in ('compressed_body_bytes', 'estimated_http1_body_and_header_bytes'):
         inherited = sum_metric(
             endpoints,
@@ -259,21 +317,34 @@ def measure_account(label, address, head_level):
             'transfers_values_unchanged',
             'transaction_lookup_values_unchanged',
         ]
-        if has_token_rows:
-            candidate_names.insert(1, 'delta_changed_window')
-        candidate = sum_metric(endpoints, candidate_names, metric)
-        if has_token_rows:
-            # The same small range is re-read once after finality to confirm or
-            # heal provisional rows. Counting the endpoint twice is a close
-            # estimate because empty/mostly unchanged gzip bodies and headers
-            # have nearly identical sizes across that five-block delay.
-            candidate += endpoints['delta_changed_window'].get(metric, 0)
-        changed_groups[metric] = {
+        activity_candidate = sum_metric(endpoints, candidate_names, metric)
+        activity_changed_groups[metric] = {
             'inherited_bytes': round(inherited, 2),
             'pr95_bytes': round(pr95, 2),
-            'candidate_bytes': round(candidate, 2),
-            'candidate_vs_inherited_reduction_percent': reduction(inherited, candidate),
-            'candidate_vs_pr95_reduction_percent': reduction(pr95, candidate),
+            'candidate_bytes': round(activity_candidate, 2),
+            'candidate_vs_inherited_reduction_percent': reduction(inherited, activity_candidate),
+            'candidate_vs_pr95_reduction_percent': reduction(pr95, activity_candidate),
+        }
+
+        if has_token_rows and mutation_reference:
+            # Model one existing-row mutation as its measured live delta response
+            # plus one finality verification re-read of the same small response.
+            mutation_candidate = activity_candidate + 2 * mutation_reference.get(metric, 0)
+            token_mutation_groups[metric] = {
+                'inherited_bytes': round(inherited, 2),
+                'pr95_bytes': round(pr95, 2),
+                'candidate_bytes': round(mutation_candidate, 2),
+                'candidate_vs_inherited_reduction_percent': reduction(inherited, mutation_candidate),
+                'candidate_vs_pr95_reduction_percent': reduction(pr95, mutation_candidate),
+            }
+
+    mutation_reference_summary = None
+    if mutation_reference:
+        mutation_reference_summary = {
+            'address': mutation_reference.get('address'),
+            'rows': mutation_reference.get('rows'),
+            'compressed_body_bytes': mutation_reference.get('compressed_body_bytes'),
+            'estimated_http1_body_and_header_bytes': mutation_reference.get('estimated_http1_body_and_header_bytes'),
         }
 
     return {
@@ -295,7 +366,11 @@ def measure_account(label, address, head_level):
             'candidate_bytes': cold_candidate,
             'candidate_vs_pr95_reduction_percent': reduction(cold_pr95, cold_candidate),
         },
-        'changed_existing_row_event_estimate': changed_groups,
+        'activity_changed_without_token_mutation': activity_changed_groups,
+        'existing_row_token_mutation_model': {
+            'reference_sample': mutation_reference_summary,
+            'metrics': token_mutation_groups if mutation_reference_summary else None,
+        },
     }
 
 
@@ -336,7 +411,17 @@ def main():
     if not isinstance(head_level, int):
         raise RuntimeError('Could not measure current TzKT head level')
 
-    results = [measure_account(label, address, head_level) for label, address in ACCOUNTS]
+    nonzero_delta_samples = discover_nonzero_delta_samples(head_level)
+    mutation_reference = nonzero_delta_samples['samples'][0] if nonzero_delta_samples['samples'] else None
+    if mutation_reference:
+        print(
+            'nonzero delta reference: '
+            f"{mutation_reference['rows']} row(s), {mutation_reference['compressed_body_bytes']} compressed B, "
+            f"account {mutation_reference['address']}"
+        )
+    else:
+        print('no nonzero delta reference found in the recent transfer sample')
+    results = [measure_account(label, address, head_level, mutation_reference) for label, address in ACCOUNTS]
     print_report(results)
     report = {
         'measured_at': datetime.now(timezone.utc).isoformat(),
@@ -353,9 +438,10 @@ def main():
         'model_notes': [
             'unchanged settled polls send only the projected account request; quiet cursors advance without a token-balance request',
             'every periodic full scan is amortized with its initialization tail and one finality verification tail as full + 2 x tail over 20 polls',
-            'changed events model an existing-row mutation with a conservative ten-block cursor window and include the later verification scan once',
+            'existing-row mutation events use a measured live nonzero delta response from the current ten-block transfer sample and include the later verification scan once',
             'mutations that create or delete token-balance rows change tokenBalancesCount and force a full scan; the cold-first-sync figures measure that full-scan shape',
         ],
+        'nonzero_delta_samples': nonzero_delta_samples,
         'accounts': results,
     }
     with open(args.output, 'w') as output:
