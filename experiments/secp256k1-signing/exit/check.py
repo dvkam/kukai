@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from openssl_verify import openssl_version, resolve_openssl, verify_eip1559_with_openssl
+
 
 def check_namespace(parent_inode: int) -> list[str]:
     interfaces = sorted(name for _, name in socket.if_nameindex())
@@ -21,7 +23,7 @@ def check_namespace(parent_inode: int) -> list[str]:
     return interfaces
 
 
-def execute(fixture: Path, signer: Path) -> dict[str, str]:
+def execute(fixture: Path, signer: Path, openssl: Path) -> dict[str, str]:
     cases: dict[str, str] = {}
     with tempfile.TemporaryDirectory() as setup:
         source = Path(setup)
@@ -33,6 +35,7 @@ def execute(fixture: Path, signer: Path) -> dict[str, str]:
                 raise AssertionError("unexpected setup output")
         retained = {name: (source / "original" / name).read_bytes() for name in retained_files}
         foreign_recovery = (source / "different" / "recovery").read_bytes()
+        foreign_public = (source / "different" / "public").read_bytes()
     if source.exists():
         raise RuntimeError("setup files must be gone before signing")
 
@@ -41,8 +44,8 @@ def execute(fixture: Path, signer: Path) -> dict[str, str]:
             folder = Path(run)
             for name in ("account", "device", "recovery"):
                 (folder / name).write_bytes(retained[name])
-            nonce = str(int.from_bytes(os.urandom(4)))
-            args = [str(chain), nonce]
+            nonce = int.from_bytes(os.urandom(4))
+            args = [str(chain), str(nonce)]
             signed = subprocess.run([signer, *args], cwd=folder, env={}, capture_output=True, check=True)
             if not signed.stdout or signed.stdout[0] != 2 or signed.stderr:
                 raise AssertionError(f"chain {chain}: expected only a typed transaction")
@@ -59,7 +62,18 @@ def execute(fixture: Path, signer: Path) -> dict[str, str]:
             changed = subprocess.run(verify, cwd=folder, env={}, capture_output=True, check=False)
             if changed.returncode != 1 or changed.stdout:
                 raise AssertionError(f"chain {chain}: malformed transaction accepted")
-            cases[f"chain_{chain}"] = "Alloy and k256 verified; changed value, chain ID and encoding rejected"
+            verify_eip1559_with_openssl(
+                openssl,
+                signed.stdout,
+                retained["public"],
+                retained["account"],
+                chain,
+                nonce,
+                wrong_public=foreign_public,
+            )
+            cases[f"chain_{chain}"] = (
+                "Alloy, k256 and OpenSSL verified; changed value, chain ID, encoding and tampered digest/key rejected"
+            )
 
     wrong_account = bytes([retained["account"][0] ^ 1]) + retained["account"][1:]
     corrupt_recovery = retained["recovery"][:-1]
@@ -98,12 +112,14 @@ def main() -> None:
     interfaces = check_namespace(args.parent_net_inode) if args.parent_net_inode is not None else None
     signer = (args.binaries / "exit_sign").resolve(strict=True)
     fixture = (args.binaries / "exit_fixture").resolve(strict=True)
+    openssl = resolve_openssl()
     os.umask(0o077)
-    cases = execute(fixture, signer)
+    cases = execute(fixture, signer, openssl)
     print(json.dumps({
         "mode": "private_network_namespace" if interfaces else "unisolated_smoke",
         "interfaces": interfaces,
         "external_ipv4_route": "unreachable" if interfaces else None,
+        "openssl_version": openssl_version(openssl),
         "signer_sha256": hashlib.sha256(signer.read_bytes()).hexdigest(),
         "fixture_sha256": hashlib.sha256(fixture.read_bytes()).hexdigest(),
         "cases": cases,
