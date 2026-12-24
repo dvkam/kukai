@@ -1,7 +1,13 @@
-use alloy_consensus::TxEip1559;
-use alloy_primitives::{Address, TxKind, U256};
-use cggmp24::{key_share::IncompleteKeyShare, supported_curves::Secp256k1};
+use alloy_consensus::{SignableTransaction, TxEip1559};
+use alloy_primitives::{Address, Signature, TxKind, B256, U256};
+use cggmp24::{
+  key_share::{AnyKeyShare, IncompleteKeyShare},
+  signing::{Presignature, PresignaturePublicData},
+  supported_curves::Secp256k1,
+  DataToSign, KeyShare, PregeneratedPrimes,
+};
 use rand_core::{OsRng, RngCore};
+use sha3::Keccak256;
 
 pub const DEVICE: u16 = 0;
 pub const RECOVERY: u16 = 2;
@@ -32,6 +38,28 @@ pub fn dkg() -> Vec<IncompleteKeyShare<Secp256k1>> {
   shares
 }
 
+pub fn complete_key_shares(
+  cores: Vec<IncompleteKeyShare<Secp256k1>>,
+  primes: Vec<PregeneratedPrimes>,
+) -> Vec<KeyShare<Secp256k1>> {
+  assert_eq!(cores.len(), usize::from(PARTICIPANTS));
+  assert_eq!(primes.len(), usize::from(PARTICIPANTS));
+  let id = execution_id();
+  let auxiliary = round_based::sim::run_with_setup(primes, |i, party, primes| async move {
+    cggmp24::aux_info_gen(cggmp24::ExecutionId::new(&id), i, PARTICIPANTS, primes)
+      .start(&mut OsRng, party)
+      .await
+  })
+  .unwrap()
+  .expect_ok()
+  .into_vec();
+  cores
+    .into_iter()
+    .zip(auxiliary)
+    .map(|parts| cggmp24::KeyShare::from_parts(parts).unwrap())
+    .collect()
+}
+
 pub fn transfer(chain_id: u64) -> TxEip1559 {
   TxEip1559 {
     chain_id,
@@ -53,3 +81,81 @@ pub fn exit_fixture_transfer(chain_id: u64, nonce: u64) -> Result<TxEip1559, &'s
   tx.nonce = nonce;
   Ok(tx)
 }
+
+pub fn data_to_sign(tx: &TxEip1559) -> DataToSign<Secp256k1> {
+  let mut preimage = Vec::new();
+  tx.encode_for_signing(&mut preimage);
+  DataToSign::digest::<Keccak256>(&preimage)
+}
+
+pub fn threshold_sign_cggmp(
+  shares: &[KeyShare<Secp256k1>],
+  tx: &TxEip1559,
+) -> cggmp24::Signature<Secp256k1> {
+  let data = data_to_sign(tx);
+  let id = execution_id();
+  let indices: Vec<_> = shares.iter().map(|share| share.i).collect();
+  let indices = &indices;
+  let signature = round_based::sim::run_with_setup(shares, |i, party, key| async move {
+    cggmp24::signing(cggmp24::ExecutionId::new(&id), i, indices, key)
+      .sign(&mut OsRng, party, &data)
+      .await
+  })
+  .unwrap()
+  .expect_ok()
+  .expect_eq();
+  signature
+    .verify(&shares[0].shared_public_key(), &data)
+    .unwrap();
+  signature
+}
+
+pub fn generate_presignatures(
+  shares: &[KeyShare<Secp256k1>],
+) -> (
+  Vec<Presignature<Secp256k1>>,
+  PresignaturePublicData<Secp256k1>,
+) {
+  let id = execution_id();
+  let indices: Vec<_> = shares.iter().map(|share| share.i).collect();
+  let indices = &indices;
+  let output = round_based::sim::run_with_setup(shares, |i, party, key| async move {
+    cggmp24::signing(cggmp24::ExecutionId::new(&id), i, indices, key)
+      .generate_presignature(&mut OsRng, party)
+      .await
+  })
+  .unwrap()
+  .expect_ok()
+  .into_vec();
+  let (presignatures, public_data): (Vec<_>, Vec<_>) = output.into_iter().unzip();
+  let commitments = public_data.first().unwrap().clone();
+  assert!(public_data.iter().all(|item| item == &commitments));
+  (presignatures, commitments)
+}
+
+pub fn evm_signature(
+  shares: &[KeyShare<Secp256k1>],
+  tx: &TxEip1559,
+  signature: cggmp24::Signature<Secp256k1>,
+) -> Signature {
+  let public = shares[0].shared_public_key().to_bytes(false);
+  let account = Address::from_raw_public_key(&public[1..]);
+  [false, true]
+    .into_iter()
+    .map(|parity| {
+      Signature::from_scalars_and_parity(
+        B256::from_slice(&signature.r.to_be_bytes()),
+        B256::from_slice(&signature.s.to_be_bytes()),
+        parity,
+      )
+    })
+    .find(|sig| sig.recover_address_from_prehash(&tx.signature_hash()).ok() == Some(account))
+    .expect("threshold signature must recover the DKG account")
+}
+
+pub fn threshold_sign(shares: &[KeyShare<Secp256k1>], tx: &TxEip1559) -> Signature {
+  evm_signature(shares, tx, threshold_sign_cggmp(shares, tx))
+}
+
+#[cfg(target_arch = "wasm32")]
+mod browser;

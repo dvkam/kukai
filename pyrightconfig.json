@@ -12,6 +12,8 @@
     "experiments/signing_policy",
     "experiments/browser-prf/run.py",
     "experiments/ed25519-signing/browser/run.py",
+    "experiments/secp256k1-signing/browser/run.py",
+    "experiments/secp256k1_presignatures",
     "experiments/web-wallet-performance",
     "experiments/tezos-balance-refresh/run.py"
   ],

@@ -1,0 +1,190 @@
+{
+  "chromium": "156.0.8078.47",
+  "python": "3.12.16",
+  "playwright": "1.62.0",
+  "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
+  "arch": "x86_64",
+  "cpu_model": "Intel(R) Xeon(R) Processor",
+  "logical_cpus_available": 4,
+  "cpu_quota": "",
+  "cpu_governor": "",
+  "load_average_start": [2.04541015625, 1.26806640625, 1.37646484375],
+  "package_sha256": {
+    "quorum.js": "68a1b6dd0530a74f81c613b953222c686dc014494d8b9457bca6ca25abc11e76",
+    "quorum_bg.wasm": "6686d1c23a534eeb78928510fabd06512fcadffe6bcc5f9c1dd8b9acfb374d2c",
+    "prime-worker.js": "7e105d17330542b9d22c33331019cfe130acbcb223e4afbe9d5d3e57ba98546c"
+  },
+  "module_load_and_init_ms": 175.1000000005588,
+  "setup": {
+    "timings_ms": {
+      "core_dkg_ms": 24,
+      "safe_primes_ms": 591398.1999999993,
+      "auxiliary_ms": 335119.5,
+      "reconstruction_ms": 0.30000000074505806
+    },
+    "worker_safe_prime_ms": [286435.7000000002, 270734.2000000002, 591090.7000000002]
+  },
+  "cold_first": {
+    "timings_ms": {
+      "ethereum_sign_ms": 23492.700000000186,
+      "base_sign_ms": 16965.5,
+      "presignature_generation_ms": 16614.200000000186,
+      "presignature_issue_ms": 0.6000000005587935
+    }
+  },
+  "warmups_requested": 2,
+  "warmups": [
+    {
+      "timings_ms": {
+        "ethereum_sign_ms": 17429.799999999814,
+        "base_sign_ms": 16757.900000000373,
+        "presignature_generation_ms": 17030.700000000186,
+        "presignature_issue_ms": 0.5
+      }
+    },
+    {
+      "timings_ms": {
+        "ethereum_sign_ms": 17965.799999999814,
+        "base_sign_ms": 16773.799999999814,
+        "presignature_generation_ms": 16103.900000000373,
+        "presignature_issue_ms": 0.599999999627471
+      }
+    }
+  ],
+  "samples": [
+    {
+      "timings_ms": {
+        "ethereum_sign_ms": 16313.200000000186,
+        "base_sign_ms": 16947.300000000745,
+        "presignature_generation_ms": 17263.799999999814,
+        "presignature_issue_ms": 0.6000000005587935
+      }
+    },
+    {
+      "timings_ms": {
+        "ethereum_sign_ms": 17953.60000000056,
+        "base_sign_ms": 17231.799999999814,
+        "presignature_generation_ms": 17587.39999999944,
+        "presignature_issue_ms": 0.5
+      }
+    },
+    {
+      "timings_ms": {
+        "ethereum_sign_ms": 18512.699999999255,
+        "base_sign_ms": 20199.400000000373,
+        "presignature_generation_ms": 19837.900000000373,
+        "presignature_issue_ms": 0.7000000001862645
+      }
+    },
+    {
+      "timings_ms": {
+        "ethereum_sign_ms": 20506.200000000186,
+        "base_sign_ms": 18729,
+        "presignature_generation_ms": 18105.39999999944,
+        "presignature_issue_ms": 0.7000000001862645
+      }
+    },
+    {
+      "timings_ms": {
+        "ethereum_sign_ms": 22056.700000000186,
+        "base_sign_ms": 17178.60000000056,
+        "presignature_generation_ms": 19938.299999999814,
+        "presignature_issue_ms": 0.7999999998137355
+      }
+    },
+    {
+      "timings_ms": {
+        "ethereum_sign_ms": 22822.299999999814,
+        "base_sign_ms": 18830.400000000373,
+        "presignature_generation_ms": 16638.599999999627,
+        "presignature_issue_ms": 0.6000000005587935
+      }
+    },
+    {
+      "timings_ms": {
+        "ethereum_sign_ms": 16558.300000000745,
+        "base_sign_ms": 17100.700000000186,
+        "presignature_generation_ms": 16202.200000000186,
+        "presignature_issue_ms": 0.599999999627471
+      }
+    },
+    {
+      "timings_ms": {
+        "ethereum_sign_ms": 17352.5,
+        "base_sign_ms": 20082.400000000373,
+        "presignature_generation_ms": 23728.699999999255,
+        "presignature_issue_ms": 0.6999999992549419
+      }
+    },
+    {
+      "timings_ms": {
+        "ethereum_sign_ms": 19236.300000000745,
+        "base_sign_ms": 18266.5,
+        "presignature_generation_ms": 17345.299999998882,
+        "presignature_issue_ms": 0.8000000007450581
+      }
+    },
+    {
+      "timings_ms": {
+        "ethereum_sign_ms": 17823.099999999627,
+        "base_sign_ms": 17916.400000000373,
+        "presignature_generation_ms": 16942.299999998882,
+        "presignature_issue_ms": 0.6000000014901161
+      }
+    }
+  ],
+  "entropy_failure": {
+    "passed": true,
+    "requests": 1
+  },
+  "unexpected_page_requests": 0,
+  "page_errors": 0,
+  "percentile_method": "nearest rank, sorted[ceil(n * p / 100) - 1]",
+  "load_average_end": [1.0, 1.00830078125, 1.166015625],
+  "warm_summary": {
+    "requested": 10,
+    "attempted": 10,
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0,
+    "metrics": {
+      "ethereum_sign_ms": {
+        "min": 16313.200000000186,
+        "median": 18233.149999999907,
+        "max": 22822.299999999814,
+        "p50": 17953.60000000056,
+        "p90": 22056.700000000186,
+        "p95": 22822.299999999814,
+        "p99": 22822.299999999814
+      },
+      "base_sign_ms": {
+        "min": 16947.300000000745,
+        "median": 18091.450000000186,
+        "max": 20199.400000000373,
+        "p50": 17916.400000000373,
+        "p90": 20082.400000000373,
+        "p95": 20199.400000000373,
+        "p99": 20199.400000000373
+      },
+      "presignature_generation_ms": {
+        "min": 16202.200000000186,
+        "median": 17466.34999999916,
+        "max": 23728.699999999255,
+        "p50": 17345.299999998882,
+        "p90": 19938.299999999814,
+        "p95": 23728.699999999255,
+        "p99": 23728.699999999255
+      },
+      "presignature_issue_ms": {
+        "min": 0.5,
+        "median": 0.650000000372529,
+        "max": 0.8000000007450581,
+        "p50": 0.6000000014901161,
+        "p90": 0.7999999998137355,
+        "p95": 0.8000000007450581,
+        "p99": 0.8000000007450581
+      }
+    }
+  },
+  "passed": true
+}

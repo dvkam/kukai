@@ -1,14 +1,14 @@
 {
-  "recorded_at_utc": "2026-11-20T11:12:45.634785+00:00",
-  "source_commit": "c50a8ef657f11402df6be4d1f0d0c32387003705",
-  "scope": "Native test-key transaction signing and reconstruction, not device or production-gate evidence",
-  "author": "Codex agent",
+  "recorded_at_utc": "2026-12-24T17:23:43.647515+00:00",
+  "source_commit": "4076efa8e52c7f3f08e0988693bb9dcff0cd957f",
+  "scope": "Native test-key transaction signing, reconstruction, presignature reuse exploit, and multiexponentiation measurement; not device or production-gate evidence",
+  "author": "Devin",
   "accountable_owner": "dvkam",
   "owner_acceptance": "Not claimed",
   "os": "Linux",
   "architecture": "x86_64",
-  "kernel": "6.18.57",
-  "logical_cpus": 5,
+  "kernel": "6.8.0-1060-aws",
+  "logical_cpus": 4,
   "measurement_conditions": "Shared Linux host, three parallel prime-generation workers, release profile, single observations rather than benchmarks",
   "compiler": [
     "rustc 1.100.0 (0ef1bc386 2026-11-09)",
@@ -19,13 +19,13 @@
     "release: 1.100.0",
     "LLVM version: 23.1.5"
   ],
-  "lock_sha256": "b4636d88b4f9a934957c304573fecce3fad24cca537624ad97da5152fd91335b",
+  "lock_sha256": "679e302079fc575e1396e70af328c31775a947cd6e1866b61d163031f49c1f29",
   "checks": [
     {
       "check": "format",
       "command": ["cargo", "+1.100.0", "fmt", "--manifest-path", "experiments/secp256k1-signing/Cargo.toml", "--", "--check"],
       "exit_code": 0,
-      "elapsed_seconds": 0.069,
+      "elapsed_seconds": 0.062,
       "output": "format.txt",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
@@ -45,17 +45,17 @@
         "warnings"
       ],
       "exit_code": 0,
-      "elapsed_seconds": 0.32,
+      "elapsed_seconds": 0.339,
       "output": "clippy.txt",
-      "sha256": "79ebf1c9ff5e05f48fb0c6ea52b184a87bded725e977ad03d405ba503c7f18b6"
+      "sha256": "e13188a6e524c31340463ed42e6264bbe88666b97f4458839ee1327ad1da6833"
     },
     {
       "check": "tests",
       "command": ["cargo", "+1.100.0", "test", "--release", "--manifest-path", "experiments/secp256k1-signing/Cargo.toml", "--locked", "--", "--nocapture"],
       "exit_code": 0,
-      "elapsed_seconds": 240.645,
+      "elapsed_seconds": 202.529,
       "output": "tests.txt",
-      "sha256": "89a1246c286cdec1d5ec3965219218d557b5a7d9db095a1b0666022b2b9dbf9d"
+      "sha256": "e511bd556d301fb2b8645b4b0e30c6e365e77bf806526b787d92e7be06464fc2"
     }
   ]
 }
