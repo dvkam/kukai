@@ -143,6 +143,16 @@ describe('[ Coordinator ]', () => {
       await service.start(address, service.longDelayActivity);
       await service.start(address, service.defaultDelayActivity);
       expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      // One second before the active cadence is due it is still fresh, at the cadence it is not.
+      await service.start(address, service.longDelayActivity);
+      jasmine.clock().tick(service.defaultDelayActivity - 1000);
+      await service.start(address, service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+      await service.start(address, service.longDelayActivity);
+      jasmine.clock().tick(1000);
+      await service.start(address, service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(3);
     } finally {
       service.stop(address);
       jasmine.clock().uninstall();
