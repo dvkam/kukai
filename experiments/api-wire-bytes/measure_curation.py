@@ -123,7 +123,7 @@ def main():
     discover_bytes = measurements['discover']['compressed_body_bytes']
     legacy_poll = explore_bytes + discover_bytes
     legacy_hour = legacy_poll * POLLS_PER_HOUR
-    candidate_hour = explore_bytes
+    candidate_hour = explore_bytes * POLLS_PER_HOUR
     cold_legacy = legacy_poll
     cold_candidate = explore_bytes
 
@@ -131,7 +131,10 @@ def main():
         'measured_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
         'metric': 'response-body bytes as received with Accept-Encoding: gzip; GET request headers/bodies, HPACK, TLS/TCP framing, browser cache behavior, static assets, media, and WebSockets are excluded',
         'polls_per_hour_inherited': POLLS_PER_HOUR,
-        'candidate_refresh_seconds': 3600,
+        'candidate_refresh_seconds': {
+            'explore': 60,
+            'discover': 3600,
+        },
         'endpoints': measurements,
         'legacy_background_poll': {
             'requests': 2,
@@ -143,9 +146,9 @@ def main():
                 'compressed_body_bytes': legacy_hour,
             },
             'candidate': {
-                'requests': 1,
+                'requests': POLLS_PER_HOUR,
                 'compressed_body_bytes': candidate_hour,
-                'note': 'one TTL-gated Explore refresh; Discover has no background request',
+                'note': 'Explore still refreshes on every five-minute background poll to keep the scam blocklist current; the one-minute gate only deduplicates quick reloads/extra calls. Discover has no background request.',
             },
             'compressed_body_reduction_pct': pct_reduction(legacy_hour, candidate_hour),
         },

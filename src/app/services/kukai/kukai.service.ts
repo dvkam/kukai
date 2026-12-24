@@ -61,7 +61,10 @@ const DISCOVER_FETCHED_AT_KEY = 'kukai-service-discover-fetched-at';
   providedIn: 'root'
 })
 export class KukaiService {
-  private readonly curationRefreshMs = 60 * 60 * 1000;
+  // Explore carries the scam blocklist: well below the five-minute poll, so that no poll is skipped.
+  private readonly exploreRefreshMs = 60 * 1000;
+  private readonly discoverRefreshMs = 60 * 60 * 1000;
+  private readonly requestTimeoutMs = 30000;
   private exploreFetchedAt = 0;
   private discoverFetchedAt = 0;
   private exploreFetch: Promise<void> | null = null;
@@ -93,7 +96,7 @@ export class KukaiService {
     }
   }
   async fetchExploreData(force = false): Promise<void> {
-    if (!force && this.isFresh(this.exploreFetchedAt)) {
+    if (!force && this.isFresh(this.exploreFetchedAt, this.exploreRefreshMs)) {
       return;
     }
     if (this.exploreFetch) {
@@ -112,13 +115,7 @@ export class KukaiService {
 
   private async updateExploreData(): Promise<void> {
     try {
-      const response = await fetch('https://services.kukai.app/v2/explore', {
-        method: 'GET'
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP error! Status: ${response.status}`);
-      }
-      const explore: ExploreResponse = await response.json();
+      const explore: ExploreResponse = await this.fetchJson('https://services.kukai.app/v2/explore');
       const { data, signature } = explore;
       const env = CONSTANTS.MAINNET ? data.environment.mainnet : data.environment.ghostnet;
       if (typeof signature !== 'string' || !signature.length || !Array.isArray(env?.blockList) || !Array.isArray(env?.contractAliases)) {
@@ -139,7 +136,7 @@ export class KukaiService {
   }
 
   async fetchDiscoverItems(force = false): Promise<void> {
-    if (!force && this.isFresh(this.discoverFetchedAt)) {
+    if (!force && this.isFresh(this.discoverFetchedAt, this.discoverRefreshMs)) {
       return;
     }
     if (this.discoverFetch) {
@@ -159,15 +156,7 @@ export class KukaiService {
   private async updateDiscoverItems(): Promise<void> {
     let network = CONSTANTS.MAINNET ? '' : 'ghostnet.';
     try {
-      const response = await fetch(`https://services.${network}kukai.app/v4/discover?all=true`, {
-        method: 'GET'
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! Status: ${response.status}`);
-      }
-
-      const discover: Discover = await response.json();
+      const discover: Discover = await this.fetchJson(`https://services.${network}kukai.app/v4/discover?all=true`);
       const { data, signature } = discover;
       const all = data?.find((category) => category.title === 'All');
       if (typeof signature !== 'string' || !signature.length || !Array.isArray(all?.items)) {
@@ -187,14 +176,29 @@ export class KukaiService {
     }
   }
 
+  // Later refreshes wait for the one in flight, so a request that never ends would stop all of them.
+  private async fetchJson(url: string): Promise<any> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.requestTimeoutMs);
+    try {
+      const response = await fetch(url, { method: 'GET', signal: controller.signal });
+      if (!response.ok) {
+        throw new Error(`HTTP error! Status: ${response.status}`);
+      }
+      return await response.json();
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   private readFetchedAt(key: string): number {
     const fetchedAt = Number(localStorage.getItem(key));
     return Number.isFinite(fetchedAt) ? fetchedAt : 0;
   }
 
-  private isFresh(fetchedAt: number): boolean {
+  private isFresh(fetchedAt: number, maxAgeMs: number): boolean {
     const age = Date.now() - fetchedAt;
-    return age >= 0 && age < this.curationRefreshMs;
+    return age >= 0 && age < maxAgeMs;
   }
 
   private markExploreFetched(): void {

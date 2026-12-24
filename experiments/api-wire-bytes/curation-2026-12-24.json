@@ -1,5 +1,8 @@
 {
-  "candidate_refresh_seconds": 3600,
+  "candidate_refresh_seconds": {
+    "discover": 3600,
+    "explore": 60
+  },
   "cold_session_first_poll": {
     "candidate": {
       "compressed_body_bytes": 11605,
@@ -36,7 +39,7 @@
     "compressed_body_bytes": 14941,
     "requests": 2
   },
-  "measured_at": "2026-12-24T20:24:13Z",
+  "measured_at": "2026-12-24T22:22:39Z",
   "metric": "response-body bytes as received with Accept-Encoding: gzip; GET request headers/bodies, HPACK, TLS/TCP framing, browser cache behavior, static assets, media, and WebSockets are excluded",
   "on_demand_discover_open": {
     "compressed_body_bytes": 3336,
@@ -45,11 +48,11 @@
   "polls_per_hour_inherited": 12,
   "steady_state_hour": {
     "candidate": {
-      "compressed_body_bytes": 11605,
-      "note": "one TTL-gated Explore refresh; Discover has no background request",
-      "requests": 1
+      "compressed_body_bytes": 139260,
+      "note": "Explore still refreshes on every five-minute background poll to keep the scam blocklist current; the one-minute gate only deduplicates quick reloads/extra calls. Discover has no background request.",
+      "requests": 12
     },
-    "compressed_body_reduction_pct": 93.53,
+    "compressed_body_reduction_pct": 22.33,
     "legacy": {
       "compressed_body_bytes": 179292,
       "requests": 24

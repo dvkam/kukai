@@ -78,7 +78,7 @@ describe('KukaiService', () => {
 
     await service.fetchExploreData();
 
-    expect(fetchSpy).toHaveBeenCalledOnceWith('https://services.kukai.app/v2/explore', { method: 'GET' });
+    expect(fetchSpy).toHaveBeenCalledOnceWith('https://services.kukai.app/v2/explore', { method: 'GET', signal: jasmine.any(AbortSignal) });
     expect(service.explore?.signature).toBe('explore-v1');
     expect(service.model3dAllowList).toEqual(['model-contract']);
     expect(blocklistNext).toHaveBeenCalledWith(['blocked-contract']);
@@ -99,9 +99,10 @@ describe('KukaiService', () => {
     expect(service.explore?.signature).toBe('explore-v1');
   });
 
-  it('revalidates explore data after the cache TTL expires', async () => {
+  it('refreshes the blocklist at every five-minute poll', async () => {
     localStorage.setItem(KUKAI_SERVICE_EXPLORE_KEY, JSON.stringify(exploreBody()));
-    localStorage.setItem(EXPLORE_FETCHED_AT_KEY, String(Date.now() - 60 * 60 * 1000 - 1));
+    // The last answer arrived shortly after the previous poll.
+    localStorage.setItem(EXPLORE_FETCHED_AT_KEY, String(Date.now() - 5 * 60 * 1000 + 5000));
     injectServices();
     const fetchSpy = spyOn(window, 'fetch').and.resolveTo(Response.json(exploreBody('explore-v2')));
 
@@ -143,6 +144,30 @@ describe('KukaiService', () => {
     expect(localStorage.getItem(EXPLORE_FETCHED_AT_KEY)).toBe('0');
   });
 
+  it('gives up on a stalled request so that the next refresh can run', async () => {
+    jasmine.clock().install();
+    try {
+      injectServices();
+      spyOn(console, 'error');
+      const stalled = (_url: any, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
+      const fetchSpy = spyOn(window, 'fetch').and.callFake(stalled);
+      const refreshes = [service.fetchExploreData(), service.fetchDiscoverItems()];
+      jasmine.clock().tick(30000);
+      let settled = false;
+      Promise.all(refreshes).then(() => (settled = true));
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      expect(settled).toBeTrue();
+
+      fetchSpy.and.callFake((url: any) => Promise.resolve(Response.json(String(url).includes('explore') ? exploreBody() : discoverBody())));
+      await Promise.all([service.fetchExploreData(), service.fetchDiscoverItems()]);
+      expect(service.explore?.signature).toBe('explore-v1');
+      expect(service.discover?.signature).toBe('discover-v1');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
   it('does not mark explore fresh after an HTTP failure', async () => {
     injectServices();
     spyOn(console, 'error');
@@ -173,7 +198,7 @@ describe('KukaiService', () => {
     await service.fetchDiscoverItems();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(fetchSpy).toHaveBeenCalledOnceWith('https://services.ghostnet.kukai.app/v4/discover?all=true', { method: 'GET' });
+    expect(fetchSpy).toHaveBeenCalledOnceWith('https://services.ghostnet.kukai.app/v4/discover?all=true', { method: 'GET', signal: jasmine.any(AbortSignal) });
     expect(service.discover?.signature).toBe('discover-v1');
     expect(localStorage.getItem(KUKAI_SERVICE_DISCOVER_KEY)).toContain('discover-v1');
     expect(Number(localStorage.getItem(DISCOVER_FETCHED_AT_KEY))).toBeGreaterThan(0);
