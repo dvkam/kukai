@@ -57,6 +57,7 @@ _TEZOS_PUBKEY_LENGTHS: dict[int, int] = {
 _ERC20_TRANSFER_SELECTOR = bytes.fromhex("a9059cbb")
 _ERC20_APPROVE_SELECTOR = bytes.fromhex("095ea7b3")
 _ERC20_INCREASE_ALLOWANCE_SELECTOR = bytes.fromhex("39509351")
+_PERMIT2_ADDRESS = "0x000000000022d473030f116ddee9f6b43ac78ba3"
 _PERMIT2_APPROVE_SELECTOR = bytes.fromhex("87517c45")
 _NFT_SET_APPROVAL_FOR_ALL_SELECTOR = bytes.fromhex("a22cb465")
 _UINT160_MAX = (1 << 160) - 1
@@ -92,6 +93,7 @@ class DecodedPayload:
     grant_amount: int | None = None
     grant_unlimited: bool = False
     grant_revocation: bool = False
+    grant_expiry: int | None = None
     eip7702_authorizations: tuple[tuple[int, str], ...] = ()
     solana_durable_nonce: bool = False
     solana_nonce_account: str | None = None
@@ -99,6 +101,7 @@ class DecodedPayload:
     tezos_operation_kind: str | None = None
     tezos_tz4_proof: bytes | None = None
     decoded_entrypoint: str | None = None
+    facts: tuple[tuple[str, str], ...] = ()  # decoded values with no SigningRequest field of their own
 
 
 # ---------------------------------------------------------------------------
@@ -290,7 +293,9 @@ def _decode_evm_calldata(to_addr: str, value: int, calldata: bytes) -> dict[str,
             "spender": spender,
             "grant_amount": amount,
             "grant_unlimited": amount >= EVM_UNLIMITED_THRESHOLD,
-            "grant_revocation": amount == 0,
+            # ERC-721 approve(address,uint256) shares this selector: 0 may be token ID 0, not a revocation.
+            "grant_revocation": False,
+            "facts": (("amount_or_token_id", str(amount)),),
         }
     if selector == _ERC20_INCREASE_ALLOWANCE_SELECTOR:
         if len(calldata) != 68:
@@ -306,8 +311,10 @@ def _decode_evm_calldata(to_addr: str, value: int, calldata: bytes) -> dict[str,
             "grant_amount": amount,
             "grant_unlimited": amount >= EVM_UNLIMITED_THRESHOLD,
             "grant_revocation": False,
+            "facts": (("added_to_current_allowance", str(amount)),),
         }
-    if selector == _PERMIT2_APPROVE_SELECTOR:
+    # On any other contract this selector can mean anything, so it stays an unknown call.
+    if selector == _PERMIT2_APPROVE_SELECTOR and to_addr == _PERMIT2_ADDRESS:
         if len(calldata) != 132:
             raise DecodeError("evm_permit2_approve_invalid_length")
         if value != 0:
@@ -327,6 +334,7 @@ def _decode_evm_calldata(to_addr: str, value: int, calldata: bytes) -> dict[str,
             "grant_amount": amount,
             "grant_unlimited": amount >= _UINT160_MAX or amount >= EVM_UNLIMITED_THRESHOLD,
             "grant_revocation": amount == 0,
+            "grant_expiry": expiration,
         }
     if selector == _NFT_SET_APPROVAL_FOR_ALL_SELECTOR:
         if len(calldata) != 68:
@@ -349,6 +357,8 @@ def _decode_evm_calldata(to_addr: str, value: int, calldata: bytes) -> dict[str,
         "kind": "unknown_contract_call",
         "recipient": to_addr,
         "value_units": value,
+        "decoded_entrypoint": "0x" + selector.hex(),
+        "facts": (("calldata", "0x" + calldata.hex()),),
     }
 
 
@@ -389,6 +399,12 @@ def decode_evm_unsigned_tx(payload: bytes) -> DecodedPayload:
         raise DecodeError("evm_tx_invalid_fee_or_gas")
 
     call_fields = _decode_evm_calldata(to_addr, value, calldata)
+    facts: tuple[tuple[str, str], ...] = (
+        ("max_fee_wei", str(gas_limit * max_fee)),
+        ("access_list_entries", str(len(access_list))),
+        *((("token_contract", call_fields["contract"]),) if "contract" in call_fields else ()),
+        *call_fields.get("facts", ()),
+    )
 
     if tx_type == 0x04:
         auth_list_raw = decoded[9]
@@ -421,7 +437,10 @@ def decode_evm_unsigned_tx(payload: bytes) -> DecodedPayload:
             grant_amount=call_fields.get("grant_amount"),
             grant_unlimited=bool(call_fields.get("grant_unlimited", False)),
             grant_revocation=bool(call_fields.get("grant_revocation", False)),
+            grant_expiry=call_fields.get("grant_expiry"),
             eip7702_authorizations=tuple(auths),
+            decoded_entrypoint=call_fields.get("decoded_entrypoint"),
+            facts=facts,
         )
 
     return DecodedPayload(
@@ -435,6 +454,9 @@ def decode_evm_unsigned_tx(payload: bytes) -> DecodedPayload:
         grant_amount=call_fields.get("grant_amount"),
         grant_unlimited=bool(call_fields.get("grant_unlimited", False)),
         grant_revocation=bool(call_fields.get("grant_revocation", False)),
+        grant_expiry=call_fields.get("grant_expiry"),
+        decoded_entrypoint=call_fields.get("decoded_entrypoint"),
+        facts=facts,
     )
 
 
@@ -639,7 +661,7 @@ def _decode_micheline_address(data: bytes, pos: int) -> tuple[str, int]:
     raise DecodeError("tezos_fa2_undecodable_operator")
 
 
-def _skip_micheline_int(data: bytes, pos: int) -> int:
+def _read_micheline_nat(data: bytes, pos: int) -> tuple[int, int]:
     if pos >= len(data) or data[pos] != 0x00:
         raise DecodeError("tezos_fa2_undecodable_operator")
     pos += 1
@@ -647,19 +669,17 @@ def _skip_micheline_int(data: bytes, pos: int) -> int:
         raise DecodeError("tezos_fa2_undecodable_operator")
     first = data[pos]
     pos += 1
+    if first & 0x40:  # sign bit: a token ID cannot be negative
+        raise DecodeError("tezos_fa2_undecodable_operator")
+    value = first & 0x3F
     if first & 0x80:
-        while True:
-            if pos >= len(data):
-                raise DecodeError("tezos_fa2_undecodable_operator")
-            b = data[pos]
-            pos += 1
-            if not (b & 0x80):
-                break
-    return pos
+        rest, pos = _read_zarith_nat(data, pos)
+        value |= rest << 6
+    return value, pos
 
 
-def _decode_tezos_fa2_update_operators(param_bytes: bytes) -> tuple[str, bool]:
-    """Decode a single-item FA2 update_operators Micheline sequence -> (operator, is_add)."""
+def _decode_tezos_fa2_update_operators(param_bytes: bytes) -> tuple[str, str, int, bool]:
+    """Decode a single-item FA2 update_operators Micheline sequence -> (owner, operator, token_id, is_add)."""
     if len(param_bytes) < 5 or param_bytes[0] != 0x02:
         raise DecodeError("tezos_fa2_undecodable_operator")
     seq_len = struct.unpack(">I", param_bytes[1:5])[0]
@@ -681,15 +701,15 @@ def _decode_tezos_fa2_update_operators(param_bytes: bytes) -> tuple[str, bool]:
     if pos + 2 > len(param_bytes) or param_bytes[pos] != 0x07 or param_bytes[pos + 1] != 0x07:
         raise DecodeError("tezos_fa2_undecodable_operator")
     pos += 2
-    _owner, pos = _decode_micheline_address(param_bytes, pos)
+    owner, pos = _decode_micheline_address(param_bytes, pos)
     if pos + 2 > len(param_bytes) or param_bytes[pos] != 0x07 or param_bytes[pos + 1] != 0x07:
         raise DecodeError("tezos_fa2_undecodable_operator")
     pos += 2
     operator, pos = _decode_micheline_address(param_bytes, pos)
-    pos = _skip_micheline_int(param_bytes, pos)
+    token_id, pos = _read_micheline_nat(param_bytes, pos)
     if pos != len(param_bytes):
         raise DecodeError("tezos_fa2_undecodable_operator")
-    return operator, is_add
+    return owner, operator, token_id, is_add
 
 
 def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
@@ -702,10 +722,11 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
 
     if op_tag == 0x6C:  # transaction (108)
         source, pos = _read_tezos_implicit(payload, pos)
-        _fee, pos = _read_zarith_nat(payload, pos)
+        fee, pos = _read_zarith_nat(payload, pos)
         _counter, pos = _read_zarith_nat(payload, pos)
-        _gas_limit, pos = _read_zarith_nat(payload, pos)
-        _storage_limit, pos = _read_zarith_nat(payload, pos)
+        gas_limit, pos = _read_zarith_nat(payload, pos)
+        storage_limit, pos = _read_zarith_nat(payload, pos)
+        costs = (("fee_mutez", str(fee)), ("gas_limit", str(gas_limit)), ("storage_limit", str(storage_limit)))
         amount, pos = _read_zarith_nat(payload, pos)
         destination, pos = _read_tezos_contract(payload, pos)
         if pos >= len(payload):
@@ -722,6 +743,7 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
                 recipient=destination,
                 value_units=amount,
                 tezos_operation_kind="transaction",
+                facts=costs,
             )
         if has_params == 0xFF:
             entrypoint, pos = _read_tezos_entrypoint(payload, pos)
@@ -733,7 +755,9 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
                 raise DecodeError("tezos_parameters_length_mismatch")
             param_bytes = payload[pos : pos + param_len]
             if entrypoint == "update_operators":
-                operator, is_add = _decode_tezos_fa2_update_operators(param_bytes)
+                owner, operator, token_id, is_add = _decode_tezos_fa2_update_operators(param_bytes)
+                if owner != source:
+                    raise DecodeError("tezos_fa2_owner_not_source")
                 return DecodedPayload(
                     chain_family="tezos",
                     kind="fa2_update_operators",
@@ -745,6 +769,7 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
                     grant_revocation=not is_add,
                     tezos_operation_kind="transaction",
                     decoded_entrypoint=entrypoint,
+                    facts=(*costs, ("token_contract", destination), ("token_id", str(token_id))),
                 )
             return DecodedPayload(
                 chain_family="tezos",
@@ -754,15 +779,17 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
                 value_units=amount,
                 tezos_operation_kind="transaction",
                 decoded_entrypoint=entrypoint,
+                facts=(*costs, ("parameters", "0x" + param_bytes.hex())),
             )
         raise DecodeError("tezos_invalid_parameters_flag")
 
     if op_tag == 0x6B:  # reveal (107)
         source, pos = _read_tezos_implicit(payload, pos)
-        _fee, pos = _read_zarith_nat(payload, pos)
+        fee, pos = _read_zarith_nat(payload, pos)
         _counter, pos = _read_zarith_nat(payload, pos)
-        _gas_limit, pos = _read_zarith_nat(payload, pos)
-        _storage_limit, pos = _read_zarith_nat(payload, pos)
+        gas_limit, pos = _read_zarith_nat(payload, pos)
+        storage_limit, pos = _read_zarith_nat(payload, pos)
+        costs = (("fee_mutez", str(fee)), ("gas_limit", str(gas_limit)), ("storage_limit", str(storage_limit)))
         if pos >= len(payload):
             raise DecodeError("tezos_reveal_pk_truncated")
         pk_tag = payload[pos]
@@ -772,6 +799,7 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
         pos += 1
         if pos + pk_len > len(payload):
             raise DecodeError("tezos_reveal_pk_truncated")
+        public_key = payload[pos - 1 : pos + pk_len].hex()
         pos += pk_len
         proof: bytes | None = None
         if pos < len(payload):
@@ -798,14 +826,16 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
             source=source,
             tezos_operation_kind="reveal",
             tezos_tz4_proof=proof,
+            facts=(*costs, ("tagged_public_key", public_key)),
         )
 
     if op_tag == 0x6E:  # delegation (110)
         source, pos = _read_tezos_implicit(payload, pos)
-        _fee, pos = _read_zarith_nat(payload, pos)
+        fee, pos = _read_zarith_nat(payload, pos)
         _counter, pos = _read_zarith_nat(payload, pos)
-        _gas_limit, pos = _read_zarith_nat(payload, pos)
-        _storage_limit, pos = _read_zarith_nat(payload, pos)
+        gas_limit, pos = _read_zarith_nat(payload, pos)
+        storage_limit, pos = _read_zarith_nat(payload, pos)
+        costs = (("fee_mutez", str(fee)), ("gas_limit", str(gas_limit)), ("storage_limit", str(storage_limit)))
         if pos >= len(payload):
             raise DecodeError("tezos_delegate_flag_truncated")
         has_delegate = payload[pos]
@@ -824,6 +854,7 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
             spender=delegate,
             grant_revocation=(delegate is None),
             tezos_operation_kind="delegation",
+            facts=costs,
         )
 
     raise DecodeError("tezos_unsupported_op_tag")
@@ -988,6 +1019,7 @@ def decode_solana_message(payload: bytes) -> DecodedPayload:
                 "grant_amount": amount,
                 "grant_unlimited": amount == SPL_U64_MAX,
                 "grant_revocation": amount == 0,
+                "facts": (("token_program", prog_id), ("token_account", ix_accounts[0])),
             }
         elif prog_id in (SOLANA_SPL_TOKEN_PROGRAM, SOLANA_SPL_TOKEN_2022_PROGRAM) and len(ix_data) == 10 and ix_data[0] == 13:
             if len(ix_accounts) < 4:
@@ -1001,6 +1033,12 @@ def decode_solana_message(payload: bytes) -> DecodedPayload:
                 "grant_amount": amount,
                 "grant_unlimited": amount == SPL_U64_MAX,
                 "grant_revocation": amount == 0,
+                "facts": (
+                    ("token_program", prog_id),
+                    ("token_account", ix_accounts[0]),
+                    ("token_contract", ix_accounts[1]),
+                    ("decimals", str(ix_data[9])),
+                ),
             }
         elif prog_id in (SOLANA_SPL_TOKEN_PROGRAM, SOLANA_SPL_TOKEN_2022_PROGRAM) and len(ix_data) >= 3 and ix_data[0] == 6:
             if len(ix_accounts) < 2:
@@ -1022,13 +1060,27 @@ def decode_solana_message(payload: bytes) -> DecodedPayload:
                 "spender": new_authority,
                 "grant_unlimited": new_authority is not None,
                 "grant_revocation": new_authority is None,
+                "facts": (
+                    ("token_program", prog_id),
+                    ("token_account_or_mint", ix_accounts[0]),
+                    ("authority_type", str(ix_data[1])),
+                ),
             }
+        elif prog_id in (SOLANA_SYSTEM_PROGRAM, SOLANA_SPL_TOKEN_PROGRAM, SOLANA_SPL_TOKEN_2022_PROGRAM):
+            # Includes known instructions with trailing bytes, which the runtime ignores: they would
+            # otherwise be reviewed as an unknown call that moves nothing.
+            raise DecodeError("solana_unsupported_native_instruction")
         else:
             action = {
                 "kind": "unknown_contract_call",
                 "source": fee_payer,
                 "recipient": prog_id,
                 "value_units": 0,
+                "facts": (
+                    ("native_value", "not decoded"),
+                    ("instruction_accounts", ",".join(ix_accounts)),
+                    ("instruction_data", "0x" + ix_data.hex()),
+                ),
             }
 
     if action is None:
@@ -1048,6 +1100,7 @@ def decode_solana_message(payload: bytes) -> DecodedPayload:
         solana_durable_nonce=durable_nonce,
         solana_nonce_account=nonce_account,
         solana_nonce_authority=nonce_authority,
+        facts=(("fee_payer", fee_payer), ("required_signatures", str(num_req_sigs)), *action.get("facts", ())),
     )
 
 
@@ -1105,23 +1158,6 @@ def _addr_equal(family: ChainFamily, a: str | None, b: str | None) -> bool:
     return a == b
 
 
-def encode_eip712_canonical_payload(
-    domain: dict[str, Any],
-    primary_type: str,
-    message: dict[str, Any],
-) -> bytes:
-    """Canonical EIP-712 byte binding (0x1901 prefix + deterministic UTF-8 JSON)."""
-    import json
-
-    body = json.dumps(
-        {"domain": domain, "primaryType": primary_type, "message": message},
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-    ).encode("utf-8")
-    return b"\x19\x01" + body
-
-
 def verify_request_matches_bytes(
     request: SigningRequest,
 ) -> tuple[bool, str, DecodedPayload | None]:
@@ -1129,26 +1165,12 @@ def verify_request_matches_bytes(
     if request.kind in _OFFCHAIN_KINDS:
         if not isinstance(request.payload_bytes, bytes) or len(request.payload_bytes) == 0:
             return False, "payload_decode_error:empty_offchain_payload", None
+        if request.asset is not None or request.decoded_facts:
+            return False, "payload_field_mismatch:onchain_fields_on_message", None
         if request.kind in ("eip712_typed_message", "eip712_permit"):
-            if request.chain_family != "evm":
-                return False, "payload_field_mismatch:eip712_chain_family", None
-            if (
-                request.eip712_domain is None
-                or request.eip712_primary_type is None
-                or request.eip712_message is None
-            ):
-                return False, "payload_field_mismatch:eip712_missing_fields", None
-            try:
-                expected_bytes = encode_eip712_canonical_payload(
-                    request.eip712_domain,
-                    request.eip712_primary_type,
-                    request.eip712_message,
-                )
-            except (TypeError, ValueError):
-                return False, "payload_decode_error:eip712_non_serializable", None
-            if request.payload_bytes != expected_bytes:
-                return False, "payload_field_mismatch:eip712_payload_bytes", None
-            return True, "ok", None
+            # The signed digest depends on the EIP-712 `types`, which SigningRequest does not carry,
+            # so nothing here can tie the displayed message to these bytes.
+            return False, "payload_decode_error:eip712_not_decoded", None
         # arbitrary_payload: refuse any bytes that canonically decode as a transaction on this chain.
         try:
             decode_chain_payload(request.chain_family, request.payload_bytes)
@@ -1156,6 +1178,8 @@ def verify_request_matches_bytes(
             return True, "ok", None
         return False, "payload_field_mismatch:disguised_transaction", None
 
+    if not isinstance(request.payload_bytes, bytes):
+        return False, "payload_decode_error:payload_not_bytes", None
     try:
         decoded = decode_chain_payload(request.chain_family, request.payload_bytes)
     except DecodeError as exc:
@@ -1179,12 +1203,12 @@ def verify_request_matches_bytes(
     if not _addr_equal(request.chain_family, request.recipient, decoded.recipient):
         return False, "payload_field_mismatch:recipient", decoded
 
-    if (
-        decoded.contract is not None
-        and request.asset is not None
-        and not _addr_equal(request.chain_family, request.asset.contract, decoded.contract)
-    ):
-        return False, "payload_field_mismatch:asset_contract", decoded
+    if request.asset is not None:
+        if not _addr_equal(request.chain_family, request.asset.contract, decoded.contract):
+            return False, "payload_field_mismatch:asset_contract", decoded
+        token_id = dict(decoded.facts).get("token_id")
+        if request.asset.token_id not in (("", "0") if token_id is None else (token_id,)):
+            return False, "payload_field_mismatch:asset_token_id", decoded
 
     if request.value_units != decoded.value_units:
         return False, "payload_field_mismatch:value_units", decoded
@@ -1220,6 +1244,14 @@ def verify_request_matches_bytes(
 
     if request.kind == "tezos_reveal" and request.tezos_tz4_proof != decoded.tezos_tz4_proof:
         return False, "payload_field_mismatch:tezos_tz4_proof", decoded
+
+    for name, declared, actual in (
+        ("grant_expiry", request.grant_expiry, decoded.grant_expiry),
+        ("decoded_entrypoint", request.decoded_entrypoint, decoded.decoded_entrypoint),
+        ("decoded_facts", request.decoded_facts, decoded.facts),
+    ):
+        if declared != actual:
+            return False, f"payload_field_mismatch:{name}", decoded
 
     return True, "ok", decoded
 
@@ -1257,6 +1289,7 @@ def build_request_from_bytes(
         grant_amount=decoded.grant_amount,
         grant_unlimited=decoded.grant_unlimited,
         grant_revocation=decoded.grant_revocation,
+        grant_expiry=decoded.grant_expiry,
         eip7702_authorizations=decoded.eip7702_authorizations,
         solana_durable_nonce=decoded.solana_durable_nonce,
         solana_nonce_account=decoded.solana_nonce_account,
@@ -1267,6 +1300,7 @@ def build_request_from_bytes(
         name_resolution_reads=name_resolution_reads,
         simulations=simulations,
         decoded_entrypoint=decoded.decoded_entrypoint,
+        decoded_facts=decoded.facts,
         dapp_origin=dapp_origin,
     )
 

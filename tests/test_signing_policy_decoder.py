@@ -21,7 +21,6 @@ from experiments.signing_policy.decoder import (
     decode_evm_unsigned_tx,
     decode_solana_message,
     decode_tezos_unsigned_op,
-    encode_eip712_canonical_payload,
     encode_erc20_approve_calldata,
     encode_erc20_transfer_calldata,
     encode_evm_eip1559_tx,
@@ -601,7 +600,7 @@ class SigningPolicyDecoderTests(unittest.TestCase):
         self.assertFalse(ok_v)
         self.assertEqual(reason_v, "payload_field_mismatch:value_units")
 
-    def test_offchain_eip712_disguised_tx_bytes_refused_and_canonical_binding_allowed(self) -> None:
+    def test_offchain_eip712_disguised_tx_bytes_refused(self) -> None:
         ctx = ActiveContext("evm", "1", self.account, 1, self.session_id, 1, 1)
         attack_tx = encode_evm_eip1559_tx(
             chain_id=1,
@@ -629,23 +628,7 @@ class SigningPolicyDecoderTests(unittest.TestCase):
             disguised, ctx, self.config, now=self.now, reviewed_at=self.now, expires_at=self.now + 60
         )
         self.assertEqual(dec_bad.verdict, "refuse")
-        self.assertEqual(dec_bad.reason, "payload_field_mismatch:eip712_payload_bytes")
-
-        canonical_bytes = encode_eip712_canonical_payload(domain, "Mail", msg)
-        valid_eip712 = SigningRequest(
-            kind="eip712_typed_message",
-            chain_family="evm",
-            chain_id="1",
-            account=self.account,
-            payload_bytes=canonical_bytes,
-            eip712_domain=domain,
-            eip712_primary_type="Mail",
-            eip712_message=msg,
-        )
-        dec_ok = evaluate_decoded_request(
-            valid_eip712, ctx, self.config, now=self.now, reviewed_at=self.now, expires_at=self.now + 60
-        )
-        self.assertEqual(dec_ok.verdict, "allow")
+        self.assertEqual(dec_bad.reason, "payload_decode_error:eip712_not_decoded")
 
         disguised_arb = SigningRequest(
             kind="arbitrary_payload",
@@ -745,7 +728,7 @@ class SigningPolicyDecoderTests(unittest.TestCase):
         )
         tx_p2 = encode_evm_eip1559_tx(
             chain_id=1, nonce=10, max_priority_fee=1, max_fee=10, gas_limit=90_000,
-            to=self.token_b, value=0, data=permit2_data,
+            to="0x000000000022d473030f116ddee9f6b43ac78ba3", value=0, data=permit2_data,
         )
         req_p2 = build_request_from_bytes(
             chain_family="evm", chain_id="1", account=self.account, payload_bytes=tx_p2,
@@ -853,6 +836,173 @@ class SigningPolicyDecoderTests(unittest.TestCase):
         mod.check_archive()
         traces = mod.record_and_validate_traces()
         self.assertEqual(len(traces), 4)
+
+
+class DecoderBypassRegressionTests(unittest.TestCase):
+    """Bytes that do one thing must not be approved with a review that says another."""
+
+    ACCOUNT = "0x" + "11" * 20
+    RECIPIENT = "0x" + "22" * 20
+    UNKNOWN = "0x" + "44" * 20
+    TOKEN = "0x" + "aa" * 20
+    DELEGATE = "0x" + "55" * 20
+    NOW = 1_700_000_000
+
+    def _evaluate(self, request: SigningRequest):
+        ctx = ActiveContext(request.chain_family, request.chain_id, request.account, 1, b"\x33" * 32, 1, 1)
+        config = PolicyConfig(
+            curated_eip7702_delegates=frozenset({("1", self.DELEGATE)}),
+            web_native_limit_units=10_000,
+        )
+        return evaluate_decoded_request(
+            request, ctx, config, now=self.NOW, reviewed_at=self.NOW, expires_at=self.NOW + 60
+        )
+
+    def _build(self, family, chain_id: str, account: str, payload: bytes, **evidence) -> SigningRequest:
+        return build_request_from_bytes(
+            chain_family=family,
+            chain_id=chain_id,
+            account=account,
+            payload_bytes=payload,
+            simulations=_sim_pair(chain_id=chain_id, account=account, payload=payload, simulated_at=self.NOW),
+            **evidence,
+        )
+
+    def _evm(self, **overrides) -> bytes:
+        tx = {
+            "chain_id": 1, "nonce": 1, "max_priority_fee": 1, "max_fee": 10,
+            "gas_limit": 60_000, "to": self.TOKEN, "value": 0, "data": b"",
+        }
+        return encode_evm_eip1559_tx(**(tx | overrides))
+
+    def _solana(self, *instructions: tuple[int, list[int], bytes]) -> bytes:
+        # 0 payer, 1 recipient or delegate, 2 token or nonce account, 3 foreign authority, 4 System, 5 SPL Token
+        return encode_solana_v0_message(
+            account_keys=[
+                b"\x11" * 32, b"\x22" * 32, b"\x33" * 32, b"\x77" * 32,
+                _b58decode_32(SOLANA_SYSTEM_PROGRAM), _b58decode_32(SOLANA_SPL_TOKEN_PROGRAM),
+            ],
+            num_required_signatures=1,
+            num_readonly_signed=0,
+            num_readonly_unsigned=2,
+            recent_blockhash=b"\x99" * 32,
+            instructions=list(instructions),
+        )
+
+    def test_eip712_is_refused_because_the_digest_cannot_be_checked(self) -> None:
+        domain, message = {"name": "App", "chainId": 1}, {"contents": "hello"}
+        as_json = json.dumps(
+            {"domain": domain, "message": message, "primaryType": "Mail"}, sort_keys=True, separators=(",", ":")
+        ).encode()
+        for payload in (b"\x19\x01" + as_json, b"\x19\x01" + b"\x77" * 64):
+            decision = self._evaluate(
+                SigningRequest(
+                    kind="eip712_typed_message", chain_family="evm", chain_id="1", account=self.ACCOUNT,
+                    payload_bytes=payload, eip712_domain=domain, eip712_primary_type="Mail", eip712_message=message,
+                )
+            )
+            self.assertEqual(decision.reason, "payload_decode_error:eip712_not_decoded")
+
+    def test_fields_the_bytes_do_not_carry_are_refused(self) -> None:
+        native = self._build("evm", "1", self.ACCOUNT, self._evm(to=self.RECIPIENT, value=5))
+        approve = self._build(
+            "evm", "1", self.ACCOUNT, self._evm(data=encode_erc20_approve_calldata(self.UNKNOWN, 500))
+        )
+        call = self._build("evm", "1", self.ACCOUNT, self._evm(data=b"\xd5\x05\xac\xcf" + b"\x00" * 224))
+        usdc = Asset("1", self.TOKEN, "0", "ERC-20")
+        for request, field_name, value, reason in (
+            (native, "asset", usdc, "asset_contract"),
+            (approve, "asset", dataclasses.replace(usdc, token_id="7"), "asset_token_id"),
+            (approve, "grant_expiry", self.NOW + 10, "grant_expiry"),
+            (approve, "decoded_facts", (), "decoded_facts"),
+            (call, "decoded_entrypoint", "claimRewards", "decoded_entrypoint"),
+        ):
+            with self.subTest(field=field_name, kind=request.kind):
+                self.assertNotEqual(self._evaluate(request).verdict, "refuse")
+                decision = self._evaluate(dataclasses.replace(request, **{field_name: value}))
+                self.assertEqual(decision.reason, f"payload_field_mismatch:{reason}")
+        for token_id in ("", "0"):  # both spellings of "this token has no IDs"
+            honest = dataclasses.replace(approve, asset=dataclasses.replace(usdc, token_id=token_id))
+            self.assertNotEqual(self._evaluate(honest).verdict, "refuse")
+
+    def test_unknown_calls_require_ios_and_show_the_raw_call(self) -> None:
+        # permit(address,address,uint256,uint256,uint8,bytes32,bytes32), clean simulations, zero value
+        data = b"\xd5\x05\xac\xcf" + b"\x00" * 224
+        evm = self._evaluate(self._build("evm", "1", self.ACCOUNT, self._evm(data=data)))
+        self.assertEqual((evm.verdict, evm.requires_ios), ("allow", True))
+        self.assertEqual(evm.display["decoded"]["calldata"], "0x" + data.hex())
+
+        payer = b58encode(b"\x11" * 32)
+        withdraw = self._solana((3, [2, 1, 0], struct.pack("<IQ", 4, 500 * 10**9)))
+        sol = self._evaluate(self._build("solana", "mainnet-beta", payer, withdraw))
+        self.assertEqual((sol.verdict, sol.requires_ios), ("allow", True))
+        self.assertEqual(sol.display["decoded"]["native_value"], "not decoded")
+        self.assertEqual(sol.display["decoded"]["instruction_data"], "0x040000000088526a74000000")
+
+    def test_review_shows_fee_and_token(self) -> None:
+        costly = self._build("evm", "1", self.ACCOUNT, self._evm(to=self.RECIPIENT, value=1, max_fee=10**16))
+        self.assertEqual(self._evaluate(costly).display["decoded"]["max_fee_wei"], str(60_000 * 10**16))
+        approve = self._evm(data=encode_erc20_approve_calldata(self.UNKNOWN, 500))
+        display = self._evaluate(self._build("evm", "1", self.ACCOUNT, approve)).display
+        self.assertEqual(display["decoded"]["token_contract"], self.TOKEN)
+        synthetic = json.loads(TEZOS_SYNTHETIC_PATH.read_text())
+        tezos = decode_tezos_unsigned_op(bytes.fromhex(synthetic["destinations"]["tz1"]["expected"]))
+        self.assertEqual(dict(tezos.facts), {"fee_mutez": "500", "gas_limit": "1500", "storage_limit": "0"})
+        spl = decode_solana_message(self._solana((5, [2, 1, 0], struct.pack("<BQ", 4, 5))))
+        self.assertEqual(dict(spl.facts)["token_account"], b58encode(b"\x33" * 32))
+
+    def test_approving_token_id_zero_is_not_shown_as_a_revocation(self) -> None:
+        payload = self._evm(data=encode_erc20_approve_calldata(self.UNKNOWN, 0))
+        decision = self._evaluate(self._build("evm", "1", self.ACCOUNT, payload))
+        self.assertFalse(decision.display["revocation"])
+        self.assertIn("unknown_spender", decision.warnings)
+
+    def test_permit2_selector_is_only_trusted_on_permit2(self) -> None:
+        words = [int(self.TOKEN, 16), int(self.UNKNOWN, 16), 5, self.NOW + 999]
+        data = b"\x87\x51\x7c\x45" + b"".join(word.to_bytes(32, "big") for word in words)
+        permit2 = decode_evm_unsigned_tx(self._evm(to="0x000000000022d473030f116ddee9f6b43ac78ba3", data=data))
+        self.assertEqual((permit2.kind, permit2.grant_expiry), ("erc20_approve", self.NOW + 999))
+        other = decode_evm_unsigned_tx(self._evm(to=self.UNKNOWN, data=data))
+        self.assertEqual((other.kind, other.recipient), ("unknown_contract_call", self.UNKNOWN))
+
+    def test_unrecognised_system_and_token_instructions_are_refused(self) -> None:
+        for name, instruction in {
+            # The runtime ignores trailing bytes: the first three really move 500 SOL or approve u64::MAX.
+            "transfer with trailing byte": (4, [0, 1], struct.pack("<IQ", 2, 500 * 10**9) + b"\x00"),
+            "approve with trailing byte": (5, [2, 1, 0], struct.pack("<BQ", 4, SPL_U64_MAX) + b"\x00"),
+            "approve checked with trailing byte": (5, [2, 3, 1, 0], struct.pack("<BQB", 13, SPL_U64_MAX, 6) + b"\x00"),
+            "transfer checked": (5, [2, 3, 1, 0], struct.pack("<BQB", 12, SPL_U64_MAX, 6)),
+            "authorize nonce": (4, [2, 0], struct.pack("<I", 7) + b"\x77" * 32),
+        }.items():
+            with self.subTest(name), self.assertRaises(DecodeError) as caught:
+                decode_solana_message(self._solana(instruction))
+            self.assertEqual(caught.exception.code, "solana_unsupported_native_instruction")
+
+    def test_fa2_operator_shows_token_id_and_requires_own_tokens(self) -> None:
+        def operation(owner: bytes) -> bytes:
+            def text(raw: bytes) -> bytes:
+                return b"\x0a" + len(raw).to_bytes(4, "big") + raw
+
+            pair = b"\x07\x07" + text(owner) + b"\x07\x07" + text(b"\x00\x00" + b"\x44" * 20) + b"\x00\x87\x02"
+            item = b"\x05\x05" + pair
+            value = b"\x02" + len(item).to_bytes(4, "big") + item
+            name = b"update_operators"
+            return (
+                b"\x42" * 32 + b"\x6c\x00" + b"\x17" * 20 + b"\x01" * 4 + b"\x00\x01" + b"\xa5" * 20 + b"\x00"
+                + b"\xff\xff" + bytes([len(name)]) + name + len(value).to_bytes(4, "big") + value
+            )
+
+        decoded = decode_tezos_unsigned_op(operation(b"\x00\x00" + b"\x17" * 20))
+        self.assertEqual((decoded.kind, dict(decoded.facts)["token_id"]), ("fa2_update_operators", "135"))
+        with self.assertRaises(DecodeError) as caught:
+            decode_tezos_unsigned_op(operation(b"\x00\x00" + b"\x18" * 20))
+        self.assertEqual(caught.exception.code, "tezos_fa2_owner_not_source")
+
+    def test_non_bytes_payload_is_refused_not_raised(self) -> None:
+        native = self._build("evm", "1", self.ACCOUNT, self._evm(to=self.RECIPIENT, value=5))
+        for payload in (None, bytearray(native.payload_bytes)):
+            decision = self._evaluate(dataclasses.replace(native, payload_bytes=payload))  # type: ignore[arg-type]
+            self.assertEqual(decision.reason, "payload_decode_error:payload_not_bytes")
 
 
 if __name__ == "__main__":
