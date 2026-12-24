@@ -1,0 +1,165 @@
+NOTE: Picked up JDK_JAVA_OPTIONS: -XX:+IgnoreUnrecognizedVMOptions -XX:+UnlockDiagnosticVMOptions -XX:-UseBASE64Intrinsics
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 0 and seed 1 with 1 worker on 4 cores with 455MB heap and 64MB offheap memory [pid: 17415] (Linux 6.8.0-1060-aws amd64, Ubuntu 17.0.21.1 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmpml9pvjre/break_A_client/SigningApproval.tla
+Parsing file /tmp/tmpml9pvjre/break_A_client/Naturals.tla
+Parsing file /tmp/tmpml9pvjre/break_A_client/Integers.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module SigningApproval
+Starting... (2026-12-24 19:41:30)
+Computing initial states...
+Finished computing initial states: 2 distinct states generated at 2026-12-24 19:41:30.
+Error: Invariant OBL7_ApprovalBinding is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ now = 0
+/\ epoch = 1
+/\ gen = 1
+/\ iosRevoked = FALSE
+/\ prevGen = 1
+/\ reqSimBlock = 1
+/\ webRevoked = FALSE
+/\ approved = [ epoch |-> 0,
+  gen |-> 0,
+  requiresIos |-> FALSE,
+  present |-> FALSE,
+  chain |-> 0,
+  payload |-> 0,
+  displayPayload |-> 0,
+  simBlock |-> 0,
+  reviewedAt |-> 0,
+  expiresAt |-> 0 ]
+/\ reqPayload = 1
+/\ approvedAfterRevoke = FALSE
+/\ reqChain = 1
+/\ releaseCount = 0
+/\ iosConfirmed = [ gen |-> 0,
+  present |-> FALSE,
+  digest |->
+      [ epoch |-> 0,
+        gen |-> 0,
+        requiresIos |-> FALSE,
+        present |-> FALSE,
+        chain |-> 0,
+        payload |-> 0,
+        displayPayload |-> 0,
+        simBlock |-> 0,
+        reviewedAt |-> 0,
+        expiresAt |-> 0 ] ]
+/\ requiresIos = FALSE
+/\ released = [ epoch |-> 0,
+  gen |-> 0,
+  present |-> FALSE,
+  chain |-> 0,
+  payload |-> 0,
+  simBlock |-> 0,
+  atTime |-> 0,
+  webWasRevoked |-> FALSE,
+  iosWasRevoked |-> FALSE,
+  iosMatched |-> FALSE,
+  iosGen |-> 0 ]
+/\ reqSimTime = 0
+
+State 2: <Approve line 72, col 5 to line 81, col 57 of module SigningApproval>
+/\ now = 0
+/\ epoch = 1
+/\ gen = 1
+/\ iosRevoked = FALSE
+/\ prevGen = 1
+/\ reqSimBlock = 1
+/\ webRevoked = FALSE
+/\ approved = [ epoch |-> 1,
+  gen |-> 1,
+  requiresIos |-> FALSE,
+  present |-> TRUE,
+  chain |-> 1,
+  payload |-> 1,
+  displayPayload |-> 2,
+  simBlock |-> 1,
+  reviewedAt |-> 0,
+  expiresAt |-> 2 ]
+/\ reqPayload = 1
+/\ approvedAfterRevoke = FALSE
+/\ reqChain = 1
+/\ releaseCount = 0
+/\ iosConfirmed = [ gen |-> 0,
+  present |-> FALSE,
+  digest |->
+      [ epoch |-> 0,
+        gen |-> 0,
+        requiresIos |-> FALSE,
+        present |-> FALSE,
+        chain |-> 0,
+        payload |-> 0,
+        displayPayload |-> 0,
+        simBlock |-> 0,
+        reviewedAt |-> 0,
+        expiresAt |-> 0 ] ]
+/\ requiresIos = FALSE
+/\ released = [ epoch |-> 0,
+  gen |-> 0,
+  present |-> FALSE,
+  chain |-> 0,
+  payload |-> 0,
+  simBlock |-> 0,
+  atTime |-> 0,
+  webWasRevoked |-> FALSE,
+  iosWasRevoked |-> FALSE,
+  iosMatched |-> FALSE,
+  iosGen |-> 0 ]
+/\ reqSimTime = 0
+
+State 3: <Release line 157, col 5 to line 185, col 43 of module SigningApproval>
+/\ now = 0
+/\ epoch = 1
+/\ gen = 1
+/\ iosRevoked = FALSE
+/\ prevGen = 1
+/\ reqSimBlock = 1
+/\ webRevoked = FALSE
+/\ approved = [ epoch |-> 1,
+  gen |-> 1,
+  requiresIos |-> FALSE,
+  present |-> TRUE,
+  chain |-> 1,
+  payload |-> 1,
+  displayPayload |-> 2,
+  simBlock |-> 1,
+  reviewedAt |-> 0,
+  expiresAt |-> 2 ]
+/\ reqPayload = 1
+/\ approvedAfterRevoke = FALSE
+/\ reqChain = 1
+/\ releaseCount = 1
+/\ iosConfirmed = [ gen |-> 0,
+  present |-> FALSE,
+  digest |->
+      [ epoch |-> 0,
+        gen |-> 0,
+        requiresIos |-> FALSE,
+        present |-> FALSE,
+        chain |-> 0,
+        payload |-> 0,
+        displayPayload |-> 0,
+        simBlock |-> 0,
+        reviewedAt |-> 0,
+        expiresAt |-> 0 ] ]
+/\ requiresIos = FALSE
+/\ released = [ epoch |-> 1,
+  gen |-> 1,
+  present |-> TRUE,
+  chain |-> 1,
+  payload |-> 1,
+  simBlock |-> 1,
+  atTime |-> 0,
+  webWasRevoked |-> FALSE,
+  iosWasRevoked |-> FALSE,
+  iosMatched |-> FALSE,
+  iosGen |-> 0 ]
+/\ reqSimTime = 0
+
+27 states generated, 24 distinct states found, 19 states left on queue.
+The depth of the complete state graph search is 3.
+The average outdegree of the complete state graph is 4 (minimum is 4, the maximum 4 and the 95th percentile is 4).
+Finished in 00s at (2026-12-24 19:41:30)

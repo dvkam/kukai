@@ -1,12 +1,13 @@
-<div *ngIf="isOpen" class="flex-column kukai-modal">
-  <div class="content">
+<dialog #dialog inert class="flex-column kukai-modal invoked-dialog" walletDialog="external"
+  dialogLabelledBy="operations-confirm-title" (dialogDismiss)="closeModalAction()">
+  <div #content class="content">
     <div class="flex-row top">
-      <div class="flex-row button close" (click)="closeModalAction()">
-        <img class="x" src="../../../../assets/img/close-btn-x.png" />
-      </div>
-      <h1 class="title">Confirmation</h1>
+      <button #closeButton autofocus type="button" class="flex-row close" aria-label="Close confirmation" (click)="closeModalAction()">
+        <img class="x" src="assets/img/close-btn-x.png" alt="" />
+      </button>
+      <h1 id="operations-confirm-title" class="title">Confirmation</h1>
     </div>
-    <div class="flex-column confirm-send">
+    <div *ngIf="isOpen" class="flex-column confirm-send">
       <form autocomplete="off">
         <div class="flex-column">
           <div class="flex-row to">
@@ -23,10 +24,10 @@
               <span class="key">Balance change: </span>
             </div>
             <div class="flex-column right">
-              <B>{{balanceChange}}</B>
+              <b>{{ balanceChange }}</b>
             </div>
           </div>
-        </div>        
+        </div>
         <br />
         <app-operations-display [operations]="operations"></app-operations-display>
         <br />
@@ -37,4 +38,4 @@
       </app-sign>
     </div>
   </div>
-</div>
+</dialog>

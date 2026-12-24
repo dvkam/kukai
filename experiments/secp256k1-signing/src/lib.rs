@@ -13,6 +13,21 @@ pub const DEVICE: u16 = 0;
 pub const RECOVERY: u16 = 2;
 pub const PARTICIPANTS: u16 = 3;
 pub const THRESHOLD: u16 = 2;
+pub const EXIT_CHALLENGE_DOMAIN: &[u8] = b"kukai-exit-challenge-v1:secp256k1:";
+
+pub fn exit_challenge_message(account: &[u8], challenge: &[u8]) -> Result<Vec<u8>, &'static str> {
+  if account.len() != 20 {
+    return Err("expected 20-byte pinned account");
+  }
+  if challenge.len() != 32 {
+    return Err("expected 32-byte challenge");
+  }
+  let mut message = Vec::with_capacity(EXIT_CHALLENGE_DOMAIN.len() + 20 + 32);
+  message.extend_from_slice(EXIT_CHALLENGE_DOMAIN);
+  message.extend_from_slice(account);
+  message.extend_from_slice(challenge);
+  Ok(message)
+}
 
 pub fn execution_id() -> [u8; 32] {
   let mut id = [0; 32];

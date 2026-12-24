@@ -82,7 +82,7 @@ export class ActivityService {
           throw new Error('Invalid indexer account response');
         }
         const { counter } = data;
-        this.tokenService.searchAllMetadata(data.unknownTokenIds ?? []);
+        this.tokenService.searchAllMetadata(data.unknownTokenIds ?? [], account.address);
         this.tokenService.recheckMetadata(data.tokens);
         const upToDate = account.state === counter && (Array.isArray(account.activities) || !counter);
         const result: ActivityRefreshResult = {

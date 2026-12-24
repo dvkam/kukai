@@ -216,7 +216,7 @@ $base-filter-brightness-5: v.$base-filter-brightness-5;
         }
       }
 
-      &.receive {
+      &.receive, &.add-account {
         box-sizing: content-box;
         margin-right: 1rem;
         background: transparent;
