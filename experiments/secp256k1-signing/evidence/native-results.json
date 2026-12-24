@@ -1,6 +1,6 @@
 {
   "recorded_at_utc": "2026-12-24T17:23:43.647515+00:00",
-  "source_commit": "uncommitted",
+  "source_commit": "4076efa8e52c7f3f08e0988693bb9dcff0cd957f",
   "scope": "Native test-key transaction signing, reconstruction, presignature reuse exploit, and multiexponentiation measurement; not device or production-gate evidence",
   "author": "Devin",
   "accountable_owner": "dvkam",
