@@ -101,12 +101,12 @@ def main():
         'metric': 'response-body bytes as received with Accept-Encoding: gzip; GET request headers/bodies, HPACK, TLS/TCP framing, browser cache behavior, static assets, media, and WebSockets are excluded',
         'endpoints': measurements,
         'startup_scenarios': {
-            'legacy_any_session': {
+            'legacy_authenticated_nonembedded_session': {
                 'requests': 1,
                 'compressed_body_bytes': all_bytes,
-                'note': 'inherited DelegateService fetched /v3/bakers during construction on every non-embedded load',
+                'note': 'inherited DelegateService fetched /v3/bakers when first constructed outside embedded routes',
             },
-            'candidate_logged_out_or_undelegated': {
+            'candidate_undelegated_account': {
                 'requests': 0,
                 'compressed_body_bytes': 0,
                 'compressed_body_reduction_pct': 100.0,
@@ -116,6 +116,12 @@ def main():
                 'compressed_body_bytes': single_bytes,
                 'compressed_body_reduction_pct': pct_reduction(all_bytes, single_bytes),
                 'note': 'the header resolves only the account baker through /v3/bakers/{address}',
+            },
+            'logged_out_startup': {
+                'legacy_compressed_body_bytes': 0,
+                'candidate_compressed_body_bytes': 0,
+                'compressed_body_reduction_pct': 0.0,
+                'note': 'no account-dependent delegate metadata is needed before login in either implementation',
             },
         },
         'first_stakers_or_delegate_page_open': {
