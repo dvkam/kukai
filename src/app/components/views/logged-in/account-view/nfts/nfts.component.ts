@@ -32,7 +32,8 @@ export class NftsComponent implements OnInit, OnDestroy {
     public translate: TranslateService,
     public messageService: MessageService,
     public tokenService: TokenService,
-    private subjectService: SubjectService
+    private subjectService: SubjectService,
+    private kukaiService: KukaiService
   ) {
     this.subscriptions.add(
       this.subjectService.nftsUpdated.subscribe((n) => {
@@ -89,7 +90,7 @@ export class NftsComponent implements OnInit, OnDestroy {
     if (!n) return;
     if (this.isInitLoad) {
       if (!n?.nfts || !Object.keys(n.nfts)?.length) {
-        this.isDiscover = true;
+        this.showDiscover();
       } else {
         this.isInitLoad = false;
         this.isDiscover = false;
@@ -127,6 +128,12 @@ export class NftsComponent implements OnInit, OnDestroy {
           .flat()
       : [];
   }
+
+  showDiscover(): void {
+    this.isDiscover = true;
+    this.kukaiService.fetchDiscoverItems();
+  }
+
   refreshDisplayedNfts(showMore = false) {
     if (!this.tokenService?.initialized) {
       return;

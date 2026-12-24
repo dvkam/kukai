@@ -87,7 +87,6 @@ export class CoordinatorService {
         this.dipdupService.fetchTokensMidPrice();
         this.lookupService.recheckWalletAddresses(true);
         this.kukaiService.fetchExploreData();
-        this.kukaiService.fetchDiscoverItems();
       };
       this.tzrateInterval = interval(this.defaultDelayPrice).subscribe(() => update());
       update();
