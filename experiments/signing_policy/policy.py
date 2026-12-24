@@ -437,6 +437,8 @@ class SigningRequest:
     decoded_entrypoint: str | None = None
     dapp_origin: str | None = None
     metadata_labels: tuple[str, ...] = ()
+    # Facts read from payload_bytes that no field above carries (fees, token account, raw call data)
+    decoded_facts: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -985,6 +987,8 @@ def evaluate_request(
     requires_ios = False
     if request.dapp_origin is not None:
         display["dapp_origin"] = request.dapp_origin
+    if request.decoded_facts:
+        display["decoded"] = dict(request.decoded_facts)
     if category not in ("typed_message", "arbitrary_payload"):
         display["value_units"] = str(request.value_units)
         if request.recipient is not None:
@@ -1364,6 +1368,8 @@ def evaluate_request(
             return PolicyDecision("refuse", category, sim_err)
 
     elif category == "unknown_contract_call":
+        # Nobody could say what the call does, so a clean simulation alone is not enough.
+        requires_ios = True
         if request.recipient is None or not _validate_address_for_family(
             context.chain_family, request.recipient
         ):
@@ -1396,9 +1402,6 @@ def evaluate_request(
             return PolicyDecision("refuse", category, sim_err)
         if unavailable_warn:
             warnings.append("simulation_unavailable")
-            requires_ios = True
-        if request.value_units > config.web_native_limit_units:
-            requires_ios = True
 
     # Ensure Tezos protocol capability reads are pinned to the same block as simulation.
     if (
