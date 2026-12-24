@@ -29,15 +29,46 @@ The checked-in `tzkt-baseline-2026-12-20.json` compares the inherited unprojecte
 
 A steady refresh is the account detail request plus the nonzero token-balance request that runs on every poll. A changed refresh additionally includes native operations, token transfers and transaction hash/block lookup. The custom `/accounts/{address}/operations` endpoint does not support `select.values`, so it is intentionally unchanged in the candidate group.
 
+## TzKT delta-sync snapshot (2026-12-24)
+
+`measure_tzkt_delta.py` compares three steady-state polling implementations:
+
+1. inherited unprojected account plus full balances;
+2. the PR #95 account detail plus projected full balances;
+3. projected account fields plus cached token-balance state. Settled unchanged polls send no token-balance request; quiet cursors still advance to the finalized head. Every full scan includes a small unfinalized-tail scan and one finality verification scan, amortized over the 20-poll full-resync interval.
+
+Run it with:
+
+```bash
+python3 experiments/api-wire-bytes/measure_tzkt_delta.py --output experiments/api-wire-bytes/tzkt-delta-latest.json
+```
+
+Compressed response-body bytes, amortized over 20 unchanged polls:
+
+| Account shape | Inherited | PR #95 | Delta candidate | vs PR #95 | vs inherited |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| empty | 107 B | 107 B | 2 B | 98.13% | 98.13% |
+| small | 30,924 B | 1,789 B | 136.9 B | 92.35% | 99.56% |
+| medium | 134,968 B | 3,390 B | 219.4 B | 93.53% | 99.84% |
+| large | 987,075 B | 15,968 B | 936.7 B | 94.13% | 99.91% |
+
+The same script reports a second metric, `estimated_http1_body_and_header_bytes`, because `kukai.api.tzkt.io` uses HTTP/1.1 and per-request headers dominate a 2 B empty delta response. That metric reconstructs the Python harness's HTTP/1.1 request/response headers; browser headers differ, so it is an envelope rather than exact browser wire bytes. On that basis the steady-state candidate reduction versus PR #95 is 48.10% for the empty edge case and 69.07–89.88% for token-holding accounts; reduction versus the inherited implementation is 97.07–99.82% for token-holding accounts.
+
+Changed-event measurements are workload-dependent. The implementation advances quiet cursors without token requests, so an activity change with no token-balance mutation sends no token request at all. For an existing-row token mutation, the script dynamically measures live delta responses for accounts with rows observed in the current ten-block transfer sample, then models one immediate delta scan plus one finality verification scan. In the 2026-12-24 snapshot, the reference responses each contained one row and measured 88 compressed body bytes (790 estimated HTTP/1.1 envelope bytes); the checked-in benchmark accounts themselves had zero rows in their ten-block windows. Including both scans, measured/modelled compressed-body event reductions versus PR #95 were 21.16%, 57.22% and 75.44% for small, medium and large. The estimated HTTP/1.1 envelope reductions for those same events were 6.38%, 25.38% and 60.94%, because per-request activity headers dominate once response bodies are small. Mutations that create or delete token-balance rows change `tokenBalancesCount` and deliberately force a full scan. Cold first sync likewise requires one full balance scan plus its tail scan, so the large-account cold improvement versus PR #95 was only 2.68%; the optimization is aimed at repeated polling.
+
 ## Correctness constraints found during review
 
-- `/accounts?address=...` does not return TzKT's synthetic `empty` account object, while `/accounts/{address}` does. The small possible saving from projecting account rows is therefore not worth changing account semantics in the first optimization.
+- `/accounts?address=...` does not return TzKT's synthetic `empty` account object, while `/accounts/{address}` does. The delta implementation explicitly treats an absent projected row as an unindexed account and selects only the account fields already consumed for state hashing.
 - `select.values` returns positional arrays, not nested objects. The TypeScript implementation must map them explicitly and test ordering, duplicates, malformed rows and large integer strings.
 - Removing embedded token metadata requires a replacement metadata lookup. Kukai fetches `/tokens?contract=...&tokenId=...&select.values=contract.address,tokenId,standard,metadata` only when `getTokenMetadata` has no usable cached metadata.
 - The balance projection still includes `token.standard` because otherwise FA1.2 tokens can be misclassified as FA2 when metadata comes from Taquito. A live spot check measured the cost at +32 compressed bytes for the 401-token account and +502 compressed bytes for the 2,024-token account.
 - Cold first discovery is a deliberate trade-off not captured by the warm-refresh snapshot: a wallet with N previously unknown tokens can queue N individual targeted metadata lookups through Kukai's two metadata workers. Batched metadata retrieval or conditional cold-import projection should be evaluated before claiming cold-import total-byte improvement.
-- Counter-based skipping is not a safe first optimization. Equality of account/indexer counters across an interval is not a collision-proof token-balance state version, and zero-balance removal/reorg behavior needs a dedicated correctness design.
+- TzKT does not support deep `delegate.address` selection on `/accounts`; selecting `delegate` returns the small delegate object and is required to preserve the baker address.
+- Counter-based skipping requires a dedicated correctness design. TzKT increments account `tokenTransfersCount` on every token-balance mutation path, including reorg revert and retroactive ledger backfill. An unfinalized count or full scan must remain pending until the finality-clamped delta watermark reaches the level where that state was observed.
+- Rows are displayed through the indexer head so transfer latency does not regress, but rows above the finalized watermark remain provisional. They are re-read until finalized; a provisional row missing after its level finalizes is dropped because TzKT deletes rows created by reverted blocks, while rollback rewrites pre-existing rows at the reverted level.
 - A delta query using `lastLevel.gt` must not keep `balance.ne=0`; otherwise balances transferred down to zero are omitted and remain stale locally.
+- Ordinary delta queries intentionally omit `lastLevel.le`: if a row is rewritten in a block that lands between the account and balance responses, an upper bound would make that live row indistinguishable from a reorg deletion.
+- Full scans use keyset pagination when the account can exceed one page. Quiet finalized cursor advancement prevents the first mutation after a long idle period from becoming an unbounded historical scan.
 
 ## Tezos Domains lookup snapshot
 
