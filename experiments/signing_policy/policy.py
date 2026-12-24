@@ -91,6 +91,8 @@ PERMIT_PRIMARY_TYPES: frozenset[str] = frozenset(
         "PermitBatch",
         "PermitTransferFrom",
         "PermitWitnessTransferFrom",
+        "PermitBatchTransferFrom",
+        "PermitBatchWitnessTransferFrom",
         "PermitForAll",
     }
 )
@@ -103,8 +105,16 @@ _TEXT_FORBIDDEN_RE = re.compile(
 )
 _EVM_ADDR_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _HEX_HASH_32_RE = re.compile(r"^(?:0x)?[0-9a-fA-F]{64}$")
-_BASE58_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]+$")
-_TEZOS_IMPLICIT_PREFIXES = ("tz1", "tz2", "tz3", "tz4", "tz5")
+_BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+_BASE58_MAP: dict[str, int] = {ch: idx for idx, ch in enumerate(_BASE58_ALPHABET)}
+_TEZOS_ADDRESS_PREFIXES: dict[str, bytes] = {
+    "tz1": b"\x06\xa1\x9f",
+    "tz2": b"\x06\xa1\xa1",
+    "tz3": b"\x06\xa1\xa4",
+    "tz4": b"\x06\xa1\xa6",
+    "tz5": b"\x06\xa1\xa9",
+    "KT1": b"\x02\x5a\x79",
+}
 _SOLANA_OFFCHAIN_PREFIX = b"\xffsolana offchain"
 
 
@@ -116,6 +126,31 @@ def _has_malicious_metadata(text: str) -> bool:
     return bool(_BIDI_AND_CONTROL_RE.search(text))
 
 
+def _b58decode(text: str) -> bytes | None:
+    if not isinstance(text, str) or not text:
+        return None
+    num = 0
+    for ch in text:
+        digit = _BASE58_MAP.get(ch)
+        if digit is None:
+            return None
+        num = num * 58 + digit
+    leading_zeros = len(text) - len(text.lstrip("1"))
+    raw = num.to_bytes((num.bit_length() + 7) // 8, "big") if num else b""
+    return b"\x00" * leading_zeros + raw
+
+
+def _b58check_decode(text: str) -> bytes | None:
+    raw = _b58decode(text)
+    if raw is None or len(raw) < 5:
+        return None
+    payload, checksum = raw[:-4], raw[-4:]
+    expected = hashlib.sha256(hashlib.sha256(payload).digest()).digest()[:4]
+    if not hmac.compare_digest(checksum, expected):
+        return None
+    return payload
+
+
 def _is_valid_evm_address(addr: str) -> bool:
     return isinstance(addr, str) and bool(_EVM_ADDR_RE.match(addr))
 
@@ -123,13 +158,18 @@ def _is_valid_evm_address(addr: str) -> bool:
 def _is_valid_tezos_address(addr: str) -> bool:
     if not isinstance(addr, str) or len(addr) != 36:
         return False
-    if not (addr.startswith(_TEZOS_IMPLICIT_PREFIXES) or addr.startswith("KT1")):
+    expected_prefix = _TEZOS_ADDRESS_PREFIXES.get(addr[:3])
+    if expected_prefix is None:
         return False
-    return bool(_BASE58_RE.match(addr))
+    decoded = _b58check_decode(addr)
+    return decoded is not None and len(decoded) == 23 and decoded[:3] == expected_prefix
 
 
 def _is_valid_solana_address(addr: str) -> bool:
-    return isinstance(addr, str) and 32 <= len(addr) <= 44 and bool(_BASE58_RE.match(addr))
+    if not isinstance(addr, str) or not (32 <= len(addr) <= 44):
+        return False
+    decoded = _b58decode(addr)
+    return decoded is not None and len(decoded) == 32
 
 
 def _validate_address_for_family(family: ChainFamily, addr: str) -> bool:
@@ -159,8 +199,12 @@ def _looks_like_supported_chain_transaction(payload: bytes) -> str | None:
     # Tezos generic operation watermark (0x03) or block/endorsement (0x01/0x02).
     if len(payload) >= 34 and payload[0] == 0x03:
         return "tezos_watermarked_op"
-    # Tezos raw unsigned manager operation (32-byte branch + manager op tag 107..112 + implicit source curve tag 0x00..0x04).
-    if len(payload) >= 60 and payload[32] in (0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70) and payload[33] in (0x00, 0x01, 0x02, 0x03, 0x04):
+    # Tezos raw unsigned manager operation (32-byte branch + manager op tag 107..112, 114, 115 + implicit source curve tag 0x00..0x04).
+    if (
+        len(payload) >= 60
+        and payload[32] in (0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70, 0x72, 0x73)
+        and payload[33] in (0x00, 0x01, 0x02, 0x03, 0x04)
+    ):
         return "tezos_unsigned_op"
     # Solana versioned v0 transaction message (0x80 + 3-byte header + compact account count).
     if len(payload) >= 68 and payload[0] == 0x80:
@@ -195,17 +239,19 @@ def _looks_like_disguised_eip712_permit(primary_type: str, message: dict[str, An
         {"deadline", "expiry", "nonce", "expiration"} & keys
     ):
         return True
-    # Permit2 PermitSingle / PermitBatch shape under a renamed primaryType.
-    if "spender" in keys and "details" in keys:
-        details = message.get("details")
-        if isinstance(details, dict):
-            dkeys = {str(k).lower() for k in details}
-            if {"token", "amount"} <= dkeys:
-                return True
-        if isinstance(details, list) and details and isinstance(details[0], dict):
-            dkeys = {str(k).lower() for k in details[0]}
-            if {"token", "amount"} <= dkeys:
-                return True
+    # Permit2 AllowanceTransfer (details) or SignatureTransfer (permitted) shape under a renamed primaryType.
+    if "spender" in keys:
+        for container_key in ("details", "permitted"):
+            if container_key in keys:
+                val = message.get(container_key)
+                if isinstance(val, dict):
+                    dkeys = {str(k).lower() for k in val}
+                    if {"token", "amount"} <= dkeys:
+                        return True
+                if isinstance(val, list) and val and isinstance(val[0], dict):
+                    dkeys = {str(k).lower() for k in val[0]}
+                    if {"token", "amount"} <= dkeys:
+                        return True
     return False
 
 
@@ -260,6 +306,7 @@ class TezosProtocolCapabilities:
     protocol_hash: str
     tz5_account_enable: bool
     tz4_reveal_proof_required: bool = True
+    allow_tz4_delegate_enable: bool = False
     admitted_source_prefixes: tuple[str, ...] = ("tz1",)
 
 
@@ -291,7 +338,7 @@ class PolicyConfig:
     no_simulation_native_limit_units: int = 0
     max_simulation_age_secs: int = DEFAULT_MAX_SIMULATION_AGE_SECS
     max_approval_lifetime_secs: int = MAX_APPROVAL_LIFETIME_SECS
-    allow_unlimited_unknown_spender_for_dapp: bool = False
+    unlimited_unknown_spender_opt_in_origins: frozenset[tuple[str, str]] = frozenset()  # (chain_id, origin)
     allow_uncurated_eip7702_delegate: bool = False
 
 
@@ -336,6 +383,7 @@ class SigningRequest:
     arbitrary_scheme: Literal["evm_personal_sign", "tezos_micheline", "solana_sign_message"] | None = None
     # Optional ABI / entrypoint decoding metadata for unknown contract calls
     decoded_entrypoint: str | None = None
+    dapp_origin: str | None = None
     metadata_labels: tuple[str, ...] = ()
 
 
@@ -546,6 +594,7 @@ def _validate_tezos_protocol(
         or first.protocol_hash != second.protocol_hash
         or first.tz5_account_enable != second.tz5_account_enable
         or first.tz4_reveal_proof_required != second.tz4_reveal_proof_required
+        or first.allow_tz4_delegate_enable != second.allow_tz4_delegate_enable
         or first.admitted_source_prefixes != second.admitted_source_prefixes
     ):
         return "provider_disagreement"
@@ -555,20 +604,33 @@ def _validate_tezos_protocol(
     if source_prefix not in first.admitted_source_prefixes:
         return "unadmitted_tezos_source_type"
 
-    # DEC-019 tz5 protocol gating on destination or spender/delegate.
+    # Delegation capability gates (U025 validate.ml): tz5 accounts cannot be delegates
+    # even when tz5_account_enable is true; tz4 delegates require allow_tz4_delegate_enable.
+    if request.kind == "tezos_delegation" or request.tezos_operation_kind == "delegation":
+        for delegate in (request.spender, request.recipient):
+            if delegate and delegate.startswith("tz5"):
+                return "tz5_delegate_not_allowed"
+            if delegate and delegate.startswith("tz4") and not first.allow_tz4_delegate_enable:
+                return "tz4_delegate_disabled_by_protocol"
+
+    # DEC-019 tz5 protocol gating on manager operation source and destination/spender.
+    if source_prefix == "tz5" and not first.tz5_account_enable:
+        return "tz5_disabled_by_protocol"
     for target in (request.recipient, request.spender):
         if target and target.startswith("tz5") and not first.tz5_account_enable:
             return "tz5_disabled_by_protocol"
 
-    # DEC-019 tz4 reveal proof of possession check.
-    if (
-        (request.kind == "tezos_reveal" or request.tezos_operation_kind == "reveal")
-        and source_prefix == "tz4"
-        and first.tz4_reveal_proof_required
-    ):
-        proof = request.tezos_tz4_proof
-        if not isinstance(proof, bytes) or len(proof) != 96 or proof == b"\x00" * 96:
-            return "missing_or_invalid_tz4_proof"
+    # DEC-019 reveal proof-of-possession checks:
+    # - tz4 reveals require a non-zero 96-byte proof field (cryptographic BLS12-381 verification
+    #   runs in U025 node simulation/application, not offline).
+    # - non-BLS reveals (tz1/tz2/tz3/tz5) must not carry a reveal proof.
+    if request.kind == "tezos_reveal" or request.tezos_operation_kind == "reveal":
+        if source_prefix == "tz4" and first.tz4_reveal_proof_required:
+            proof = request.tezos_tz4_proof
+            if not isinstance(proof, bytes) or len(proof) != 96 or proof == b"\x00" * 96:
+                return "missing_or_invalid_tz4_proof"
+        elif source_prefix != "tz4" and request.tezos_tz4_proof is not None:
+            return "unexpected_reveal_proof_for_non_bls"
 
     return None
 
@@ -837,6 +899,8 @@ def evaluate_request(
             return PolicyDecision("refuse", None, "malicious_metadata")
     if request.decoded_entrypoint is not None and _has_malicious_metadata(request.decoded_entrypoint):
         return PolicyDecision("refuse", None, "malicious_metadata")
+    if request.dapp_origin is not None and _has_malicious_metadata(request.dapp_origin):
+        return PolicyDecision("refuse", None, "malicious_metadata")
 
     category = classify_request(request)
     payload_hash = hashlib.sha3_256(request.payload_bytes).digest()
@@ -977,35 +1041,67 @@ def evaluate_request(
         norm_spender = spender.lower() if context.chain_family == "evm" else spender
         spender_curated = (context.chain_id, norm_spender) in config.curated_spenders
 
-        # Determine whether grant is unlimited.
+        # Determine whether grant is unlimited and extract all bounded amounts (fail closed if missing).
         grant_amount = request.grant_amount
         batch_amounts: list[int] = []
+        malformed_batch_amount = False
         if grant_amount is None and isinstance(request.eip712_message, dict):
             for key in ("value", "amount"):
                 cand = request.eip712_message.get(key)
                 if type(cand) is int:
                     grant_amount = cand
                     break
-            details_val = request.eip712_message.get("details")
-            if grant_amount is None and isinstance(details_val, dict):
-                cand = details_val.get("amount")
-                if type(cand) is int:
-                    grant_amount = cand
-            elif isinstance(details_val, list):
-                for entry in details_val:
-                    if isinstance(entry, dict) and type(entry.get("amount")) is int:
-                        batch_amounts.append(entry["amount"])
+            for container_key in ("details", "permitted"):
+                container_val = request.eip712_message.get(container_key)
+                if grant_amount is None and isinstance(container_val, dict):
+                    cand = container_val.get("amount")
+                    if type(cand) is int:
+                        grant_amount = cand
+                        break
+                elif isinstance(container_val, list):
+                    if not container_val:
+                        malformed_batch_amount = True
+                        break
+                    for entry in container_val:
+                        if isinstance(entry, dict) and type(entry.get("amount")) is int:
+                            batch_amounts.append(entry["amount"])
+                        else:
+                            malformed_batch_amount = True
+                            break
+                    if batch_amounts or malformed_batch_amount:
+                        break
 
-        is_unlimited = request.grant_unlimited and not request.grant_revocation
-        if not request.grant_revocation and (
+        if malformed_batch_amount:
+            return PolicyDecision("refuse", category, "missing_grant_amount")
+
+        is_dai_revocation = (
+            isinstance(request.eip712_message, dict) and request.eip712_message.get("allowed") is False
+        )
+        is_revocation = request.grant_revocation or is_dai_revocation
+        is_unlimited = request.grant_unlimited and not is_revocation
+        if not is_revocation and (
             request.kind in ("spl_set_authority", "fa2_update_operators")
             or (request.kind == "nft_approval" and request.grant_unlimited)
             or (request.kind == "spl_approve" and type(grant_amount) is int and grant_amount >= SPL_U64_MAX)
             or (context.chain_family == "evm" and type(grant_amount) is int and grant_amount >= EVM_UNLIMITED_THRESHOLD)
             or (context.chain_family == "evm" and any(a >= EVM_UNLIMITED_THRESHOLD for a in batch_amounts))
             or (isinstance(request.eip712_message, dict) and request.eip712_message.get("allowed") is True)
+            or (request.eip712_primary_type == "PermitForAll")
         ):
             is_unlimited = True
+
+        # Fail closed when an amount-bearing grant omits a decoded amount.
+        requires_decoded_amount = (
+            request.kind in ("erc20_approve", "spl_approve") or is_offchain_permit
+        )
+        if (
+            requires_decoded_amount
+            and not is_revocation
+            and not is_unlimited
+            and grant_amount is None
+            and not batch_amounts
+        ):
+            return PolicyDecision("refuse", category, "missing_grant_amount")
 
         if grant_amount is not None and not _is_uint(grant_amount, UINT256_MAX):
             return PolicyDecision("refuse", category, "invalid_grant_amount")
@@ -1014,15 +1110,20 @@ def evaluate_request(
         if request.kind == "spl_approve" and grant_amount is not None and grant_amount > SPL_U64_MAX:
             return PolicyDecision("refuse", category, "amount_exceeds_spl_u64")
 
+        normalized_origin = request.dapp_origin.strip().lower() if request.dapp_origin else None
+        origin_opted_in = (
+            normalized_origin is not None
+            and (context.chain_id, normalized_origin) in config.unlimited_unknown_spender_opt_in_origins
+        )
         if is_unlimited and not spender_curated:
-            if not config.allow_unlimited_unknown_spender_for_dapp:
+            if not origin_opted_in:
                 return PolicyDecision("refuse", category, "unlimited_grant_unknown_spender")
             warnings.append("unlimited_grant")
             warnings.append("unknown_spender")
         else:
             if is_unlimited:
                 warnings.append("unlimited_grant")
-            if not spender_curated and not request.grant_revocation:
+            if not spender_curated and not is_revocation:
                 warnings.append("unknown_spender")
 
         # Validate token decimals if asset & reads are provided for a bounded token grant.
@@ -1056,7 +1157,9 @@ def evaluate_request(
         display["spender"] = spender
         display["spender_curated"] = spender_curated
         display["unlimited"] = is_unlimited
-        display["revocation"] = request.grant_revocation
+        display["revocation"] = is_revocation
+        if request.dapp_origin is not None:
+            display["dapp_origin"] = request.dapp_origin
         if grant_amount is not None:
             display["grant_amount"] = str(grant_amount)
         if batch_amounts:
@@ -1104,6 +1207,8 @@ def evaluate_request(
             display["token_verdict"] = amt_display.verdict
         else:
             display["value_units"] = str(request.value_units)
+            if request.kind == "tezos_reveal" and context.account.startswith("tz4"):
+                display["tz4_proof_verification"] = "structural_96b_and_node_simulation"
             if request.value_units > config.web_native_limit_units:
                 requires_ios = True
 

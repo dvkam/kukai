@@ -26,10 +26,15 @@ from experiments.token_amounts.policy import Asset, Read
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY_PATH = ROOT / "experiments/signing_policy/inventory.json"
+TEZOS_SYNTHETIC_PATH = ROOT / "experiments/tezos-encoding/synthetic.json"
+TEZOS_SYNTHETIC = json.loads(TEZOS_SYNTHETIC_PATH.read_text())
 
 NOW = 1_760_000_000
 REVIEWED_AT = NOW
 EXPIRES_AT = NOW + 90
+
+DAPP_ORIGIN_A = "https://app-a.example"
+DAPP_ORIGIN_B = "https://app-b.example"
 
 EVM_ACCOUNT = "0x1111111111111111111111111111111111111111"
 EVM_RECIPIENT = "0x2222222222222222222222222222222222222222"
@@ -44,12 +49,58 @@ SOL_NONCE_ACCOUNT = "Nonce11111111111111111111111111111111111111"
 SOL_FOREIGN_AUTH = "Stake11111111111111111111111111111111111111"
 SOL_CURATED_SPENDER = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
 SOL_UNKNOWN_SPENDER = "BadSpender111111111111111111111111111111111"
+SOL_INVALID_SHORT = "111111111111111111111111111111111"  # 33 '1's -> 33 zero bytes (not 32)
 
-XTZ_TZ1_SOURCE = "tz1Mk7tsCHsJdcDMxR7StU7EWSmqSh8hdcEP"
-XTZ_TZ4_SOURCE = "tz4F2fxv7s74393372583842758394827583"
-XTZ_TZ5_SOURCE = "tz5c7vUDWabv2uRKQsmdfeng6xJcUBjDVEMX"
-XTZ_TZ5_DEST = "tz5c7vUDWabv2uRKQsmdfeng6xJcUBjDVEMX"
+XTZ_TZ1_SOURCE = TEZOS_SYNTHETIC["transaction"]["source"]
+XTZ_TZ1_DEST = TEZOS_SYNTHETIC["destinations"]["tz1"]["destination"]
+XTZ_TZ4_SOURCE = "tz4FEDKB6iFtnFNpqdHdkQJ1scwLazRg9YAy"
+XTZ_TZ4_BAD_CHECKSUM = "tz4F2fxv7s74393372583842758394827583"
+XTZ_TZ5_SOURCE = TEZOS_SYNTHETIC["destinations"]["tz5"]["destination"]
+XTZ_TZ5_DEST = TEZOS_SYNTHETIC["destinations"]["tz5"]["destination"]
 XTZ_KT1_SPENDER = "KT1PWx2mnDueood7fEmfbBDKx1D9BAnnXitn"
+
+XTZ_TX_TZ1_BYTES = bytes.fromhex(TEZOS_SYNTHETIC["destinations"]["tz1"]["expected"])
+XTZ_TX_TZ5_BYTES = bytes.fromhex(TEZOS_SYNTHETIC["destinations"]["tz5"]["expected"])
+# Replace the trailing 0x00 absent-parameters flag with present + default entrypoint + Micheline Unit
+# (matches tests/check-tezos-encoding.cjs:134).
+XTZ_TX_TZ5_EXPLICIT_UNIT_BYTES = XTZ_TX_TZ5_BYTES[:-1] + bytes.fromhex("ff0000000002030b")
+XTZ_REVEAL_TZ4_BYTES = bytes.fromhex("42" * 32) + b"\x6b\x03" + b"\x44" * 20 + b"\xf4\x03\x01\xdc\x0b\x00\x03" + b"\x22" * 48
+XTZ_REVEAL_TZ1_BYTES = bytes.fromhex("42" * 32) + b"\x6b\x00" + b"\x17" * 20 + b"\xf4\x03\x01\xdc\x0b\x00\x00" + b"\x22" * 32
+
+# Faithful Solana legacy transaction message: 3-byte header + 3 account keys (32B each)
+# + 32-byte recent blockhash + 1 SystemProgram::Transfer instruction (12 bytes).
+SOL_TRANSFER_TX_BYTES = (
+    b"\x01\x00\x01"
+    + b"\x03"
+    + b"\x06" * 32
+    + b"\x07" * 32
+    + b"\x00" * 32
+    + b"\xaa" * 32
+    + b"\x01\x02\x02\x00\x01\x0c"
+    + struct.pack("<IQ", 2, 50)
+)
+SOL_SPL_APPROVE_TX_BYTES = (
+    b"\x01\x00\x01"
+    + b"\x03"
+    + b"\x06" * 32
+    + b"\x08" * 32
+    + b"\x09" * 32
+    + b"\xbb" * 32
+    + b"\x01\x02\x02\x00\x01\x09"
+    + b"\x04"
+    + struct.pack("<Q", 1_000)
+)
+SOL_SPL_SET_AUTH_TX_BYTES = (
+    b"\x01\x00\x01"
+    + b"\x03"
+    + b"\x06" * 32
+    + b"\x08" * 32
+    + b"\x09" * 32
+    + b"\xcc" * 32
+    + b"\x01\x02\x02\x00\x01\x23"
+    + b"\x06\x02\x01"
+    + b"\x55" * 32
+)
 
 BLOCK_HASH = b"\xb1" * 32
 RESULT_HASH = b"\xc2" * 32
@@ -125,6 +176,7 @@ def _xtz_proto(
     ctx: ActiveContext,
     *,
     tz5_enable: bool = False,
+    allow_tz4_delegate: bool = False,
     admitted: tuple[str, ...] = ("tz1",),
     block_hash: bytes = BLOCK_HASH,
 ) -> tuple[TezosProtocolCapabilities, TezosProtocolCapabilities]:
@@ -135,6 +187,7 @@ def _xtz_proto(
         protocol_hash="PsUshuai1234567890",
         tz5_account_enable=tz5_enable,
         tz4_reveal_proof_required=True,
+        allow_tz4_delegate_enable=allow_tz4_delegate,
         admitted_source_prefixes=admitted,
     )
     two = replace(one, provider="octez-B")
@@ -164,15 +217,668 @@ def _default_config(**overrides) -> PolicyConfig:
     return replace(base, **overrides)
 
 
+def _build_inventory_cases() -> dict[str, tuple[SigningRequest, ActiveContext, PolicyConfig]]:
+    eth_ctx = _evm_ctx("1")
+    base_ctx = _evm_ctx("8453")
+    sol_ctx = _sol_ctx()
+    xtz_ctx = _xtz_ctx(XTZ_TZ1_SOURCE)
+    tz4_ctx = _xtz_ctx(XTZ_TZ4_SOURCE)
+    tz5_ctx = _xtz_ctx(XTZ_TZ5_SOURCE)
+    cfg = _default_config()
+    opt_in_cfg = _default_config(
+        unlimited_unknown_spender_opt_in_origins=frozenset({("1", DAPP_ORIGIN_A)})
+    )
+
+    p_7702_val = b"\x04\xf8\x10eip7702-with-value"
+    p_7702 = b"\x04\xf8\x20eip7702-auth"
+    p_erc20 = b"\x02\xf8\x20erc20-approve"
+    p_nft = b"\x02\xf8\x20nft-approve-all"
+    p_base_xfer = b"\x02\xf8\x20base-transfer"
+    p_eth_xfer = b"\x02\xf8\x20eth-transfer"
+    p_unknown_call = b"\x02\xf8\x20unknown-call"
+    p_bound = b"\x02\xf8\x20erc20-approve-bound"
+    delegation_bytes = (
+        bytes.fromhex("42" * 32)
+        + b"\x6e\x00"
+        + b"\x17" * 20
+        + b"\xf4\x03\x01\xdc\x0b\x00\xff\x03"
+        + b"\x44" * 20
+    )
+
+    valid_mail = SigningRequest(
+        kind="eip712_typed_message",
+        chain_family="evm",
+        chain_id="1",
+        account=EVM_ACCOUNT,
+        payload_bytes=b"eip712-mail",
+        eip712_domain={"name": "Mail", "version": "1", "chainId": 1, "verifyingContract": EVM_RECIPIENT},
+        eip712_primary_type="Mail",
+        eip712_message={"from": EVM_ACCOUNT, "contents": "Hello"},
+    )
+    bounded_erc20 = SigningRequest(
+        kind="erc20_approve",
+        chain_family="evm",
+        chain_id="1",
+        account=EVM_ACCOUNT,
+        payload_bytes=p_erc20,
+        spender=EVM_CURATED_SPENDER,
+        grant_amount=500,
+        value_units=0,
+        simulations=_sims(eth_ctx, p_erc20),
+    )
+    unlim_erc20 = replace(bounded_erc20, spender=EVM_UNKNOWN_SPENDER, grant_amount=UINT256_MAX)
+    nft_grant = SigningRequest(
+        kind="nft_approval",
+        chain_family="evm",
+        chain_id="1",
+        account=EVM_ACCOUNT,
+        payload_bytes=p_nft,
+        spender=EVM_UNKNOWN_SPENDER,
+        grant_unlimited=True,
+        simulations=_sims(eth_ctx, p_nft),
+    )
+    sol_ordinary = SigningRequest(
+        kind="native_transfer",
+        chain_family="solana",
+        chain_id="solana-mainnet",
+        account=SOL_ACCOUNT,
+        payload_bytes=SOL_TRANSFER_TX_BYTES,
+        recipient=SOL_RECIPIENT,
+        value_units=50,
+        simulations=_sims(sol_ctx, SOL_TRANSFER_TX_BYTES),
+    )
+    sol_durable_ok = replace(
+        sol_ordinary,
+        solana_durable_nonce=True,
+        solana_nonce_account=SOL_NONCE_ACCOUNT,
+        solana_nonce_authority=SOL_ACCOUNT,
+    )
+    spl_ok = SigningRequest(
+        kind="spl_approve",
+        chain_family="solana",
+        chain_id="solana-mainnet",
+        account=SOL_ACCOUNT,
+        payload_bytes=SOL_SPL_APPROVE_TX_BYTES,
+        spender=SOL_CURATED_SPENDER,
+        grant_amount=1_000,
+        simulations=_sims(sol_ctx, SOL_SPL_APPROVE_TX_BYTES),
+    )
+    xtz_tz5_req = SigningRequest(
+        kind="native_transfer",
+        chain_family="tezos",
+        chain_id=xtz_ctx.chain_id,
+        account=XTZ_TZ1_SOURCE,
+        payload_bytes=XTZ_TX_TZ5_BYTES,
+        recipient=XTZ_TZ5_DEST,
+        value_units=10,
+        tezos_protocol_reads=_xtz_proto(xtz_ctx, tz5_enable=False),
+        simulations=_sims(xtz_ctx, XTZ_TX_TZ5_BYTES),
+    )
+    tz4_reveal_missing = SigningRequest(
+        kind="tezos_reveal",
+        chain_family="tezos",
+        chain_id=tz4_ctx.chain_id,
+        account=XTZ_TZ4_SOURCE,
+        payload_bytes=XTZ_REVEAL_TZ4_BYTES,
+        tezos_operation_kind="reveal",
+        tezos_tz4_proof=b"\x00" * 96,
+        tezos_protocol_reads=_xtz_proto(tz4_ctx, admitted=("tz1", "tz4")),
+        simulations=_sims(tz4_ctx, XTZ_REVEAL_TZ4_BYTES),
+    )
+    eth_xfer = SigningRequest(
+        kind="native_transfer",
+        chain_family="evm",
+        chain_id="1",
+        account=EVM_ACCOUNT,
+        payload_bytes=p_eth_xfer,
+        recipient=EVM_RECIPIENT,
+        value_units=10,
+        simulations=_sims(eth_ctx, p_eth_xfer),
+    )
+    s1, s2 = _sims(eth_ctx, p_eth_xfer)
+    p1, p2 = _xtz_proto(xtz_ctx, tz5_enable=True)
+    unknown_call = SigningRequest(
+        kind="unknown_contract_call",
+        chain_family="evm",
+        chain_id="1",
+        account=EVM_ACCOUNT,
+        payload_bytes=p_unknown_call,
+        recipient=EVM_RECIPIENT,
+        value_units=25,
+        decoded_entrypoint="deposit()",
+        simulations=None,
+    )
+    asset = Asset("1", EVM_CURATED_SPENDER, "0", "ERC-20")
+
+    return {
+        "PRECEDENCE-01": (
+            SigningRequest(
+                kind="native_transfer",
+                chain_family="evm",
+                chain_id="1",
+                account=EVM_ACCOUNT,
+                payload_bytes=p_7702_val,
+                recipient=EVM_RECIPIENT,
+                value_units=10,
+                eip7702_authorizations=((1, EVM_CURATED_DELEGATE),),
+                simulations=_sims(eth_ctx, p_7702_val),
+            ),
+            eth_ctx,
+            cfg,
+        ),
+        "PRECEDENCE-02": (
+            SigningRequest(
+                kind="eip712_typed_message",
+                chain_family="evm",
+                chain_id="1",
+                account=EVM_ACCOUNT,
+                payload_bytes=b"eip712-disguised-permit",
+                eip712_domain={"name": "Token", "version": "1", "chainId": 1, "verifyingContract": EVM_RECIPIENT},
+                eip712_primary_type="OrderAuthorization",
+                eip712_message={
+                    "owner": EVM_ACCOUNT,
+                    "spender": EVM_UNKNOWN_SPENDER,
+                    "value": UINT256_MAX,
+                    "nonce": 0,
+                    "deadline": NOW + 3600,
+                },
+            ),
+            eth_ctx,
+            cfg,
+        ),
+        "EIP712-01": (valid_mail, eth_ctx, cfg),
+        "EIP712-02": (
+            replace(valid_mail, eip712_domain={"name": "Mail", "version": "1", "chainId": 8453, "verifyingContract": EVM_RECIPIENT}),
+            eth_ctx,
+            cfg,
+        ),
+        "EIP712-03": (
+            replace(valid_mail, eip712_domain={"name": "Safe\u202eEvil", "version": "1", "chainId": 1, "verifyingContract": EVM_RECIPIENT}),
+            eth_ctx,
+            cfg,
+        ),
+        "GRANT-01": (bounded_erc20, eth_ctx, cfg),
+        "GRANT-02": (unlim_erc20, eth_ctx, cfg),
+        "GRANT-03": (replace(unlim_erc20, dapp_origin=DAPP_ORIGIN_A), eth_ctx, opt_in_cfg),
+        "GRANT-04": (nft_grant, eth_ctx, cfg),
+        "GRANT-05": (replace(nft_grant, grant_unlimited=False, grant_revocation=True), eth_ctx, cfg),
+        "GRANT-06": (
+            SigningRequest(
+                kind="eip712_permit",
+                chain_family="evm",
+                chain_id="8453",
+                account=EVM_ACCOUNT,
+                payload_bytes=b"permit2-batch",
+                eip712_domain={"name": "Permit2", "chainId": 8453, "verifyingContract": EVM_RECIPIENT},
+                eip712_primary_type="PermitBatch",
+                eip712_message={
+                    "spender": EVM_UNKNOWN_SPENDER,
+                    "details": [{"token": EVM_RECIPIENT, "amount": UINT256_MAX, "expiration": NOW + 3600}],
+                },
+            ),
+            base_ctx,
+            cfg,
+        ),
+        "GRANT-07": (
+            SigningRequest(
+                kind="eip712_permit",
+                chain_family="evm",
+                chain_id="8453",
+                account=EVM_ACCOUNT,
+                payload_bytes=b"permit-bounded",
+                eip712_domain={"name": "USDC", "version": "2", "chainId": 8453, "verifyingContract": EVM_RECIPIENT},
+                eip712_primary_type="Permit",
+                eip712_message={
+                    "owner": EVM_ACCOUNT,
+                    "spender": EVM_CURATED_SPENDER,
+                    "value": 1_000_000,
+                    "nonce": 1,
+                    "deadline": NOW + 600,
+                },
+            ),
+            base_ctx,
+            cfg,
+        ),
+        "GRANT-08": (
+            SigningRequest(
+                kind="eip712_permit",
+                chain_family="evm",
+                chain_id="8453",
+                account=EVM_ACCOUNT,
+                payload_bytes=b"permit2-transfer-from",
+                eip712_domain={"name": "Permit2", "chainId": 8453, "verifyingContract": EVM_RECIPIENT},
+                eip712_primary_type="PermitTransferFrom",
+                eip712_message={
+                    "permitted": {"token": EVM_RECIPIENT, "amount": UINT256_MAX},
+                    "spender": EVM_UNKNOWN_SPENDER,
+                    "nonce": 1,
+                    "deadline": NOW + 3600,
+                },
+            ),
+            base_ctx,
+            cfg,
+        ),
+        "GRANT-09": (
+            SigningRequest(
+                kind="eip712_permit",
+                chain_family="evm",
+                chain_id="8453",
+                account=EVM_ACCOUNT,
+                payload_bytes=b"permit2-batch-transfer-from",
+                eip712_domain={"name": "Permit2", "chainId": 8453, "verifyingContract": EVM_RECIPIENT},
+                eip712_primary_type="PermitBatchTransferFrom",
+                eip712_message={
+                    "permitted": [
+                        {"token": EVM_RECIPIENT, "amount": 100},
+                        {"token": EVM_CURATED_SPENDER, "amount": UINT256_MAX},
+                    ],
+                    "spender": EVM_UNKNOWN_SPENDER,
+                    "nonce": 4,
+                    "deadline": NOW + 3600,
+                },
+            ),
+            base_ctx,
+            cfg,
+        ),
+        "GRANT-10": (
+            SigningRequest(
+                kind="eip712_typed_message",
+                chain_family="evm",
+                chain_id="1",
+                account=EVM_ACCOUNT,
+                payload_bytes=b"renamed-permit2-permitted",
+                eip712_domain={"name": "CustomRouter", "chainId": 1, "verifyingContract": EVM_RECIPIENT},
+                eip712_primary_type="SwapIntent",
+                eip712_message={
+                    "permitted": {"token": EVM_RECIPIENT, "amount": UINT256_MAX},
+                    "spender": EVM_UNKNOWN_SPENDER,
+                    "nonce": 5,
+                    "deadline": NOW + 3600,
+                },
+            ),
+            eth_ctx,
+            cfg,
+        ),
+        "GRANT-11": (replace(bounded_erc20, grant_amount=None), eth_ctx, cfg),
+        "GRANT-12": (replace(unlim_erc20, dapp_origin=DAPP_ORIGIN_B), eth_ctx, opt_in_cfg),
+        "EIP7702-01": (
+            SigningRequest(
+                kind="eip7702_authorization",
+                chain_family="evm",
+                chain_id="1",
+                account=EVM_ACCOUNT,
+                payload_bytes=p_7702,
+                eip7702_authorizations=((1, EVM_CURATED_DELEGATE),),
+                simulations=_sims(eth_ctx, p_7702),
+            ),
+            eth_ctx,
+            cfg,
+        ),
+        "EIP7702-02": (
+            SigningRequest(
+                kind="eip7702_authorization",
+                chain_family="evm",
+                chain_id="1",
+                account=EVM_ACCOUNT,
+                payload_bytes=p_7702,
+                eip7702_authorizations=((0, EVM_CURATED_DELEGATE),),
+                simulations=_sims(eth_ctx, p_7702),
+            ),
+            eth_ctx,
+            cfg,
+        ),
+        "EIP7702-03": (
+            SigningRequest(
+                kind="eip7702_authorization",
+                chain_family="evm",
+                chain_id="8453",
+                account=EVM_ACCOUNT,
+                payload_bytes=p_7702,
+                eip7702_authorizations=((8453, EVM_UNKNOWN_DELEGATE),),
+                simulations=_sims(base_ctx, p_7702),
+            ),
+            base_ctx,
+            cfg,
+        ),
+        "EIP7702-04": (
+            SigningRequest(
+                kind="eip7702_authorization",
+                chain_family="evm",
+                chain_id="8453",
+                account=EVM_ACCOUNT,
+                payload_bytes=p_7702,
+                eip7702_authorizations=((8453, ZERO_EVM_ADDRESS),),
+                simulations=_sims(base_ctx, p_7702),
+            ),
+            base_ctx,
+            cfg,
+        ),
+        "EVM-AMBIGUITY-01": (
+            SigningRequest(
+                kind="native_transfer",
+                chain_family="evm",
+                chain_id="8453",
+                account=EVM_ACCOUNT,
+                payload_bytes=p_base_xfer,
+                recipient=EVM_RECIPIENT,
+                value_units=10,
+                simulations=_sims(base_ctx, p_base_xfer),
+            ),
+            base_ctx,
+            cfg,
+        ),
+        "EVM-AMBIGUITY-02": (
+            SigningRequest(
+                kind="native_transfer",
+                chain_family="evm",
+                chain_id="8453",
+                account=EVM_ACCOUNT,
+                payload_bytes=p_base_xfer,
+                recipient=EVM_RECIPIENT,
+                value_units=10,
+                simulations=_sims(base_ctx, p_base_xfer),
+            ),
+            eth_ctx,
+            cfg,
+        ),
+        "SOL-01": (sol_ordinary, sol_ctx, cfg),
+        "SOL-02": (sol_durable_ok, sol_ctx, cfg),
+        "SOL-03": (replace(sol_durable_ok, solana_nonce_authority=SOL_FOREIGN_AUTH), sol_ctx, cfg),
+        "SOL-04": (spl_ok, sol_ctx, cfg),
+        "SOL-05": (replace(spl_ok, spender=SOL_UNKNOWN_SPENDER, grant_amount=SPL_U64_MAX), sol_ctx, cfg),
+        "SOL-06": (
+            SigningRequest(
+                kind="spl_set_authority",
+                chain_family="solana",
+                chain_id="solana-mainnet",
+                account=SOL_ACCOUNT,
+                payload_bytes=SOL_SPL_SET_AUTH_TX_BYTES,
+                spender=SOL_UNKNOWN_SPENDER,
+                simulations=_sims(sol_ctx, SOL_SPL_SET_AUTH_TX_BYTES),
+            ),
+            sol_ctx,
+            cfg,
+        ),
+        "SOL-07": (replace(sol_ordinary, recipient=SOL_INVALID_SHORT), sol_ctx, cfg),
+        "XTZ-01": (xtz_tz5_req, xtz_ctx, cfg),
+        "XTZ-02": (replace(xtz_tz5_req, tezos_protocol_reads=_xtz_proto(xtz_ctx, tz5_enable=True)), xtz_ctx, cfg),
+        "XTZ-03": (tz4_reveal_missing, tz4_ctx, cfg),
+        "XTZ-04": (replace(tz4_reveal_missing, tezos_tz4_proof=b"\xab" * 96), tz4_ctx, cfg),
+        "XTZ-05": (
+            SigningRequest(
+                kind="native_transfer",
+                chain_family="tezos",
+                chain_id=tz5_ctx.chain_id,
+                account=XTZ_TZ5_SOURCE,
+                payload_bytes=XTZ_TX_TZ1_BYTES,
+                recipient=XTZ_TZ1_DEST,
+                value_units=10,
+                tezos_protocol_reads=_xtz_proto(tz5_ctx, tz5_enable=True, admitted=("tz1",)),
+                simulations=_sims(tz5_ctx, XTZ_TX_TZ1_BYTES),
+            ),
+            tz5_ctx,
+            cfg,
+        ),
+        "XTZ-06": (
+            SigningRequest(
+                kind="fa2_update_operators",
+                chain_family="tezos",
+                chain_id=xtz_ctx.chain_id,
+                account=XTZ_TZ1_SOURCE,
+                payload_bytes=XTZ_TX_TZ1_BYTES,
+                spender=XTZ_KT1_SPENDER,
+                tezos_protocol_reads=_xtz_proto(xtz_ctx),
+                simulations=_sims(xtz_ctx, XTZ_TX_TZ1_BYTES),
+            ),
+            xtz_ctx,
+            cfg,
+        ),
+        "XTZ-07": (
+            replace(xtz_tz5_req, tezos_protocol_reads=(p1, replace(p2, tz5_account_enable=False))),
+            xtz_ctx,
+            cfg,
+        ),
+        "XTZ-08": (
+            SigningRequest(
+                kind="native_transfer",
+                chain_family="tezos",
+                chain_id=tz5_ctx.chain_id,
+                account=XTZ_TZ5_SOURCE,
+                payload_bytes=XTZ_TX_TZ1_BYTES,
+                recipient=XTZ_TZ1_DEST,
+                value_units=10,
+                tezos_protocol_reads=_xtz_proto(tz5_ctx, tz5_enable=False, admitted=("tz1", "tz5")),
+                simulations=_sims(tz5_ctx, XTZ_TX_TZ1_BYTES),
+            ),
+            tz5_ctx,
+            cfg,
+        ),
+        "XTZ-09": (
+            SigningRequest(
+                kind="tezos_delegation",
+                chain_family="tezos",
+                chain_id=xtz_ctx.chain_id,
+                account=XTZ_TZ1_SOURCE,
+                payload_bytes=delegation_bytes,
+                spender=XTZ_TZ4_SOURCE,
+                tezos_operation_kind="delegation",
+                tezos_protocol_reads=_xtz_proto(xtz_ctx, allow_tz4_delegate=False),
+                simulations=_sims(xtz_ctx, delegation_bytes),
+            ),
+            xtz_ctx,
+            cfg,
+        ),
+        "XTZ-10": (
+            SigningRequest(
+                kind="tezos_delegation",
+                chain_family="tezos",
+                chain_id=xtz_ctx.chain_id,
+                account=XTZ_TZ1_SOURCE,
+                payload_bytes=delegation_bytes,
+                spender=XTZ_TZ5_DEST,
+                tezos_operation_kind="delegation",
+                tezos_protocol_reads=_xtz_proto(xtz_ctx, tz5_enable=True),
+                simulations=_sims(xtz_ctx, delegation_bytes),
+            ),
+            xtz_ctx,
+            cfg,
+        ),
+        "XTZ-11": (
+            SigningRequest(
+                kind="tezos_reveal",
+                chain_family="tezos",
+                chain_id=xtz_ctx.chain_id,
+                account=XTZ_TZ1_SOURCE,
+                payload_bytes=XTZ_REVEAL_TZ1_BYTES,
+                tezos_operation_kind="reveal",
+                tezos_tz4_proof=b"\xab" * 96,
+                tezos_protocol_reads=_xtz_proto(xtz_ctx),
+                simulations=_sims(xtz_ctx, XTZ_REVEAL_TZ1_BYTES),
+            ),
+            xtz_ctx,
+            cfg,
+        ),
+        "XTZ-12": (
+            replace(tz4_reveal_missing, account=XTZ_TZ4_BAD_CHECKSUM, tezos_tz4_proof=b"\xab" * 96),
+            _xtz_ctx(XTZ_TZ4_BAD_CHECKSUM),
+            cfg,
+        ),
+        "SIM-01": (replace(eth_xfer, simulations=_sims(eth_ctx, p_eth_xfer, status="failed")), eth_ctx, cfg),
+        "SIM-02": (replace(eth_xfer, simulations=_sims(eth_ctx, p_eth_xfer, simulated_at=NOW - 31)), eth_ctx, cfg),
+        "SIM-03": (replace(eth_xfer, simulations=(s1, replace(s2, result_hash=b"\xff" * 32))), eth_ctx, cfg),
+        "SIM-04": (replace(eth_xfer, simulations=_sims(eth_ctx, p_eth_xfer, state_changed=True)), eth_ctx, cfg),
+        "SIM-05": (unknown_call, eth_ctx, cfg),
+        "SIM-06": (unknown_call, eth_ctx, _default_config(no_simulation_native_limit_units=50)),
+        "ARB-01": (
+            SigningRequest(
+                kind="arbitrary_payload",
+                chain_family="evm",
+                chain_id="1",
+                account=EVM_ACCOUNT,
+                payload_bytes=b"Sign in to Kukai on 2026-12-20",
+                arbitrary_scheme="evm_personal_sign",
+            ),
+            eth_ctx,
+            cfg,
+        ),
+        "ARB-02": (
+            SigningRequest(
+                kind="arbitrary_payload",
+                chain_family="evm",
+                chain_id="1",
+                account=EVM_ACCOUNT,
+                payload_bytes=b"\xaa" * 32,
+                arbitrary_scheme="evm_personal_sign",
+            ),
+            eth_ctx,
+            cfg,
+        ),
+        "ARB-03": (
+            SigningRequest(
+                kind="arbitrary_payload",
+                chain_family="evm",
+                chain_id="1",
+                account=EVM_ACCOUNT,
+                payload_bytes=b"\x02\xf8\x40" + b"\x01" * 64,
+                arbitrary_scheme="evm_personal_sign",
+            ),
+            eth_ctx,
+            cfg,
+        ),
+        "ARB-04": (
+            SigningRequest(
+                kind="arbitrary_payload",
+                chain_family="tezos",
+                chain_id=xtz_ctx.chain_id,
+                account=XTZ_TZ1_SOURCE,
+                payload_bytes=b"\x05\x01\x00\x00\x00\x05hello",
+                arbitrary_scheme="tezos_micheline",
+            ),
+            xtz_ctx,
+            cfg,
+        ),
+        "ARB-05": (
+            SigningRequest(
+                kind="arbitrary_payload",
+                chain_family="tezos",
+                chain_id=xtz_ctx.chain_id,
+                account=XTZ_TZ1_SOURCE,
+                payload_bytes=b"\x03" + b"\x42" * 40,
+                arbitrary_scheme="tezos_micheline",
+            ),
+            xtz_ctx,
+            cfg,
+        ),
+        "ARB-06": (
+            SigningRequest(
+                kind="arbitrary_payload",
+                chain_family="solana",
+                chain_id="solana-mainnet",
+                account=SOL_ACCOUNT,
+                payload_bytes=b"\xffsolana offchain\x00\x00\x05\x00hello",
+                arbitrary_scheme="solana_sign_message",
+            ),
+            sol_ctx,
+            cfg,
+        ),
+        "ARB-07": (
+            SigningRequest(
+                kind="arbitrary_payload",
+                chain_family="solana",
+                chain_id="solana-mainnet",
+                account=SOL_ACCOUNT,
+                payload_bytes=b"\x80\x01\x00\x01\x02" + b"\x11" * 96,
+                arbitrary_scheme="solana_sign_message",
+            ),
+            sol_ctx,
+            cfg,
+        ),
+        "ARB-08": (
+            SigningRequest(
+                kind="arbitrary_payload",
+                chain_family="tezos",
+                chain_id=xtz_ctx.chain_id,
+                account=XTZ_TZ1_SOURCE,
+                payload_bytes=b"\x42" * 32 + b"\x72\x00" + b"\x17" * 52,
+                arbitrary_scheme="tezos_micheline",
+            ),
+            xtz_ctx,
+            cfg,
+        ),
+        "META-01": (
+            replace(
+                eth_xfer,
+                name_resolution_reads=(
+                    NameResolutionRead("ens-A", "alice.eth", EVM_UNKNOWN_SPENDER, "1"),
+                    NameResolutionRead("ens-B", "alice.eth", EVM_UNKNOWN_SPENDER, "1"),
+                ),
+            ),
+            eth_ctx,
+            cfg,
+        ),
+        "META-02": (
+            SigningRequest(
+                kind="token_transfer",
+                chain_family="evm",
+                chain_id="1",
+                account=EVM_ACCOUNT,
+                payload_bytes=p_eth_xfer,
+                recipient=EVM_RECIPIENT,
+                value_units=100,
+                asset=asset,
+                token_block="block-1",
+                token_reads=(
+                    Read("node-A", asset, "block-1", "onchain", 6),
+                    Read("node-B", asset, "block-1", "onchain", 18),
+                ),
+                simulations=_sims(eth_ctx, p_eth_xfer),
+            ),
+            eth_ctx,
+            cfg,
+        ),
+        "BIND-01": (
+            SigningRequest(
+                kind="erc20_approve",
+                chain_family="evm",
+                chain_id="1",
+                account=EVM_ACCOUNT,
+                payload_bytes=p_bound,
+                spender=EVM_CURATED_SPENDER,
+                grant_amount=500,
+                simulations=_sims(eth_ctx, p_bound),
+            ),
+            eth_ctx,
+            cfg,
+        ),
+    }
+
+
 class SigningPolicyConformanceTests(unittest.TestCase):
     def test_inventory_schema_and_case_uniqueness(self):
         inventory = json.loads(INVENTORY_PATH.read_text())
         self.assertEqual(inventory["policy_domain"], "kukai-signing-policy-v1")
         ids = [case["id"] for case in inventory["cases"]]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertGreaterEqual(len(ids), 45)
+        self.assertGreaterEqual(len(ids), 59)
         chains = {case["chain"] for case in inventory["cases"]}
         self.assertEqual(chains, {"ethereum", "base", "solana", "tezos"})
+
+    def test_inventory_cases_execute_and_match_expectations(self):
+        inventory = json.loads(INVENTORY_PATH.read_text())
+        cases_by_id = _build_inventory_cases()
+        inventory_ids = [case["id"] for case in inventory["cases"]]
+        self.assertEqual(set(cases_by_id.keys()), set(inventory_ids))
+
+        for case in inventory["cases"]:
+            case_id = case["id"]
+            req, ctx, cfg = cases_by_id[case_id]
+            dec = evaluate_request(req, ctx, cfg, now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+            with self.subTest(case_id=case_id):
+                self.assertEqual(dec.verdict, case["expected_verdict"])
+                if "expected_reason" in case:
+                    self.assertEqual(dec.reason, case["expected_reason"])
+                if "requires_ios" in case:
+                    self.assertEqual(dec.requires_ios, case["requires_ios"])
 
     def test_policy_precedence_for_overlapping_requests(self):
         # PRECEDENCE-01: EIP-7702 authorization overrides transfer classification.
@@ -282,11 +988,15 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         self.assertEqual(dec2.verdict, "refuse")
         self.assertEqual(dec2.reason, "unlimited_grant_unknown_spender")
 
-        # GRANT-03: Allowed with warnings + iOS when per-dApp opt-in is enabled.
+        # GRANT-03: Allowed with warnings + iOS when per-dApp opt-in is enabled for this origin & chain.
+        unlim_origin_a = replace(unlim, dapp_origin=DAPP_ORIGIN_A)
+        opt_in_cfg = _default_config(
+            unlimited_unknown_spender_opt_in_origins=frozenset({("1", DAPP_ORIGIN_A)})
+        )
         dec3 = evaluate_request(
-            unlim,
+            unlim_origin_a,
             ctx,
-            _default_config(allow_unlimited_unknown_spender_for_dapp=True),
+            opt_in_cfg,
             now=NOW,
             reviewed_at=REVIEWED_AT,
             expires_at=EXPIRES_AT,
@@ -295,6 +1005,35 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         self.assertTrue(dec3.requires_ios)
         self.assertIn("unlimited_grant", dec3.warnings)
         self.assertIn("unknown_spender", dec3.warnings)
+        self.assertEqual(dec3.display["dapp_origin"], DAPP_ORIGIN_A)
+
+        # GRANT-12: Opt-in for origin A on Ethereum does NOT allow origin B or Base or missing origin.
+        for bad_req, bad_ctx in (
+            (replace(unlim, dapp_origin=DAPP_ORIGIN_B), ctx),
+            (replace(unlim, dapp_origin=None), ctx),
+            (
+                replace(
+                    unlim,
+                    chain_id="8453",
+                    dapp_origin=DAPP_ORIGIN_A,
+                    simulations=_sims(_evm_ctx("8453"), payload),
+                ),
+                _evm_ctx("8453"),
+            ),
+        ):
+            dec_other = evaluate_request(
+                bad_req, bad_ctx, opt_in_cfg, now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT
+            )
+            self.assertEqual(dec_other.verdict, "refuse")
+            self.assertEqual(dec_other.reason, "unlimited_grant_unknown_spender")
+
+        # GRANT-11: Plain erc20_approve with missing/undecoded grant_amount fails closed.
+        missing_amt = replace(bounded, grant_amount=None)
+        dec_missing_amt = evaluate_request(
+            missing_amt, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT
+        )
+        self.assertEqual(dec_missing_amt.verdict, "refuse")
+        self.assertEqual(dec_missing_amt.reason, "missing_grant_amount")
 
         # GRANT-04: NFT setApprovalForAll(true) to unknown spender refuses.
         nft_grant = SigningRequest(
@@ -373,6 +1112,98 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         self.assertEqual(dec_batch.verdict, "allow")
         self.assertEqual(dec_batch.display["grant_batch_amounts"], ["250", "750"])
 
+        # GRANT-08: Permit2 PermitTransferFrom with canonical `permitted` dict refuses unlimited unknown spender
+        # and displays bounded amount when curated.
+        permit2_xfer_unlim = SigningRequest(
+            kind="eip712_permit",
+            chain_family="evm",
+            chain_id="8453",
+            account=EVM_ACCOUNT,
+            payload_bytes=b"permit2-transfer-from",
+            eip712_domain={"name": "Permit2", "chainId": 8453, "verifyingContract": EVM_RECIPIENT},
+            eip712_primary_type="PermitTransferFrom",
+            eip712_message={
+                "permitted": {"token": EVM_RECIPIENT, "amount": UINT256_MAX},
+                "spender": EVM_UNKNOWN_SPENDER,
+                "nonce": 1,
+                "deadline": NOW + 3600,
+            },
+        )
+        dec8 = evaluate_request(permit2_xfer_unlim, base_ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+        self.assertEqual(dec8.verdict, "refuse")
+        self.assertEqual(dec8.reason, "unlimited_grant_unknown_spender")
+
+        permit2_xfer_bounded = replace(
+            permit2_xfer_unlim,
+            eip712_message={
+                "permitted": {"token": EVM_RECIPIENT, "amount": 42_000},
+                "spender": EVM_CURATED_SPENDER,
+                "nonce": 2,
+                "deadline": NOW + 3600,
+            },
+        )
+        dec8_ok = evaluate_request(permit2_xfer_bounded, base_ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+        self.assertEqual(dec8_ok.verdict, "allow")
+        self.assertEqual(dec8_ok.display["grant_amount"], "42000")
+
+        # PermitTransferFrom with missing amount in `permitted` fails closed.
+        permit2_xfer_missing = replace(
+            permit2_xfer_unlim,
+            eip712_message={
+                "permitted": {"token": EVM_RECIPIENT},
+                "spender": EVM_CURATED_SPENDER,
+                "nonce": 3,
+                "deadline": NOW + 3600,
+            },
+        )
+        dec8_miss = evaluate_request(permit2_xfer_missing, base_ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+        self.assertEqual(dec8_miss.verdict, "refuse")
+        self.assertEqual(dec8_miss.reason, "missing_grant_amount")
+
+        # GRANT-09: Permit2 PermitBatchTransferFrom with canonical `permitted` list refuses unlimited unknown spender.
+        permit2_batch_xfer = SigningRequest(
+            kind="eip712_permit",
+            chain_family="evm",
+            chain_id="8453",
+            account=EVM_ACCOUNT,
+            payload_bytes=b"permit2-batch-transfer-from",
+            eip712_domain={"name": "Permit2", "chainId": 8453, "verifyingContract": EVM_RECIPIENT},
+            eip712_primary_type="PermitBatchTransferFrom",
+            eip712_message={
+                "permitted": [
+                    {"token": EVM_RECIPIENT, "amount": 100},
+                    {"token": EVM_CURATED_SPENDER, "amount": UINT256_MAX},
+                ],
+                "spender": EVM_UNKNOWN_SPENDER,
+                "nonce": 4,
+                "deadline": NOW + 3600,
+            },
+        )
+        dec9 = evaluate_request(permit2_batch_xfer, base_ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+        self.assertEqual(dec9.verdict, "refuse")
+        self.assertEqual(dec9.reason, "unlimited_grant_unknown_spender")
+
+        # GRANT-10: Renamed primaryType carrying Permit2 `permitted` still promotes to grant and refuses.
+        renamed_permit2 = SigningRequest(
+            kind="eip712_typed_message",
+            chain_family="evm",
+            chain_id="1",
+            account=EVM_ACCOUNT,
+            payload_bytes=b"renamed-permit2-permitted",
+            eip712_domain={"name": "CustomRouter", "chainId": 1, "verifyingContract": EVM_RECIPIENT},
+            eip712_primary_type="SwapIntent",
+            eip712_message={
+                "permitted": {"token": EVM_RECIPIENT, "amount": UINT256_MAX},
+                "spender": EVM_UNKNOWN_SPENDER,
+                "nonce": 5,
+                "deadline": NOW + 3600,
+            },
+        )
+        self.assertEqual(classify_request(renamed_permit2), "grant")
+        dec10 = evaluate_request(renamed_permit2, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+        self.assertEqual(dec10.verdict, "refuse")
+        self.assertEqual(dec10.reason, "unlimited_grant_unknown_spender")
+
     def test_eip7702_authorizations(self):
         eth_ctx = _evm_ctx("1")
         base_ctx = _evm_ctx("8453")
@@ -447,7 +1278,7 @@ class SigningPolicyConformanceTests(unittest.TestCase):
 
     def test_solana_ordinary_durable_nonce_and_spl_approvals(self):
         ctx = _sol_ctx()
-        payload = b"solana-tx-bytes"
+        payload = SOL_TRANSFER_TX_BYTES
 
         # SOL-01: Ordinary SOL transfer allowed.
         ordinary = SigningRequest(
@@ -489,10 +1320,10 @@ class SigningPolicyConformanceTests(unittest.TestCase):
             chain_family="solana",
             chain_id="solana-mainnet",
             account=SOL_ACCOUNT,
-            payload_bytes=b"spl-approve-bytes",
+            payload_bytes=SOL_SPL_APPROVE_TX_BYTES,
             spender=SOL_CURATED_SPENDER,
             grant_amount=1_000,
-            simulations=_sims(ctx, b"spl-approve-bytes"),
+            simulations=_sims(ctx, SOL_SPL_APPROVE_TX_BYTES),
         )
         dec4 = evaluate_request(spl_ok, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
         self.assertEqual(dec4.verdict, "allow")
@@ -510,17 +1341,23 @@ class SigningPolicyConformanceTests(unittest.TestCase):
             chain_family="solana",
             chain_id="solana-mainnet",
             account=SOL_ACCOUNT,
-            payload_bytes=b"spl-set-auth",
+            payload_bytes=SOL_SPL_SET_AUTH_TX_BYTES,
             spender=SOL_UNKNOWN_SPENDER,
-            simulations=_sims(ctx, b"spl-set-auth"),
+            simulations=_sims(ctx, SOL_SPL_SET_AUTH_TX_BYTES),
         )
         dec6 = evaluate_request(spl_auth, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
         self.assertEqual(dec6.verdict, "refuse")
         self.assertEqual(dec6.reason, "unlimited_grant_unknown_spender")
 
+        # SOL-07: Base58 string that does not decode to 32 bytes is refused.
+        bad_sol_dest = replace(ordinary, recipient=SOL_INVALID_SHORT)
+        dec7 = evaluate_request(bad_sol_dest, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+        self.assertEqual(dec7.verdict, "refuse")
+        self.assertEqual(dec7.reason, "invalid_recipient_address")
+
     def test_tezos_protocol_gating_and_original_bytes_binding(self):
         ctx = _xtz_ctx(XTZ_TZ1_SOURCE)
-        payload = b"\x42" * 32 + b"\x6c" + b"\x17" * 53
+        payload = XTZ_TX_TZ5_BYTES
 
         # XTZ-01: tz1 -> tz5 refused when tz5_account_enable is False.
         req_tz5 = SigningRequest(
@@ -543,19 +1380,19 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         dec2 = evaluate_request(req_tz5_ok, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
         self.assertEqual(dec2.verdict, "allow")
 
-        # XTZ-03 & XTZ-04: tz4 reveal requires non-zero 96-byte proof of possession.
+        # XTZ-03 & XTZ-04: tz4 reveal requires non-zero 96-byte proof field offline while cryptographic
+        # BLS12-381 verification runs in the agreed two-provider U025 node simulation.
         tz4_ctx = _xtz_ctx(XTZ_TZ4_SOURCE)
-        reveal_bytes = b"\x42" * 32 + b"\x6b" + b"\x22" * 60
         reveal_missing = SigningRequest(
             kind="tezos_reveal",
             chain_family="tezos",
             chain_id=tz4_ctx.chain_id,
             account=XTZ_TZ4_SOURCE,
-            payload_bytes=reveal_bytes,
+            payload_bytes=XTZ_REVEAL_TZ4_BYTES,
             tezos_operation_kind="reveal",
             tezos_tz4_proof=b"\x00" * 96,
             tezos_protocol_reads=_xtz_proto(tz4_ctx, admitted=("tz1", "tz4")),
-            simulations=_sims(tz4_ctx, reveal_bytes),
+            simulations=_sims(tz4_ctx, XTZ_REVEAL_TZ4_BYTES),
         )
         dec3 = evaluate_request(reveal_missing, tz4_ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
         self.assertEqual(dec3.verdict, "refuse")
@@ -564,6 +1401,7 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         reveal_ok = replace(reveal_missing, tezos_tz4_proof=b"\xab" * 96)
         dec4 = evaluate_request(reveal_ok, tz4_ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
         self.assertEqual(dec4.verdict, "allow")
+        self.assertEqual(dec4.display["tz4_proof_verification"], "structural_96b_and_node_simulation")
 
         # XTZ-05: Unadmitted tz5 owned source refused (DEC-027).
         tz5_ctx = _xtz_ctx(XTZ_TZ5_SOURCE)
@@ -572,15 +1410,90 @@ class SigningPolicyConformanceTests(unittest.TestCase):
             chain_family="tezos",
             chain_id=tz5_ctx.chain_id,
             account=XTZ_TZ5_SOURCE,
-            payload_bytes=payload,
-            recipient=XTZ_TZ1_SOURCE,
+            payload_bytes=XTZ_TX_TZ1_BYTES,
+            recipient=XTZ_TZ1_DEST,
             value_units=10,
             tezos_protocol_reads=_xtz_proto(tz5_ctx, tz5_enable=True, admitted=("tz1",)),
-            simulations=_sims(tz5_ctx, payload),
+            simulations=_sims(tz5_ctx, XTZ_TX_TZ1_BYTES),
         )
         dec5 = evaluate_request(tz5_src_req, tz5_ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
         self.assertEqual(dec5.verdict, "refuse")
         self.assertEqual(dec5.reason, "unadmitted_tezos_source_type")
+
+        # XTZ-08: Admitted tz5 source is still gated by tz5_account_enable (U025 validate.ml).
+        tz5_src_disabled = replace(
+            tz5_src_req, tezos_protocol_reads=_xtz_proto(tz5_ctx, tz5_enable=False, admitted=("tz1", "tz5"))
+        )
+        dec8_src = evaluate_request(tz5_src_disabled, tz5_ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+        self.assertEqual(dec8_src.verdict, "refuse")
+        self.assertEqual(dec8_src.reason, "tz5_disabled_by_protocol")
+
+        # XTZ-09: tz4 delegation gated by allow_tz4_delegate_enable.
+        delegation_bytes = bytes.fromhex("42" * 32) + b"\x6e\x00" + b"\x17" * 20 + b"\xf4\x03\x01\xdc\x0b\x00\xff\x03" + b"\x44" * 20
+        tz4_del_req = SigningRequest(
+            kind="tezos_delegation",
+            chain_family="tezos",
+            chain_id=ctx.chain_id,
+            account=XTZ_TZ1_SOURCE,
+            payload_bytes=delegation_bytes,
+            spender=XTZ_TZ4_SOURCE,
+            tezos_operation_kind="delegation",
+            tezos_protocol_reads=_xtz_proto(ctx, allow_tz4_delegate=False),
+            simulations=_sims(ctx, delegation_bytes),
+        )
+        dec9_del = evaluate_request(tz4_del_req, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+        self.assertEqual(dec9_del.verdict, "refuse")
+        self.assertEqual(dec9_del.reason, "tz4_delegate_disabled_by_protocol")
+
+        tz4_del_ok = replace(tz4_del_req, tezos_protocol_reads=_xtz_proto(ctx, allow_tz4_delegate=True))
+        dec9_del_ok = evaluate_request(tz4_del_ok, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+        self.assertEqual(dec9_del_ok.verdict, "allow_with_warnings")
+        self.assertTrue(dec9_del_ok.requires_ios)
+
+        # XTZ-10: Delegation to tz5 is ALWAYS refused even when tz5_account_enable is True.
+        tz5_del_req = SigningRequest(
+            kind="tezos_delegation",
+            chain_family="tezos",
+            chain_id=ctx.chain_id,
+            account=XTZ_TZ1_SOURCE,
+            payload_bytes=delegation_bytes,
+            spender=XTZ_TZ5_DEST,
+            tezos_operation_kind="delegation",
+            tezos_protocol_reads=_xtz_proto(ctx, tz5_enable=True),
+            simulations=_sims(ctx, delegation_bytes),
+        )
+        dec10_del = evaluate_request(tz5_del_req, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+        self.assertEqual(dec10_del.verdict, "refuse")
+        self.assertEqual(dec10_del.reason, "tz5_delegate_not_allowed")
+
+        # XTZ-11: Non-BLS reveal (tz1) carrying a 96-byte proof is refused.
+        tz1_reveal_with_proof = SigningRequest(
+            kind="tezos_reveal",
+            chain_family="tezos",
+            chain_id=ctx.chain_id,
+            account=XTZ_TZ1_SOURCE,
+            payload_bytes=XTZ_REVEAL_TZ1_BYTES,
+            tezos_operation_kind="reveal",
+            tezos_tz4_proof=b"\xab" * 96,
+            tezos_protocol_reads=_xtz_proto(ctx),
+            simulations=_sims(ctx, XTZ_REVEAL_TZ1_BYTES),
+        )
+        dec11_rev = evaluate_request(tz1_reveal_with_proof, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
+        self.assertEqual(dec11_rev.verdict, "refuse")
+        self.assertEqual(dec11_rev.reason, "unexpected_reveal_proof_for_non_bls")
+
+        # XTZ-12: Invalid Base58Check checksum on Tezos address is refused.
+        bad_ctx = _xtz_ctx(XTZ_TZ4_BAD_CHECKSUM)
+        dec12_bad = evaluate_request(
+            replace(reveal_ok, account=XTZ_TZ4_BAD_CHECKSUM),
+            bad_ctx,
+            _default_config(),
+            now=NOW,
+            reviewed_at=REVIEWED_AT,
+            expires_at=EXPIRES_AT,
+        )
+        self.assertEqual(dec12_bad.verdict, "refuse")
+        self.assertEqual(dec12_bad.reason, "invalid_active_account")
 
         # XTZ-06: FA2 update_operators to unknown spender refused.
         fa2_req = SigningRequest(
@@ -588,10 +1501,10 @@ class SigningPolicyConformanceTests(unittest.TestCase):
             chain_family="tezos",
             chain_id=ctx.chain_id,
             account=XTZ_TZ1_SOURCE,
-            payload_bytes=b"fa2-add-op",
+            payload_bytes=XTZ_TX_TZ1_BYTES,
             spender=XTZ_KT1_SPENDER,
             tezos_protocol_reads=_xtz_proto(ctx),
-            simulations=_sims(ctx, b"fa2-add-op"),
+            simulations=_sims(ctx, XTZ_TX_TZ1_BYTES),
         )
         dec6 = evaluate_request(fa2_req, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
         self.assertEqual(dec6.verdict, "refuse")
@@ -610,12 +1523,12 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         self.assertEqual(dec8.verdict, "refuse")
         self.assertEqual(dec8.reason, "tezos_protocol_simulation_block_mismatch")
 
-        # Explicit default Unit parameter vs omitted canonical bytes produce distinct approval digests.
-        explicit_unit_payload = payload + b"\xff\x00\x00\x00\x02\x03\x0b"
+        # Explicit default Unit parameter (ff0000000002030b) vs omitted canonical bytes (00)
+        # produce distinct approval digests (matches tests/check-tezos-encoding.cjs:134).
         req_unit = replace(
             req_tz5_ok,
-            payload_bytes=explicit_unit_payload,
-            simulations=_sims(ctx, explicit_unit_payload),
+            payload_bytes=XTZ_TX_TZ5_EXPLICIT_UNIT_BYTES,
+            simulations=_sims(ctx, XTZ_TX_TZ5_EXPLICIT_UNIT_BYTES),
         )
         dec_unit = evaluate_request(req_unit, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
         assert dec2.approval is not None and dec_unit.approval is not None
@@ -747,24 +1660,25 @@ class SigningPolicyConformanceTests(unittest.TestCase):
             )
             self.assertEqual(dec1.verdict, "allow")
 
-        # Raw unsigned Tezos manager operation (branch + tag 0x6c + curve tag 0x00) is still refused.
-        dec_xtz_raw = evaluate_request(
-            SigningRequest(
-                kind="arbitrary_payload",
-                chain_family="evm",
-                chain_id="1",
-                account=EVM_ACCOUNT,
-                payload_bytes=b"\x42" * 32 + b"\x6c\x00" + b"\x17" * 52,
-                arbitrary_scheme="evm_personal_sign",
-            ),
-            eth_ctx,
-            _default_config(),
-            now=NOW,
-            reviewed_at=REVIEWED_AT,
-            expires_at=EXPIRES_AT,
-        )
-        self.assertEqual(dec_xtz_raw.verdict, "refuse")
-        self.assertEqual(dec_xtz_raw.reason, "disguised_transaction:tezos_unsigned_op")
+        # Raw unsigned Tezos manager operations (0x6c transfer, 0x72 update_consensus_key, 0x73 update_companion_key) are refused.
+        for op_tag in (b"\x6c", b"\x72", b"\x73"):
+            dec_xtz_raw = evaluate_request(
+                SigningRequest(
+                    kind="arbitrary_payload",
+                    chain_family="evm",
+                    chain_id="1",
+                    account=EVM_ACCOUNT,
+                    payload_bytes=b"\x42" * 32 + op_tag + b"\x00" + b"\x17" * 52,
+                    arbitrary_scheme="evm_personal_sign",
+                ),
+                eth_ctx,
+                _default_config(),
+                now=NOW,
+                reviewed_at=REVIEWED_AT,
+                expires_at=EXPIRES_AT,
+            )
+            self.assertEqual(dec_xtz_raw.verdict, "refuse")
+            self.assertEqual(dec_xtz_raw.reason, "disguised_transaction:tezos_unsigned_op")
 
         # ARB-02: Raw 32-byte binary or 64-hex hash refused.
         for raw_hash in (b"\xaa" * 32, b"0x" + b"ab" * 32):

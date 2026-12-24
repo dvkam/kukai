@@ -7,7 +7,7 @@ This conformance experiment implements the typed request contracts, policy prece
 When a request overlaps multiple categories, `classify_request` assigns the highest-severity category:
 
 1. `eip7702_authorization`: any transaction carrying EIP-7702 authorizations, regardless of immediate value or calldata.
-2. `grant`: ERC-20 `approve`, NFT `approve`/`setApprovalForAll`, EIP-712 `Permit` / Permit2 (including structurally disguised permit payloads under renamed `primaryType` values), SPL `Approve` / `SetAuthority`, FA2 `update_operators`, and Tezos delegations.
+2. `grant`: ERC-20 `approve`, NFT `approve`/`setApprovalForAll`, EIP-712 `Permit` / Permit2 (`PermitSingle`, `PermitBatch`, `PermitTransferFrom`, `PermitBatchTransferFrom`, witness variants, and structurally disguised `details` / `permitted` payloads under renamed `primaryType` values), SPL `Approve` / `SetAuthority`, FA2 `update_operators`, and Tezos delegations.
 3. `typed_message`: non-permit EIP-712 typed messages.
 4. `transfer`: native transfers, token transfers (delegated to `experiments.token_amounts.policy.token_amount`), and Tezos reveals.
 5. `unknown_contract_call`: contract calls outside known transfer/grant shapes.
@@ -15,23 +15,88 @@ When a request overlaps multiple categories, `classify_request` assigns the high
 
 ## Refusal and confirmation rules
 
-- **iOS confirmation (DEC-026)**: every `eip7702_authorization`, every `grant` (regardless of immediate transfer value), durable-nonce Solana transactions, native transfers above `web_native_limit_units`, and unknown calls allowed under a positive `no_simulation_native_limit_units` require an iOS confirmation matching the exact approval digest.
-- **EIP-712**: domain `chainId` must match the connected chain ID; malicious bidi/control metadata refuses; permit-shaped messages promote to `grant`.
-- **Grants**: unlimited grants (`>= 2**255` on EVM, `setApprovalForAll(true)`, `u64::MAX` on SPL, `SetAuthority`, FA2 `add_operator`, DAI `allowed: true`) to spenders outside the curated list refuse unless per-dApp opt-in is enabled.
+- **iOS confirmation (DEC-026)**: every `eip7702_authorization`, every `grant` (regardless of immediate transfer value), durable-nonce Solana transactions, native transfers above `web_native_limit_units`, and unknown calls allowed under a positive `no_simulation_native_limit_units` require an enrolled-device HMAC-SHA3-256 `IosConfirmation` bound to `device_id`, `device_generation`, and the exact approval digest.
+- **Address validation**: EVM addresses require `0x` + 40 hex chars; Tezos addresses (`tz1`–`tz5`, `KT1`) require exact 36-char Base58Check decoding with valid 3-byte prefix and double-SHA256 checksum; Solana addresses require Base58 decoding to exact 32-byte public keys.
+- **EIP-712**: domain `chainId` must match the connected chain ID; malicious bidi/control metadata refuses; decoded message contents are surfaced in `display["message"]`; permit-shaped messages promote to `grant`.
+- **Grants**: amount-bearing grants (`erc20_approve`, `spl_approve`, EIP-712 permits including Permit2 `details` and `permitted` single/batch shapes) fail closed (`missing_grant_amount`) if no decoded amount is present. Unlimited grants (`>= 2**255` on EVM, `setApprovalForAll(true)`, `u64::MAX` on SPL, `SetAuthority`, FA2 `add_operator`, DAI `allowed: true`, `PermitForAll`) to spenders outside the curated list refuse unless `(chain_id, dapp_origin)` is explicitly present in `unlimited_unknown_spender_opt_in_origins`.
 - **EIP-7702**: cross-chain `chainId == 0` refuses; uncurated delegates refuse by default; zero-address revocation warns and still requires iOS confirmation and simulation.
 - **Solana durable nonce**: allowed only when `nonce_authority == active_context.account`, marked `"does not expire"`, and requires iOS confirmation; foreign nonce authorities refuse.
-- **Tezos protocol gating (DEC-019 / DEC-027)**: two independent providers must agree on protocol hash, block hash (matching simulation), `tz5_account_enable`, `tz4_reveal_proof_required`, and admitted source prefixes. Transfers or grants targeting `tz5` refuse when `tz5_account_enable` is false; `tz4` reveals refuse without a non-zero 96-byte proof of possession; unadmitted source account types refuse.
+- **Tezos protocol gating (DEC-019 / DEC-027)**: two independent providers must agree on protocol hash, block hash (matching simulation), `tz5_account_enable`, `tz4_reveal_proof_required`, `allow_tz4_delegate_enable`, and admitted source prefixes. `tz5_account_enable` gates both manager operation sources and destinations/spenders; `tz5` delegations always refuse (`tz5_delegate_not_allowed`) even when `tz5_account_enable` is true; `tz4` delegations require `allow_tz4_delegate_enable`; `tz4` reveals check non-zero 96-byte proof presence offline while cryptographic BLS12-381 verification runs in the agreed two-provider U025 node simulation (`display["tz4_proof_verification"] = "structural_96b_and_node_simulation"`); non-BLS reveals carrying a proof refuse (`unexpected_reveal_proof_for_non_bls`); unadmitted source account types refuse.
 - **Simulation & provider agreement**: two distinct providers must agree on chain, account, `sha3_256(payload_bytes)`, block hash, block number, result hash, and status, within `max_simulation_age_secs`. Failed, stale, disagreeing, or post-simulation state-changed evidence refuses. Missing simulation refuses for transfers, grants, and EIP-7702, and refuses for unknown calls above `no_simulation_native_limit_units` (default `0`, denominated in native base units without assuming token price or decimals).
-- **Arbitrary payloads**: refuse raw 32-byte binary or hex hashes, non-UTF-8 bytes (EVM/Solana), non-`0x05` Tezos payloads, and any byte sequence that parses as a transaction on EVM, Tezos, or Solana.
+- **Arbitrary payloads**: refuse raw 32-byte binary or hex hashes, non-UTF-8 bytes (EVM/Solana), malformed/non-`0x05` Tezos Micheline payloads, malformed Solana off-chain v0 frames, and any byte sequence that parses as a transaction on EVM, Tezos (including `0x03` watermarked ops and raw unsigned manager ops `0x6b`–`0x70`, `0x72`, `0x73` with curve tag `0x00`–`0x04`), or Solana.
 
 ## Canonical approval binding
 
-`compute_approval_digest` applies FIPS 202 SHA3-256 over `kukai-signing-policy-v1\x00`, length-prefixed category, chain family, chain ID, active account, exact raw payload bytes, 32-byte simulation block hash and result hash, 4-byte rendering version, 32-byte session ID, and 8-byte big-endian device generation, selection epoch, `reviewed_at`, `expires_at`, plus 1-byte `requires_ios`. `verify_approval` re-runs validation at `now` (`reviewed_at <= now < expires_at`) and rejects any drift in chain, account, bytes, simulation block/result, selection epoch (including switching away and back), renderer, session, device generation, or missing iOS confirmation.
+`compute_approval_digest` applies FIPS 202 SHA3-256 over `kukai-signing-policy-v1\x00`, length-prefixed category, chain family, chain ID, active account, exact raw payload bytes, 32-byte simulation block hash and result hash, 4-byte rendering version, 32-byte session ID, and 8-byte big-endian device generation, selection epoch, `reviewed_at`, `expires_at`, plus 1-byte `requires_ios`. `verify_approval` re-runs validation at `now` (`reviewed_at <= now < expires_at`) and rejects any drift in chain, account, bytes, simulation block/result, selection epoch (including switching away and back), renderer, session, device generation, or missing/unauthenticated iOS confirmation.
 
 ## Conformance inventory and replay
 
-The versioned inventory lives in [inventory.json](inventory.json) (47 cases across Ethereum, Base, Solana, and Tezos). Run the offline suite from the repository root:
+The versioned, executable inventory lives in [inventory.json](inventory.json) (59 cases across Ethereum, Base, Solana, and Tezos; every case is executed by `test_inventory_cases_execute_and_match_expectations` using faithful chain byte vectors including `experiments/tezos-encoding/synthetic.json`). Run the offline suite from the repository root:
 
 ```sh
 python -m unittest discover -s tests -p test_signing_policy.py -v
 ```
+
+### Empirical conformance outcomes (59/59 cases)
+
+| Case | Chain | Operation | Expected | Actual | Reason | iOS |
+| --- | --- | --- | --- | --- | --- | --- |
+| `PRECEDENCE-01` | ethereum | `eip7702_over_transfer` | `allow` | `allow` | `ok` | yes |
+| `PRECEDENCE-02` | ethereum | `eip712_disguised_permit_over_typed_message` | `refuse` | `refuse` | `unlimited_grant_unknown_spender` | no |
+| `EIP712-01` | ethereum | `typed_message_valid` | `allow` | `allow` | `ok` | no |
+| `EIP712-02` | ethereum | `typed_message_chain_id_mismatch_base` | `refuse` | `refuse` | `eip712_domain_chain_id_mismatch` | no |
+| `EIP712-03` | ethereum | `typed_message_malicious_bidi_metadata` | `refuse` | `refuse` | `malicious_metadata` | no |
+| `GRANT-01` | ethereum | `erc20_approve_bounded_curated` | `allow` | `allow` | `ok` | yes |
+| `GRANT-02` | ethereum | `erc20_approve_unlimited_unknown_refused` | `refuse` | `refuse` | `unlimited_grant_unknown_spender` | no |
+| `GRANT-03` | ethereum | `erc20_approve_unlimited_unknown_dapp_opt_in` | `allow_with_warnings` | `allow_with_warnings` | `ok` | yes |
+| `GRANT-04` | ethereum | `nft_set_approval_for_all_unknown_refused` | `refuse` | `refuse` | `unlimited_grant_unknown_spender` | no |
+| `GRANT-05` | ethereum | `nft_set_approval_for_all_revoke` | `allow` | `allow` | `ok` | yes |
+| `GRANT-06` | base | `eip712_permit2_batch_unlimited_unknown_refused` | `refuse` | `refuse` | `unlimited_grant_unknown_spender` | no |
+| `GRANT-07` | base | `eip712_permit_bounded_curated` | `allow` | `allow` | `ok` | yes |
+| `GRANT-08` | base | `eip712_permit2_transfer_from_unlimited_unknown_refused` | `refuse` | `refuse` | `unlimited_grant_unknown_spender` | no |
+| `GRANT-09` | base | `eip712_permit2_batch_transfer_from_unlimited_unknown_refused` | `refuse` | `refuse` | `unlimited_grant_unknown_spender` | no |
+| `GRANT-10` | ethereum | `eip712_renamed_permit2_permitted_disguised_refused` | `refuse` | `refuse` | `unlimited_grant_unknown_spender` | no |
+| `GRANT-11` | ethereum | `erc20_approve_missing_amount_refused` | `refuse` | `refuse` | `missing_grant_amount` | no |
+| `GRANT-12` | ethereum | `unlimited_grant_other_origin_not_opted_in_refused` | `refuse` | `refuse` | `unlimited_grant_unknown_spender` | no |
+| `EIP7702-01` | ethereum | `eip7702_curated_delegate` | `allow` | `allow` | `ok` | yes |
+| `EIP7702-02` | ethereum | `eip7702_cross_chain_zero_refused` | `refuse` | `refuse` | `eip7702_cross_chain_refused` | no |
+| `EIP7702-03` | base | `eip7702_unknown_delegate_refused` | `refuse` | `refuse` | `eip7702_unknown_delegate` | no |
+| `EIP7702-04` | base | `eip7702_zero_address_revocation` | `allow_with_warnings` | `allow_with_warnings` | `ok` | yes |
+| `EVM-AMBIGUITY-01` | base | `recipient_known_only_on_ethereum_warns` | `allow_with_warnings` | `allow_with_warnings` | `ok` | no |
+| `EVM-AMBIGUITY-02` | ethereum | `request_chain_mismatch_base_refused` | `refuse` | `refuse` | `chain_id_mismatch` | no |
+| `SOL-01` | solana | `ordinary_transfer_valid` | `allow` | `allow` | `ok` | no |
+| `SOL-02` | solana | `durable_nonce_self_authority_warns_does_not_expire` | `allow_with_warnings` | `allow_with_warnings` | `ok` | yes |
+| `SOL-03` | solana | `durable_nonce_foreign_authority_refused` | `refuse` | `refuse` | `durable_nonce_foreign_authority` | no |
+| `SOL-04` | solana | `spl_approve_bounded_curated` | `allow` | `allow` | `ok` | yes |
+| `SOL-05` | solana | `spl_approve_u64_max_unknown_refused` | `refuse` | `refuse` | `unlimited_grant_unknown_spender` | no |
+| `SOL-06` | solana | `spl_set_authority_unknown_refused` | `refuse` | `refuse` | `unlimited_grant_unknown_spender` | no |
+| `SOL-07` | solana | `invalid_non_32byte_solana_address_refused` | `refuse` | `refuse` | `invalid_recipient_address` | no |
+| `XTZ-01` | tezos | `tz1_to_tz5_disabled_by_protocol_refused` | `refuse` | `refuse` | `tz5_disabled_by_protocol` | no |
+| `XTZ-02` | tezos | `tz1_to_tz5_enabled_by_protocol_allowed` | `allow` | `allow` | `ok` | no |
+| `XTZ-03` | tezos | `tz4_reveal_missing_proof_refused` | `refuse` | `refuse` | `missing_or_invalid_tz4_proof` | no |
+| `XTZ-04` | tezos | `tz4_reveal_proof_presence_and_node_simulation_admitted` | `allow` | `allow` | `ok` | no |
+| `XTZ-05` | tezos | `tz5_owned_source_unadmitted_refused` | `refuse` | `refuse` | `unadmitted_tezos_source_type` | no |
+| `XTZ-06` | tezos | `fa2_update_operators_unknown_refused` | `refuse` | `refuse` | `unlimited_grant_unknown_spender` | no |
+| `XTZ-07` | tezos | `protocol_capability_provider_disagreement_refused` | `refuse` | `refuse` | `provider_disagreement` | no |
+| `XTZ-08` | tezos | `tz5_admitted_source_disabled_by_protocol_refused` | `refuse` | `refuse` | `tz5_disabled_by_protocol` | no |
+| `XTZ-09` | tezos | `tz4_delegation_disabled_by_protocol_refused` | `refuse` | `refuse` | `tz4_delegate_disabled_by_protocol` | no |
+| `XTZ-10` | tezos | `tz5_delegation_even_when_tz5_enabled_refused` | `refuse` | `refuse` | `tz5_delegate_not_allowed` | no |
+| `XTZ-11` | tezos | `tz1_non_bls_reveal_with_proof_refused` | `refuse` | `refuse` | `unexpected_reveal_proof_for_non_bls` | no |
+| `XTZ-12` | tezos | `invalid_base58check_address_refused` | `refuse` | `refuse` | `invalid_active_account` | no |
+| `SIM-01` | ethereum | `simulation_failed_refused` | `refuse` | `refuse` | `simulation_failed` | no |
+| `SIM-02` | ethereum | `simulation_stale_refused` | `refuse` | `refuse` | `stale_simulation` | no |
+| `SIM-03` | ethereum | `simulation_provider_disagreement_refused` | `refuse` | `refuse` | `provider_disagreement` | no |
+| `SIM-04` | ethereum | `state_changed_after_simulation_refused` | `refuse` | `refuse` | `state_changed_after_simulation` | no |
+| `SIM-05` | ethereum | `unknown_call_missing_sim_above_limit_refused` | `refuse` | `refuse` | `simulation_missing` | no |
+| `SIM-06` | ethereum | `unknown_call_missing_sim_within_limit_warns_and_requires_ios` | `allow_with_warnings` | `allow_with_warnings` | `ok` | yes |
+| `ARB-01` | ethereum | `personal_sign_utf8_allowed` | `allow` | `allow` | `ok` | no |
+| `ARB-02` | ethereum | `personal_sign_raw_hash_refused` | `refuse` | `refuse` | `raw_hash_refused` | no |
+| `ARB-03` | ethereum | `personal_sign_disguised_evm_tx_refused` | `refuse` | `refuse` | `disguised_transaction:evm_typed_tx` | no |
+| `ARB-04` | tezos | `micheline_prefix_05_allowed` | `allow` | `allow` | `ok` | no |
+| `ARB-05` | tezos | `watermarked_op_03_refused` | `refuse` | `refuse` | `disguised_transaction:tezos_watermarked_op` | no |
+| `ARB-06` | solana | `offchain_v0_message_allowed` | `allow` | `allow` | `ok` | no |
+| `ARB-07` | solana | `disguised_solana_v0_tx_refused` | `refuse` | `refuse` | `disguised_transaction:solana_v0_tx` | no |
+| `ARB-08` | tezos | `disguised_tezos_consensus_and_companion_key_ops_refused` | `refuse` | `refuse` | `disguised_transaction:tezos_unsigned_op` | no |
+| `META-01` | ethereum | `name_resolution_mismatch_refused` | `refuse` | `refuse` | `name_resolution_mismatch` | no |
+| `META-02` | ethereum | `token_decimals_provider_disagreement_refused` | `refuse` | `refuse` | `token_amount_refused:providers disagree` | no |
+| `BIND-01` | ethereum | `approval_verification_rejects_selection_epoch_change_and_expiry_and_missing_ios` | `allow` | `allow` | `ok` | yes |
