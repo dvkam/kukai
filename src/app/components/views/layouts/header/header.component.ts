@@ -35,6 +35,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   delegateName = '';
   readonly CONSTANTS = _CONSTANTS;
   private delegateNameVersion = 0;
+  private delegateNameAddress?: string;
   private subscriptions: Subscription = new Subscription();
   constructor(
     public router: Router,
@@ -99,6 +100,10 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
 
   private async updateDelegateName(address?: string): Promise<void> {
     const version = ++this.delegateNameVersion;
+    if (this.delegateNameAddress !== address) {
+      this.delegateName = '';
+    }
+    this.delegateNameAddress = address;
     const name = await this.getDelegateName(address);
     if (version === this.delegateNameVersion) {
       this.delegateName = name ?? '';
