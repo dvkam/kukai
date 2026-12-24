@@ -116,4 +116,52 @@ describe('TokenDetail', () => {
       section.remove();
     }
   });
+
+  it('restores focus to the tabindex="-1" section heading when the sole NFT invoker is removed', () => {
+    const mainContainer = document.createElement('div');
+    mainContainer.className = 'main-container';
+    const heading = document.createElement('h1');
+    heading.tabIndex = -1;
+    heading.setAttribute('data-send-fallback', '');
+    heading.textContent = 'NFT / Collectibles';
+    const filterSpan = document.createElement('span');
+    filterSpan.className = 'button';
+    filterSpan.textContent = 'ALL';
+    const row = document.createElement('app-nfts-token');
+    const soleInvoker = document.createElement('div');
+    soleInvoker.setAttribute('role', 'button');
+    soleInvoker.tabIndex = 0;
+    soleInvoker.textContent = 'Only NFT';
+    row.appendChild(soleInvoker);
+    mainContainer.appendChild(heading);
+    mainContainer.appendChild(filterSpan);
+    mainContainer.appendChild(row);
+    document.body.appendChild(mainContainer);
+
+    try {
+      const fixture = TestBed.createComponent(TokenDetail);
+      fixture.detectChanges();
+
+      soleInvoker.focus();
+      ModalComponent.currentModel.next({
+        name: 'token-detail',
+        data: {
+          token: { name: 'Only NFT', contractAddress: 'KT1Sample', id: '3', symbol: 'NFT' },
+          invoker: soleInvoker
+        }
+      });
+      fixture.detectChanges();
+
+      row.remove();
+
+      const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+      dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+      fixture.detectChanges();
+
+      expect(dialog.open).toBeFalse();
+      expect(document.activeElement).toBe(heading);
+    } finally {
+      mainContainer.remove();
+    }
+  });
 });

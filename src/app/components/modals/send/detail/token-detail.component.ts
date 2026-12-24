@@ -143,7 +143,7 @@ export class TokenDetail extends ModalComponent implements OnInit, OnDestroy {
           : [];
       });
     }
-    const fallbackTargets = [...(data.fallbackFocus ?? []), this.findLogicalSuccessor(data.invoker)].filter((el): el is HTMLElement => Boolean(el));
+    const fallbackTargets = [...(data.fallbackFocus ?? []), ...this.findLogicalSuccessors(data.invoker)].filter((el): el is HTMLElement => Boolean(el));
     const invocation: DialogInvocation | undefined =
       data.invocation ?? (data.invoker ? { invoker: data.invoker, focusAfterClose: [data.invoker, ...fallbackTargets] } : undefined);
     this.isOpen = true;
@@ -151,12 +151,18 @@ export class TokenDetail extends ModalComponent implements OnInit, OnDestroy {
     this.invokedDialog?.open(invocation);
   }
 
-  private findLogicalSuccessor(invoker?: HTMLElement): HTMLElement | undefined {
-    if (!invoker) return undefined;
+  private findLogicalSuccessors(invoker?: HTMLElement): HTMLElement[] {
+    if (!invoker) return [];
     const row = invoker.closest('app-balance-token, app-nfts-token');
     const section = invoker.closest('app-balances, app-nfts, .main-container, main, section') ?? invoker.ownerDocument.body;
-    const candidates = Array.from(section.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'));
-    return candidates.find((el) => el !== invoker && (!row || !row.contains(el)) && !el.closest('dialog'));
+    const interactive = Array.from(section.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])')).filter(
+      (el) => el !== invoker && (!row || !row.contains(el)) && !el.closest('dialog')
+    );
+    const headings = Array.from(section.querySelectorAll<HTMLElement>('[data-send-fallback], h1[tabindex="-1"], h2[tabindex="-1"]')).filter(
+      (el) => el !== invoker && (!row || !row.contains(el)) && !el.closest('dialog')
+    );
+    const pageFallback = invoker.ownerDocument.querySelector<HTMLElement>('[data-send-fallback]');
+    return Array.from(new Set([...interactive, ...headings, ...(pageFallback ? [pageFallback] : [])]));
   }
 
   override close(animate = false, restoreFocus = false): void {
