@@ -49,6 +49,22 @@ describe('ExportMnemonicComponent', () => {
     invoker.remove();
   });
 
+  it('drops seed words that finish decrypting after the dialog was closed', async () => {
+    const fixture = TestBed.createComponent(ExportMnemonicComponent);
+    fixture.detectChanges();
+    let resolvePhrase!: (phrase: string) => void;
+    walletService.revealMnemonicPhrase.and.returnValue(new Promise((resolve) => (resolvePhrase = resolve)));
+    fixture.componentInstance.open();
+    const pending = fixture.componentInstance.reveal();
+    fixture.componentInstance.closeModal(false);
+    fixture.componentInstance.open();
+    resolvePhrase('alpha bravo charlie delta');
+    await pending;
+
+    expect(fixture.componentInstance.mnemonicPhrase).toBe('');
+    expect(messageService.stopSpinner).toHaveBeenCalled();
+  });
+
   it('keeps seed words out of the DOM until explicitly revealed and restores focus on Escape', async () => {
     const fixture = TestBed.createComponent(ExportMnemonicComponent);
     fixture.detectChanges();

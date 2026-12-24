@@ -27,6 +27,7 @@ export class ExportMnemonicComponent extends ModalComponent implements OnInit, O
   hideBlur = false;
   isSelectedMnemonic = false;
   isSocialWallet = false;
+  private session = 0;
   constructor(public walletService: WalletService, public messageService: MessageService, private router: Router, private changeDetector: ChangeDetectorRef) {
     super(changeDetector);
     if (this.walletService.wallet) {
@@ -76,26 +77,33 @@ export class ExportMnemonicComponent extends ModalComponent implements OnInit, O
   }
 
   async reveal(): Promise<void> {
+    const session = this.session;
     try {
       this.messageService.startSpinner();
-      this.mnemonicPhrase = await this.walletService.revealMnemonicPhrase(this.pwd);
-      this.pwdInvalid = this.mnemonicPhrase === '' ? 'INVALID PASSWORD' : '';
+      const phrase = await this.walletService.revealMnemonicPhrase(this.pwd);
       this.messageService.stopSpinner();
+      if (session !== this.session) return;
+      this.mnemonicPhrase = phrase;
+      this.pwdInvalid = this.mnemonicPhrase === '' ? 'INVALID PASSWORD' : '';
     } catch {
-      this.pwdInvalid = this.mnemonicPhrase === '' ? 'INVALID PASSWORD' : '';
       this.messageService.stopSpinner();
+      if (session !== this.session) return;
+      this.pwdInvalid = this.mnemonicPhrase === '' ? 'INVALID PASSWORD' : '';
     }
   }
 
   async revealSocial(): Promise<void> {
+    const session = this.session;
     try {
       this.pwdInvalid = '';
       this.messageService.startSpinner();
-      this.mnemonicPhrase = await this.walletService.revealSocialMnemonicPhrase();
+      const phrase = await this.walletService.revealSocialMnemonicPhrase();
+      this.messageService.stopSpinner();
+      if (session !== this.session) return;
+      this.mnemonicPhrase = phrase;
       if (!this.mnemonicPhrase) {
         this.pwdInvalid = 'Authentication failed!';
       }
-      this.messageService.stopSpinner();
     } catch (e) {
       this.messageService.stopSpinner();
       console.error(e);
@@ -144,6 +152,7 @@ export class ExportMnemonicComponent extends ModalComponent implements OnInit, O
     return !selection?.isCollapsed;
   }
   reset(): void {
+    this.session++; // a decryption that is still running must not write into a later dialog
     this.mnemonicPhrase = '';
     this.ledgerError = '';
     this.pwdInvalid = '';
