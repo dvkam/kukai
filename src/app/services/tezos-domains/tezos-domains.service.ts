@@ -61,12 +61,15 @@ export class TezosDomainsService {
       const queue = this.queue;
       this.queue = [];
       const addresses = [...new Set(queue.map((q) => q.address))];
-      const items = await this.getDomainFromAddresses(addresses).catch((e) => {
+      let items: Record<string, string>;
+      try {
+        items = await this.getDomainFromAddresses(addresses);
+      } catch (e) {
         for (const q of queue) {
           q.reject(e);
-          throw e;
         }
-      });
+        return;
+      }
       while (queue.length) {
         const promise = queue.shift();
         if (items[promise.address]) {
@@ -77,7 +80,7 @@ export class TezosDomainsService {
       }
     }, 100);
   }
-  async getDomainFromAddresses(addresses: any) {
+  async getDomainFromAddresses(addresses: any): Promise<Record<string, string>> {
     if (this.unsupportedNetwork) {
       return {};
     }
@@ -85,21 +88,27 @@ export class TezosDomainsService {
     const req = {
       query: `{reverseRecords(where: {address: {in: ${JSON.stringify(addresses)}}}) {items {address domain: domain {name}}}}`
     };
-    const response = await (
-      await fetch(baseUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(req)
-      })
-    ).json();
-    const r = {};
-    if (response.data) {
-      for (const item of response.data.reverseRecords.items) {
-        if (item?.address && item?.domain?.name) {
-          r[item.address] = item.domain.name;
-        }
+    const res = await fetch(baseUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(req)
+    });
+    if (!res.ok) {
+      throw new Error(`Tezos Domains responded with ${res.status}`);
+    }
+    const response = await res.json();
+    if (response.errors?.length) {
+      throw new Error('Tezos Domains GraphQL request failed');
+    }
+    if (!Array.isArray(response.data?.reverseRecords?.items)) {
+      throw new Error('Malformed Tezos Domains response');
+    }
+    const r: Record<string, string> = {};
+    for (const item of response.data.reverseRecords.items) {
+      if (item?.address && item?.domain?.name) {
+        r[item.address] = item.domain.name;
       }
     }
     return r;

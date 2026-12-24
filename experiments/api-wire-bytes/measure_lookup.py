@@ -14,7 +14,7 @@ import urllib.request
 from datetime import UTC, datetime
 
 API_URL = 'https://api.tezos.domains/graphql'
-DOMAIN_SAMPLE_QUERY = '{domains(first: 10) {items {address}}}'
+DOMAIN_SAMPLE_QUERY = '{domains(first: 30) {items {address}}}'
 
 
 def compact_json(value):

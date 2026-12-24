@@ -24,6 +24,7 @@ export class LookupService {
   }[] = [];
   private pendingLookups: Record<string, number> = {};
   private walletLookupCheckedAt = new Map<string, number>();
+  private lookupGeneration = 0;
   private readonly walletLookupTtlMs = 60 * 60 * 1000;
   constructor(
     private operationService: OperationService,
@@ -59,6 +60,7 @@ export class LookupService {
     this.records = [];
     this.pendingLookups = {};
     this.walletLookupCheckedAt.clear();
+    this.lookupGeneration++;
   }
   mark(address: string) {
     const { x, y } = this.indexTop(address);
@@ -100,6 +102,8 @@ export class LookupService {
         //   }
         // }
         // Tezos Domains
+        const generation = this.lookupGeneration;
+        const lookupStartedAt = Date.now();
         this.incrementPendingLookup(address);
         let domain = '';
         try {
@@ -108,9 +112,16 @@ export class LookupService {
           console.log(address, e);
           return;
         } finally {
-          this.decrementPendingLookup(address);
+          if (generation === this.lookupGeneration) {
+            this.decrementPendingLookup(address);
+          }
         }
-        this.walletLookupCheckedAt.set(address, Date.now());
+        if (generation !== this.lookupGeneration) {
+          return;
+        }
+        if (this.isImplicitAccountAddress(address)) {
+          this.walletLookupCheckedAt.set(address, lookupStartedAt);
+        }
         if (domain || domain === '') {
           this.add(address, domain, LookupType.TezosDomains);
         } else {
@@ -130,6 +141,10 @@ export class LookupService {
     } else {
       delete this.pendingLookups[address];
     }
+  }
+
+  private isImplicitAccountAddress(address: string): boolean {
+    return this.walletService.wallet?.getImplicitAccounts().some((account) => (typeof account === 'string' ? account : account?.address) === address) ?? false;
   }
 
   torusLookup(address: string) {
