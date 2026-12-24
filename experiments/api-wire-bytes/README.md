@@ -39,6 +39,18 @@ A steady refresh is the account detail request plus the nonzero token-balance re
 - Counter-based skipping is not a safe first optimization. Equality of account/indexer counters across an interval is not a collision-proof token-balance state version, and zero-balance removal/reorg behavior needs a dedicated correctness design.
 - A delta query using `lastLevel.gt` must not keep `balance.ne=0`; otherwise balances transferred down to zero are omitted and remain stale locally.
 
+## Tezos Domains lookup snapshot
+
+`measure_lookup.py` sends the inherited and candidate Tezos Domains reverse-record queries and records exact JSON request-body bytes plus compressed response-body bytes. Run it with:
+
+```bash
+python3 experiments/api-wire-bytes/measure_lookup.py --output experiments/api-wire-bytes/lookup-wire-bytes.json
+```
+
+The 2026-12-24 snapshot in `lookup-wire-bytes.json` measured ten live domain-owning addresses. For a one-hour five-minute polling session, candidate wallet refresh TTL/in-flight dedupe reduced modeled body traffic by 92.05% for one address and 92.07% for ten addresses (12 legacy polls to 1 candidate poll). A batch of ten activity rows for the same counterparty was reduced by 58.59% after request-address deduplication and removing the unused domain `id` field. Two overlapping logical lookups for one address were reduced by 52.30% because the legacy `pendingLookups` increment evaluated to `NaN` and never deduplicated the second request.
+
+These are endpoint body measurements and deterministic client-side request-count models, not complete transport wire bytes: headers, TLS/TCP framing, cache behavior and unrelated application traffic are excluded.
+
 ## Next measurement layer
 
 Before claiming a release-level total-wire-byte reduction, add a Chromium/CDP or proxy harness that measures complete cold, warm, idle and media flows, including headers, cache hits, static assets and WebSockets. Endpoint-level evidence is appropriate for this PR because the measured JSON body reduction is large and the parser behavior is directly regression-tested.

@@ -60,9 +60,7 @@ export class TezosDomainsService {
       this.pending = false;
       const queue = this.queue;
       this.queue = [];
-      const addresses = queue.map((q) => {
-        return q.address;
-      });
+      const addresses = [...new Set(queue.map((q) => q.address))];
       const items = await this.getDomainFromAddresses(addresses).catch((e) => {
         for (const q of queue) {
           q.reject(e);
@@ -85,7 +83,7 @@ export class TezosDomainsService {
     }
     const baseUrl = CONSTANTS.MAINNET ? 'https://api.tezos.domains/graphql' : `https://${CONSTANTS.NETWORK}-api.tezos.domains/graphql`;
     const req = {
-      query: `{reverseRecords(where: {address: {in: ${JSON.stringify(addresses)}}}) {items {address domain: domain {id, name}}}}`
+      query: `{reverseRecords(where: {address: {in: ${JSON.stringify(addresses)}}}) {items {address domain: domain {name}}}}`
     };
     const response = await (
       await fetch(baseUrl, {

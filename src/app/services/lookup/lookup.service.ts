@@ -23,6 +23,8 @@ export class LookupService {
     data: { name: string; lookupType: LookupType }[];
   }[] = [];
   private pendingLookups: Record<string, number> = {};
+  private walletLookupCheckedAt = new Map<string, number>();
+  private readonly walletLookupTtlMs = 60 * 60 * 1000;
   constructor(
     private operationService: OperationService,
     private torusService: TorusService,
@@ -56,6 +58,7 @@ export class LookupService {
   clear() {
     this.records = [];
     this.pendingLookups = {};
+    this.walletLookupCheckedAt.clear();
   }
   mark(address: string) {
     const { x, y } = this.indexTop(address);
@@ -66,8 +69,13 @@ export class LookupService {
   }
   async recheckWalletAddresses(force: boolean) {
     console.debug('lookup wallet addresses');
-    for (const address of this.walletService.wallet.getImplicitAccounts()) {
-      this.check(address, force);
+    const now = Date.now();
+    for (const account of this.walletService.wallet.getImplicitAccounts()) {
+      const address = typeof account === 'string' ? account : account?.address;
+      const checkedAt = address ? this.walletLookupCheckedAt.get(address) : undefined;
+      if (!force || checkedAt === undefined || now - checkedAt >= this.walletLookupTtlMs) {
+        this.check(account, force);
+      }
     }
   }
   async check(address: any, force: boolean = false) {
@@ -92,16 +100,17 @@ export class LookupService {
         //   }
         // }
         // Tezos Domains
-        this.pendingLookups[address]++;
+        this.incrementPendingLookup(address);
         let domain = '';
         try {
           domain = await this.tezosDomainsService.getDomainFromAddress(address);
         } catch (e) {
           console.log(address, e);
-          this.pendingLookups[address]--;
           return;
+        } finally {
+          this.decrementPendingLookup(address);
         }
-        this.pendingLookups[address]--;
+        this.walletLookupCheckedAt.set(address, Date.now());
         if (domain || domain === '') {
           this.add(address, domain, LookupType.TezosDomains);
         } else {
@@ -110,6 +119,19 @@ export class LookupService {
       }
     }
   }
+  private incrementPendingLookup(address: string): void {
+    this.pendingLookups[address] = (this.pendingLookups[address] ?? 0) + 1;
+  }
+
+  private decrementPendingLookup(address: string): void {
+    const pending = (this.pendingLookups[address] ?? 1) - 1;
+    if (pending > 0) {
+      this.pendingLookups[address] = pending;
+    } else {
+      delete this.pendingLookups[address];
+    }
+  }
+
   torusLookup(address: string) {
     this.operationService.torusKeyLookup(address).subscribe(async (ans: any) => {
       if (ans) {
