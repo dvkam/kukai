@@ -200,16 +200,20 @@ pub fn dkg_with_coordinator(attack: DkgAttack) -> Result<Group, CoordinatorAttac
   }
 
   // Inject coordinator attacks on Round 1.
+  let mut equivocated_p2_alt_secret: Option<frost::keys::dkg::round1::SecretPackage> = None;
   let enforce_echo = match attack {
     DkgAttack::EquivocateRound1 {
       enforce_echo_broadcast,
     } => {
       // Party 2 (compromised or coordinator-colluding) signs a SECOND distinct Round 1 package
-      // and sends it only to Party 3 while Party 1 receives the original package.
-      let (_alt_secret, alt_pkg) = frost::keys::dkg::part1(p2, PARTICIPANTS, THRESHOLD, OsRng)?;
+      // and sends it only to Party 3 while Party 1 receives the original package, and later
+      // sends Party 3 a consistent Round 2 share derived from `alt_secret` so Party 3's Feldman
+      // VSS check succeeds with a silently split group public key unless echo-broadcast is on.
+      let (alt_secret, alt_pkg) = frost::keys::dkg::part1(p2, PARTICIPANTS, THRESHOLD, OsRng)?;
       let alt_bytes = alt_pkg.serialize()?;
       let alt_env = identities.sign_envelope(&session_id, 1, p2, None, &alt_bytes);
       delivered_r1.get_mut(&p3).unwrap().insert(p2, alt_env);
+      equivocated_p2_alt_secret = Some(alt_secret);
       enforce_echo_broadcast
     }
     DkgAttack::SpoofRound1Sender => {
@@ -296,7 +300,14 @@ pub fn dkg_with_coordinator(attack: DkgAttack) -> Result<Group, CoordinatorAttac
     BTreeMap<frost::Identifier, frost::keys::dkg::round2::Package>,
   > = BTreeMap::new();
   for (id, secret) in secrets {
-    let (r2_secret, outgoing) = frost::keys::dkg::part2(secret, &round1_packages[&id])?;
+    let (r2_secret, mut outgoing) = frost::keys::dkg::part2(secret, &round1_packages[&id])?;
+    if id == p2 {
+      if let Some(alt_secret) = equivocated_p2_alt_secret.take() {
+        let (_alt_r2_secret, alt_outgoing) =
+          frost::keys::dkg::part2(alt_secret, &round1_packages[&p2])?;
+        outgoing.insert(p3, alt_outgoing[&p3].clone());
+      }
+    }
     round2_secrets.insert(id, r2_secret);
     for (recipient, package) in outgoing {
       let mut delivered_pkg = package;

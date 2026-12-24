@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use alloy_consensus::{SignableTransaction, TxEnvelope};
+use alloy_consensus::{transaction::SignerRecoverable, SignableTransaction, TxEnvelope};
 use alloy_eips::eip2718::Decodable2718;
-use alloy_primitives::{Address, TxKind, U256};
+use alloy_primitives::{Address, Signature as AlloySignature, TxKind, U256};
 use cggmp24::{
   generic_ec::{Point, Scalar},
   hd_wallet::{DeriveShift, NonHardenedIndex, Slip10},
@@ -22,6 +22,8 @@ use wallet_minimum_keys_admission_experiment::{
 
 #[test]
 fn ed25519_derivation_cost_and_chain_family_separation() {
+  // Warm up once before timing.
+  let _ = ed25519::dkg();
   let samples = 10usize;
   let mut timings_us = Vec::with_capacity(samples);
   let mut key_pkg_bytes = 0usize;
@@ -323,17 +325,18 @@ fn frost_malicious_coordinator_authenticated_broadcast_and_transcript_derivation
   .expect("echo broadcast must catch Round 1 equivocation");
   assert_eq!(err, CoordinatorAttackError::BroadcastEquivocationDetected);
 
-  // 3. Without echo-broadcast, Party 3 fails Feldman VSS verification in part3 because Party 2's
-  // Round 2 share was computed from Party 2's real polynomial, not the equivocated Round 1 package.
+  // 3. Without echo-broadcast, Party 2 also sends Party 3 a consistent Round 2 share from its
+  // equivocated polynomial: every participant passes Feldman VSS in part3, but Party 1 and Party 3
+  // silently derive different group public keys (`TranscriptPublicKeyMismatch`).
   let no_echo_err = ed25519::dkg_with_coordinator(DkgAttack::EquivocateRound1 {
     enforce_echo_broadcast: false,
   })
   .err()
-  .expect("inconsistent Round 1 commitment vs Round 2 share must fail part3");
-  assert!(matches!(
+  .expect("equivocated Round 1 + matching Round 2 share must silently split group public keys");
+  assert_eq!(
     no_echo_err,
-    CoordinatorAttackError::Frost(frost::Error::InvalidSecretShare { .. })
-  ));
+    CoordinatorAttackError::TranscriptPublicKeyMismatch
+  );
 
   // 4. Spoofed sender on Round 1 package is rejected by transport envelope authentication.
   let spoof_err = ed25519::dkg_with_coordinator(DkgAttack::SpoofRound1Sender)
@@ -442,6 +445,9 @@ fn cggmp24_malicious_coordinator_reliable_broadcast_and_transcript_derivation() 
 
 #[test]
 fn secp256k1_derivation_comparison_evm_chain_binding_and_negative_controls() {
+  // Warm up once each before timing so measurements are not skewed by cold-start overhead.
+  let _ = secp256k1::dkg(false);
+  let _ = secp256k1::dkg(true);
   // Measure 5x core DKG with HD disabled vs 5x core DKG with HD enabled.
   let mut no_hd_ms = Vec::new();
   let mut hd_ms = Vec::new();
@@ -533,6 +539,24 @@ fn secp256k1_derivation_comparison_evm_chain_binding_and_negative_controls() {
       mutated_to.into_signed(evm_sig).recover_signer().unwrap(),
       primary_account
     );
+
+    // Flipped signature components (r, s) and flipped envelope signature byte rejected.
+    let flipped_r = AlloySignature::new(evm_sig.r() ^ U256::from(1), evm_sig.s(), evm_sig.v());
+    assert_ne!(
+      tx.clone().into_signed(flipped_r).recover_signer().ok(),
+      Some(primary_account)
+    );
+    let flipped_s = AlloySignature::new(evm_sig.r(), evm_sig.s() ^ U256::from(1), evm_sig.v());
+    assert_ne!(
+      tx.clone().into_signed(flipped_s).recover_signer().ok(),
+      Some(primary_account)
+    );
+    let mut flipped_env_bytes = encoded.clone();
+    let last_idx = flipped_env_bytes.len() - 1;
+    flipped_env_bytes[last_idx] ^= 0x01;
+    if let Ok(decoded_bad) = TxEnvelope::decode_2718_exact(&flipped_env_bytes) {
+      assert_ne!(decoded_bad.recover_signer().ok(), Some(primary_account));
+    }
 
     // Malformed EIP-2718 encodings rejected by Alloy decoder.
     assert!(TxEnvelope::decode_2718_exact(&encoded[..encoded.len() - 1]).is_err());

@@ -163,4 +163,4 @@ jobs:
       - run: cargo +1.100.0 test --manifest-path experiments/tz4-screen/Cargo.toml --locked
       - run: cargo +1.100.0 fmt --manifest-path experiments/minimum-keys-admission/Cargo.toml -- --check
       - run: cargo +1.100.0 clippy --release --manifest-path experiments/minimum-keys-admission/Cargo.toml --locked --all-targets -- -D warnings
-      - run: cargo +1.100.0 test --release --manifest-path experiments/minimum-keys-admission/Cargo.toml --locked -- --nocapture
+      - run: cargo +1.100.0 test --release --manifest-path experiments/minimum-keys-admission/Cargo.toml --locked -- --test-threads=1 --nocapture

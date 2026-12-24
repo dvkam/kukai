@@ -3,6 +3,8 @@
   "issue": 24,
   "decision_target": "Q-06",
   "recorded_at": "2026-12-24",
+  "test_threads": 1,
+  "warmup_dkg_runs": 1,
   "host": {
     "os": "Linux 6.8.0-1060-aws",
     "arch": "x86_64",
@@ -31,7 +33,7 @@
     "total": 6,
     "passed": 6,
     "failed": 0,
-    "wall_seconds": 219.53,
+    "wall_seconds": 245.46,
     "cases": [
       "ed25519_derivation_cost_and_chain_family_separation",
       "solana_representative_transaction_and_negative_controls",
@@ -44,25 +46,25 @@
   "measurements": {
     "ed25519_dkg": {
       "samples": 10,
-      "median_us": 4295,
-      "max_us": 7690,
+      "median_us": 3431,
+      "max_us": 10839,
       "key_package_bytes": 134,
       "public_key_package_bytes": 232
     },
     "secp256k1_derivation": {
-      "core_no_hd_ms": [11, 6, 6, 6, 6],
+      "core_no_hd_ms": [3, 3, 3, 3, 3],
       "core_hd_ms": [3, 3, 3, 3, 3],
       "core_no_hd_bytes": 649,
       "core_hd_bytes": 729,
-      "primes_ms": 162698,
-      "aux_ms": 41602,
-      "aux_bytes": 13356,
-      "full_key_share_bytes": 14021,
-      "primary_sign_ms": [2735, 2087],
-      "secondary_sign_ms": 3233,
-      "hd_derive_two_us": 277,
-      "hd_sign_ms": 2759,
-      "hd_presig_ms": 2074
+      "primes_ms": 183307,
+      "aux_ms": 48207,
+      "aux_bytes": 13357,
+      "full_key_share_bytes": 14022,
+      "primary_sign_ms": [2467, 2369],
+      "secondary_sign_ms": 2153,
+      "hd_derive_two_us": 207,
+      "hd_sign_ms": 2162,
+      "hd_presig_ms": 2523
     }
   }
 }
