@@ -1,0 +1,68 @@
+{
+  "verus_version": "0.2026.11.02.8bf68ee",
+  "verus_zip_sha256": "f3a0119292df8855e4435da8130bee1873b0e6a60c306accf81a08ea687bba3c",
+  "proof_file": "rust/verus/state_machine_proof.rs",
+  "proof_sha256": "c1db69aea0cf822e72abc472fa295eb64a50564987ae23fbe8e83c7bbd6eb13c",
+  "baseline": {
+    "verified": 26,
+    "errors": 0
+  },
+  "mutations": [
+    {
+      "name": "skip_payload_binding",
+      "obligation": "OBL7 / OBL15A",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "allow_replay",
+      "obligation": "OBL4",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "ignore_web_revocation",
+      "obligation": "OBL1 / OBL5",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "ignore_ios_confirmation",
+      "obligation": "OBL15B",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "ignore_expiry",
+      "obligation": "OBL15A",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "skip_recovery_deadline",
+      "obligation": "REC6BTime",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "skip_dispute_factor",
+      "obligation": "REC6CFactor",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "restart_dispute_deadline",
+      "obligation": "REC6COnce",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    }
+  ]
+}
