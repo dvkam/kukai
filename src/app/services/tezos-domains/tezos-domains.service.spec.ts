@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 
 import { TezosDomainsService } from './tezos-domains.service';
 
@@ -71,6 +71,22 @@ describe('TezosDomainsService', () => {
     expect(result.tz1TestAddress50).toBe('tz1TestAddress50.tez');
   });
 
+  it('gives every address its own name whatever the row order and page', async () => {
+    const addresses = Array.from({ length: 51 }, (_, i) => `tz1TestAddress${i}`);
+    spyOn(window, 'fetch').and.callFake((_url, options) => {
+      const asked: string[] = JSON.parse(JSON.parse(options.body as string).query.match(/in: (\[.*?\])/)[1]);
+      const items = asked
+        .filter((address) => address !== 'tz1TestAddress7')
+        .map((address) => ({ address, domain: { name: `${address}.tez` } }))
+        .reverse();
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ data: { reverseRecords: { items } } }) } as Response);
+    });
+
+    const names = await Promise.all(addresses.map((address) => service.getDomainFromAddress(address)));
+
+    expect(names).toEqual(addresses.map((address) => (address === 'tz1TestAddress7' ? '' : `${address}.tez`)));
+  });
+
   it('rejects every queued lookup when a multi-address batch fails', async () => {
     spyOn(window, 'fetch').and.rejectWith(new Error('network offline'));
     const first = service.getDomainFromAddress('tz1LTBwr48YYRgsJBuVMPp1YcYuikELexJpG');
@@ -111,4 +127,16 @@ describe('TezosDomainsService', () => {
 
     await result;
   });
+
+  it('gives up on a stalled request so the address can be looked up again', fakeAsync(() => {
+    spyOn(window, 'fetch').and.callFake(
+      (_url, options) => new Promise((_resolve, reject) => options.signal?.addEventListener('abort', () => reject(new Error('aborted'))))
+    );
+    let failure: Error;
+    service.getDomainFromAddress('tz1LTBwr48YYRgsJBuVMPp1YcYuikELexJpG').catch((e) => (failure = e));
+    tick(100 + 29999);
+    expect(failure).toBeUndefined();
+    tick(1);
+    expect(failure?.message).toBe('aborted');
+  }));
 });

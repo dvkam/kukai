@@ -52,6 +52,11 @@ describe('LookupService', () => {
     await flushAsync();
     expect(tezosDomainsService.getDomainFromAddress).toHaveBeenCalledTimes(1);
 
+    (service as any).walletLookupCheckedAt.set(address, Date.now() - 59 * 60 * 1000);
+    await service.recheckWalletAddresses(true);
+    await flushAsync();
+    expect(tezosDomainsService.getDomainFromAddress).toHaveBeenCalledTimes(1);
+
     (service as any).walletLookupCheckedAt.set(address, Date.now() - 60 * 60 * 1000);
     await service.recheckWalletAddresses(true);
     await flushAsync();
@@ -101,5 +106,28 @@ describe('LookupService', () => {
 
     expect(service.records.length).toBe(0);
     expect((service as any).walletLookupCheckedAt.size).toBe(0);
+  });
+
+  it('looks up the same address again after clear and ignores the earlier answer', async () => {
+    const resolvers: ((value: string) => void)[] = [];
+    tezosDomainsService.getDomainFromAddress.and.callFake(() => new Promise((resolve) => resolvers.push(resolve)));
+
+    void service.check(address, true);
+    service.clear();
+    void service.check(address, true);
+    expect(resolvers.length).toBe(2);
+
+    resolvers[0]('old.tez');
+    await flushAsync();
+    expect(service.records.length).toBe(0);
+    expect((service as any).pendingLookups[address]).toBe(1);
+
+    resolvers[1]('new.tez');
+    await flushAsync();
+    expect(service.resolve({ address }).name).toBe('new.tez');
+
+    service.clear();
+    await service.recheckWalletAddresses(true);
+    expect(resolvers.length).toBe(3);
   });
 });
