@@ -1,0 +1,862 @@
+{
+  "measured_at": "2026-12-24T18:00:36.701946+00:00",
+  "base_url": "https://kukai.api.tzkt.io/v1",
+  "git_commit": "8a659e3f00bf7e9393bd58d99a5d6802cc62e12b",
+  "head_level": 16383269,
+  "finality_depth_blocks": 5,
+  "resync_polls": 20,
+  "metrics": {
+    "compressed_body_bytes": "response body bytes as received with gzip negotiation; excludes headers and transport framing",
+    "estimated_http1_body_and_header_bytes": "compressed response body plus reconstructed Python-harness HTTP/1.1 request/response headers; browser header bytes differ"
+  },
+  "accounts": [
+    {
+      "label": "empty",
+      "address": "tz1aUxrUek1tSCP4pTPLrSNhYGSMdwyzuYTb",
+      "endpoints": {
+        "account_detail_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 85,
+          "raw_bytes": 85,
+          "encoding": null,
+          "elapsed_ms": 723.2,
+          "tzkt_level": 16383269,
+          "rows": 1,
+          "estimated_request_header_bytes": 245,
+          "estimated_response_header_bytes": 286,
+          "estimated_http1_header_bytes": 531,
+          "estimated_http1_body_and_header_bytes": 616
+        },
+        "account_projected_candidate": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 679.3,
+          "tzkt_level": 16383269,
+          "rows": 0,
+          "estimated_request_header_bytes": 419,
+          "estimated_response_header_bytes": 285,
+          "estimated_http1_header_bytes": 704,
+          "estimated_http1_body_and_header_bytes": 706
+        },
+        "balances_unprojected_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 679.1,
+          "tzkt_level": 16383269,
+          "rows": 0,
+          "estimated_request_header_bytes": 294,
+          "estimated_response_header_bytes": 333,
+          "estimated_http1_header_bytes": 627,
+          "estimated_http1_body_and_header_bytes": 649
+        },
+        "balances_values_pr95": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 822.7,
+          "tzkt_level": 16383269,
+          "rows": 0,
+          "estimated_request_header_bytes": 374,
+          "estimated_response_header_bytes": 333,
+          "estimated_http1_header_bytes": 707,
+          "estimated_http1_body_and_header_bytes": 729
+        },
+        "balances_values_delta_full": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 788.1,
+          "tzkt_level": 16383270,
+          "rows": 0,
+          "estimated_request_header_bytes": 387,
+          "estimated_response_header_bytes": 333,
+          "estimated_http1_header_bytes": 720,
+          "estimated_http1_body_and_header_bytes": 742
+        },
+        "top_level_initialization": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 694.0,
+          "tzkt_level": 16383270,
+          "rows": 0,
+          "estimated_request_header_bytes": 312,
+          "estimated_response_header_bytes": 333,
+          "estimated_http1_header_bytes": 645,
+          "estimated_http1_body_and_header_bytes": 667
+        },
+        "delta_empty": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 680.3,
+          "tzkt_level": 16383270,
+          "rows": 0,
+          "estimated_request_header_bytes": 438,
+          "estimated_response_header_bytes": 333,
+          "estimated_http1_header_bytes": 771,
+          "estimated_http1_body_and_header_bytes": 793
+        },
+        "operations_unchanged": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 680.5,
+          "tzkt_level": 16383270,
+          "rows": 0,
+          "estimated_request_header_bytes": 313,
+          "estimated_response_header_bytes": 285,
+          "estimated_http1_header_bytes": 598,
+          "estimated_http1_body_and_header_bytes": 600
+        },
+        "transfers_unprojected_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 680.4,
+          "tzkt_level": 16383270,
+          "rows": 0,
+          "estimated_request_header_bytes": 298,
+          "estimated_response_header_bytes": 333,
+          "estimated_http1_header_bytes": 631,
+          "estimated_http1_body_and_header_bytes": 653
+        },
+        "transfers_values_unchanged": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 774.3,
+          "tzkt_level": 16383270,
+          "rows": 0,
+          "estimated_request_header_bytes": 416,
+          "estimated_response_header_bytes": 333,
+          "estimated_http1_header_bytes": 749,
+          "estimated_http1_body_and_header_bytes": 771
+        },
+        "delta_recent_5000_block_window": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 680.3,
+          "tzkt_level": 16383270,
+          "rows": 0,
+          "estimated_request_header_bytes": 438,
+          "estimated_response_header_bytes": 333,
+          "estimated_http1_header_bytes": 771,
+          "estimated_http1_body_and_header_bytes": 793,
+          "cursor_used_for_measurement": null
+        },
+        "transaction_lookup_unprojected_inherited": {
+          "status": null,
+          "compressed_body_bytes": 0,
+          "raw_bytes": 0,
+          "rows": 0,
+          "estimated_http1_body_and_header_bytes": 0
+        },
+        "transaction_lookup_values_unchanged": {
+          "status": null,
+          "compressed_body_bytes": 0,
+          "raw_bytes": 0,
+          "rows": 0,
+          "estimated_http1_body_and_header_bytes": 0
+        }
+      },
+      "steady_refresh_amortized_over_20_polls": {
+        "compressed_body_bytes": {
+          "inherited_bytes_per_poll": 107,
+          "pr95_bytes_per_poll": 107,
+          "candidate_amortized_bytes_per_poll": 2,
+          "candidate_amortized_balance_component": 0,
+          "candidate_vs_inherited_reduction_percent": 98.13,
+          "candidate_vs_pr95_reduction_percent": 98.13
+        },
+        "estimated_http1_body_and_header_bytes": {
+          "inherited_bytes_per_poll": 1265,
+          "pr95_bytes_per_poll": 1345,
+          "candidate_amortized_bytes_per_poll": 706,
+          "candidate_amortized_balance_component": 0,
+          "candidate_vs_inherited_reduction_percent": 44.19,
+          "candidate_vs_pr95_reduction_percent": 47.51
+        }
+      },
+      "cold_first_sync_compressed_body": {
+        "pr95_bytes": 107,
+        "candidate_bytes": 2,
+        "candidate_vs_pr95_reduction_percent": 98.13
+      },
+      "changed_refresh_with_recent_delta_window": {
+        "compressed_body_bytes": {
+          "inherited_bytes": 131,
+          "pr95_bytes": 131,
+          "candidate_bytes": 26,
+          "candidate_vs_inherited_reduction_percent": 80.15,
+          "candidate_vs_pr95_reduction_percent": 80.15
+        },
+        "estimated_http1_body_and_header_bytes": {
+          "inherited_bytes": 2518,
+          "pr95_bytes": 2716,
+          "candidate_bytes": 2077,
+          "candidate_vs_inherited_reduction_percent": 17.51,
+          "candidate_vs_pr95_reduction_percent": 23.53
+        }
+      }
+    },
+    {
+      "label": "small",
+      "address": "tz2UGCaWcno2p8KnneQEuaVYQwynPGu4kDSu",
+      "endpoints": {
+        "account_detail_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 640,
+          "raw_bytes": 1461,
+          "encoding": "gzip",
+          "elapsed_ms": 776.6,
+          "tzkt_level": 16383270,
+          "rows": 1,
+          "estimated_request_header_bytes": 245,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 563,
+          "estimated_http1_body_and_header_bytes": 1203
+        },
+        "account_projected_candidate": {
+          "status": 200,
+          "compressed_body_bytes": 79,
+          "raw_bytes": 79,
+          "encoding": null,
+          "elapsed_ms": 686.4,
+          "tzkt_level": 16383270,
+          "rows": 1,
+          "estimated_request_header_bytes": 419,
+          "estimated_response_header_bytes": 286,
+          "estimated_http1_header_bytes": 705,
+          "estimated_http1_body_and_header_bytes": 784
+        },
+        "balances_unprojected_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 30284,
+          "raw_bytes": 102485,
+          "encoding": "gzip",
+          "elapsed_ms": 1015.2,
+          "tzkt_level": 16383271,
+          "rows": 47,
+          "estimated_request_header_bytes": 294,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 612,
+          "estimated_http1_body_and_header_bytes": 30896
+        },
+        "balances_values_pr95": {
+          "status": 200,
+          "compressed_body_bytes": 1149,
+          "raw_bytes": 2651,
+          "encoding": "gzip",
+          "elapsed_ms": 705.8,
+          "tzkt_level": 16383271,
+          "rows": 47,
+          "estimated_request_header_bytes": 374,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 692,
+          "estimated_http1_body_and_header_bytes": 1841
+        },
+        "balances_values_delta_full": {
+          "status": 200,
+          "compressed_body_bytes": 1154,
+          "raw_bytes": 2886,
+          "encoding": "gzip",
+          "elapsed_ms": 683.3,
+          "tzkt_level": 16383271,
+          "rows": 47,
+          "estimated_request_header_bytes": 387,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 705,
+          "estimated_http1_body_and_header_bytes": 1859
+        },
+        "top_level_initialization": {
+          "status": 200,
+          "compressed_body_bytes": 10,
+          "raw_bytes": 10,
+          "encoding": null,
+          "elapsed_ms": 701.9,
+          "tzkt_level": 16383271,
+          "rows": 1,
+          "estimated_request_header_bytes": 312,
+          "estimated_response_header_bytes": 286,
+          "estimated_http1_header_bytes": 598,
+          "estimated_http1_body_and_header_bytes": 608
+        },
+        "delta_empty": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 789.4,
+          "tzkt_level": 16383271,
+          "rows": 0,
+          "estimated_request_header_bytes": 438,
+          "estimated_response_header_bytes": 285,
+          "estimated_http1_header_bytes": 723,
+          "estimated_http1_body_and_header_bytes": 725
+        },
+        "operations_unchanged": {
+          "status": 200,
+          "compressed_body_bytes": 2196,
+          "raw_bytes": 14140,
+          "encoding": "gzip",
+          "elapsed_ms": 719.9,
+          "tzkt_level": 16383271,
+          "rows": 20,
+          "estimated_request_header_bytes": 313,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 631,
+          "estimated_http1_body_and_header_bytes": 2827
+        },
+        "transfers_unprojected_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 12126,
+          "raw_bytes": 39836,
+          "encoding": "gzip",
+          "elapsed_ms": 724.6,
+          "tzkt_level": 16383271,
+          "rows": 20,
+          "estimated_request_header_bytes": 298,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 616,
+          "estimated_http1_body_and_header_bytes": 12742
+        },
+        "transfers_values_unchanged": {
+          "status": 200,
+          "compressed_body_bytes": 1421,
+          "raw_bytes": 3300,
+          "encoding": "gzip",
+          "elapsed_ms": 691.8,
+          "tzkt_level": 16383271,
+          "rows": 20,
+          "estimated_request_header_bytes": 416,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 734,
+          "estimated_http1_body_and_header_bytes": 2155
+        },
+        "delta_recent_5000_block_window": {
+          "status": 200,
+          "compressed_body_bytes": 181,
+          "raw_bytes": 181,
+          "encoding": null,
+          "elapsed_ms": 694.2,
+          "tzkt_level": 16383272,
+          "rows": 2,
+          "estimated_request_header_bytes": 438,
+          "estimated_response_header_bytes": 287,
+          "estimated_http1_header_bytes": 725,
+          "estimated_http1_body_and_header_bytes": 906,
+          "cursor_used_for_measurement": 16374736
+        },
+        "transaction_lookup_unprojected_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 4390,
+          "raw_bytes": 16272,
+          "encoding": "gzip",
+          "elapsed_ms": 688.1,
+          "tzkt_level": 16383272,
+          "rows": 20,
+          "estimated_request_header_bytes": 569,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 887,
+          "estimated_http1_body_and_header_bytes": 5277
+        },
+        "transaction_lookup_values_unchanged": {
+          "status": 200,
+          "compressed_body_bytes": 1844,
+          "raw_bytes": 2541,
+          "encoding": "gzip",
+          "elapsed_ms": 674.8,
+          "tzkt_level": 16383272,
+          "rows": 20,
+          "estimated_request_header_bytes": 601,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 919,
+          "estimated_http1_body_and_header_bytes": 2763
+        }
+      },
+      "steady_refresh_amortized_over_20_polls": {
+        "compressed_body_bytes": {
+          "inherited_bytes_per_poll": 30924,
+          "pr95_bytes_per_poll": 1789,
+          "candidate_amortized_bytes_per_poll": 136.7,
+          "candidate_amortized_balance_component": 57.7,
+          "candidate_vs_inherited_reduction_percent": 99.56,
+          "candidate_vs_pr95_reduction_percent": 92.36
+        },
+        "estimated_http1_body_and_header_bytes": {
+          "inherited_bytes_per_poll": 32099,
+          "pr95_bytes_per_poll": 3044,
+          "candidate_amortized_bytes_per_poll": 876.95,
+          "candidate_amortized_balance_component": 92.95,
+          "candidate_vs_inherited_reduction_percent": 97.27,
+          "candidate_vs_pr95_reduction_percent": 71.19
+        }
+      },
+      "cold_first_sync_compressed_body": {
+        "pr95_bytes": 1789,
+        "candidate_bytes": 1243,
+        "candidate_vs_pr95_reduction_percent": 30.52
+      },
+      "changed_refresh_with_recent_delta_window": {
+        "compressed_body_bytes": {
+          "inherited_bytes": 49636,
+          "pr95_bytes": 7250,
+          "candidate_bytes": 5721,
+          "candidate_vs_inherited_reduction_percent": 88.47,
+          "candidate_vs_pr95_reduction_percent": 21.09
+        },
+        "estimated_http1_body_and_header_bytes": {
+          "inherited_bytes": 52945,
+          "pr95_bytes": 10789,
+          "candidate_bytes": 9435,
+          "candidate_vs_inherited_reduction_percent": 82.18,
+          "candidate_vs_pr95_reduction_percent": 12.55
+        }
+      }
+    },
+    {
+      "label": "medium",
+      "address": "tz1N9VWmcoARa9uzDdKqGx62r7gwujhNsgB3",
+      "endpoints": {
+        "account_detail_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 645,
+          "raw_bytes": 1461,
+          "encoding": "gzip",
+          "elapsed_ms": 689.8,
+          "tzkt_level": 16383272,
+          "rows": 1,
+          "estimated_request_header_bytes": 245,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 563,
+          "estimated_http1_body_and_header_bytes": 1208
+        },
+        "account_projected_candidate": {
+          "status": 200,
+          "compressed_body_bytes": 80,
+          "raw_bytes": 80,
+          "encoding": null,
+          "elapsed_ms": 695.4,
+          "tzkt_level": 16383272,
+          "rows": 1,
+          "estimated_request_header_bytes": 419,
+          "estimated_response_header_bytes": 286,
+          "estimated_http1_header_bytes": 705,
+          "estimated_http1_body_and_header_bytes": 785
+        },
+        "balances_unprojected_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 134323,
+          "raw_bytes": 653998,
+          "encoding": "gzip",
+          "elapsed_ms": 1388.7,
+          "tzkt_level": 16383272,
+          "rows": 370,
+          "estimated_request_header_bytes": 294,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 612,
+          "estimated_http1_body_and_header_bytes": 134935
+        },
+        "balances_values_pr95": {
+          "status": 200,
+          "compressed_body_bytes": 2745,
+          "raw_bytes": 21891,
+          "encoding": "gzip",
+          "elapsed_ms": 711.3,
+          "tzkt_level": 16383272,
+          "rows": 370,
+          "estimated_request_header_bytes": 374,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 692,
+          "estimated_http1_body_and_header_bytes": 3437
+        },
+        "balances_values_delta_full": {
+          "status": 200,
+          "compressed_body_bytes": 2784,
+          "raw_bytes": 23741,
+          "encoding": "gzip",
+          "elapsed_ms": 804.6,
+          "tzkt_level": 16383273,
+          "rows": 370,
+          "estimated_request_header_bytes": 387,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 705,
+          "estimated_http1_body_and_header_bytes": 3489
+        },
+        "top_level_initialization": {
+          "status": 200,
+          "compressed_body_bytes": 10,
+          "raw_bytes": 10,
+          "encoding": null,
+          "elapsed_ms": 689.9,
+          "tzkt_level": 16383273,
+          "rows": 1,
+          "estimated_request_header_bytes": 312,
+          "estimated_response_header_bytes": 286,
+          "estimated_http1_header_bytes": 598,
+          "estimated_http1_body_and_header_bytes": 608
+        },
+        "delta_empty": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 695.8,
+          "tzkt_level": 16383273,
+          "rows": 0,
+          "estimated_request_header_bytes": 438,
+          "estimated_response_header_bytes": 285,
+          "estimated_http1_header_bytes": 723,
+          "estimated_http1_body_and_header_bytes": 725
+        },
+        "operations_unchanged": {
+          "status": 200,
+          "compressed_body_bytes": 1251,
+          "raw_bytes": 15602,
+          "encoding": "gzip",
+          "elapsed_ms": 713.0,
+          "tzkt_level": 16383273,
+          "rows": 20,
+          "estimated_request_header_bytes": 313,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 631,
+          "estimated_http1_body_and_header_bytes": 1882
+        },
+        "transfers_unprojected_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 3182,
+          "raw_bytes": 18897,
+          "encoding": "gzip",
+          "elapsed_ms": 730.1,
+          "tzkt_level": 16383273,
+          "rows": 20,
+          "estimated_request_header_bytes": 298,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 616,
+          "estimated_http1_body_and_header_bytes": 3798
+        },
+        "transfers_values_unchanged": {
+          "status": 200,
+          "compressed_body_bytes": 454,
+          "raw_bytes": 3431,
+          "encoding": "gzip",
+          "elapsed_ms": 717.6,
+          "tzkt_level": 16383273,
+          "rows": 20,
+          "estimated_request_header_bytes": 416,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 734,
+          "estimated_http1_body_and_header_bytes": 1188
+        },
+        "delta_recent_5000_block_window": {
+          "status": 200,
+          "compressed_body_bytes": 504,
+          "raw_bytes": 2717,
+          "encoding": "gzip",
+          "elapsed_ms": 712.6,
+          "tzkt_level": 16383273,
+          "rows": 30,
+          "estimated_request_header_bytes": 438,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 756,
+          "estimated_http1_body_and_header_bytes": 1260,
+          "cursor_used_for_measurement": 16365572
+        },
+        "transaction_lookup_unprojected_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 1240,
+          "raw_bytes": 15602,
+          "encoding": "gzip",
+          "elapsed_ms": 698.6,
+          "tzkt_level": 16383273,
+          "rows": 20,
+          "estimated_request_header_bytes": 569,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 887,
+          "estimated_http1_body_and_header_bytes": 2127
+        },
+        "transaction_lookup_values_unchanged": {
+          "status": 200,
+          "compressed_body_bytes": 382,
+          "raw_bytes": 2541,
+          "encoding": "gzip",
+          "elapsed_ms": 688.8,
+          "tzkt_level": 16383273,
+          "rows": 20,
+          "estimated_request_header_bytes": 601,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 919,
+          "estimated_http1_body_and_header_bytes": 1301
+        }
+      },
+      "steady_refresh_amortized_over_20_polls": {
+        "compressed_body_bytes": {
+          "inherited_bytes_per_poll": 134968,
+          "pr95_bytes_per_poll": 3390,
+          "candidate_amortized_bytes_per_poll": 219.2,
+          "candidate_amortized_balance_component": 139.2,
+          "candidate_vs_inherited_reduction_percent": 99.84,
+          "candidate_vs_pr95_reduction_percent": 93.53
+        },
+        "estimated_http1_body_and_header_bytes": {
+          "inherited_bytes_per_poll": 136143,
+          "pr95_bytes_per_poll": 4645,
+          "candidate_amortized_bytes_per_poll": 959.45,
+          "candidate_amortized_balance_component": 174.45,
+          "candidate_vs_inherited_reduction_percent": 99.3,
+          "candidate_vs_pr95_reduction_percent": 79.34
+        }
+      },
+      "cold_first_sync_compressed_body": {
+        "pr95_bytes": 3390,
+        "candidate_bytes": 2874,
+        "candidate_vs_pr95_reduction_percent": 15.22
+      },
+      "changed_refresh_with_recent_delta_window": {
+        "compressed_body_bytes": {
+          "inherited_bytes": 140641,
+          "pr95_bytes": 5477,
+          "candidate_bytes": 2671,
+          "candidate_vs_inherited_reduction_percent": 98.1,
+          "candidate_vs_pr95_reduction_percent": 51.23
+        },
+        "estimated_http1_body_and_header_bytes": {
+          "inherited_bytes": 143950,
+          "pr95_bytes": 9016,
+          "candidate_bytes": 6416,
+          "candidate_vs_inherited_reduction_percent": 95.54,
+          "candidate_vs_pr95_reduction_percent": 28.84
+        }
+      }
+    },
+    {
+      "label": "large",
+      "address": "tz1ZQNJ2jb7WcoYjFaSsboAC6YUs1T577A95",
+      "endpoints": {
+        "account_detail_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 750,
+          "raw_bytes": 1633,
+          "encoding": "gzip",
+          "elapsed_ms": 681.9,
+          "tzkt_level": 16383274,
+          "rows": 1,
+          "estimated_request_header_bytes": 245,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 563,
+          "estimated_http1_body_and_header_bytes": 1313
+        },
+        "account_projected_candidate": {
+          "status": 200,
+          "compressed_body_bytes": 85,
+          "raw_bytes": 85,
+          "encoding": null,
+          "elapsed_ms": 683.9,
+          "tzkt_level": 16383274,
+          "rows": 1,
+          "estimated_request_header_bytes": 419,
+          "estimated_response_header_bytes": 286,
+          "estimated_http1_header_bytes": 705,
+          "estimated_http1_body_and_header_bytes": 790
+        },
+        "balances_unprojected_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 986323,
+          "raw_bytes": 3949224,
+          "encoding": "gzip",
+          "elapsed_ms": 3585.7,
+          "tzkt_level": 16383274,
+          "rows": 2048,
+          "estimated_request_header_bytes": 294,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 612,
+          "estimated_http1_body_and_header_bytes": 986935
+        },
+        "balances_values_pr95": {
+          "status": 200,
+          "compressed_body_bytes": 15218,
+          "raw_bytes": 122317,
+          "encoding": "gzip",
+          "elapsed_ms": 718.5,
+          "tzkt_level": 16383274,
+          "rows": 2048,
+          "estimated_request_header_bytes": 374,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 692,
+          "estimated_http1_body_and_header_bytes": 15910
+        },
+        "balances_values_delta_full": {
+          "status": 200,
+          "compressed_body_bytes": 15370,
+          "raw_bytes": 132557,
+          "encoding": "gzip",
+          "elapsed_ms": 756.0,
+          "tzkt_level": 16383275,
+          "rows": 2048,
+          "estimated_request_header_bytes": 387,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 705,
+          "estimated_http1_body_and_header_bytes": 16075
+        },
+        "top_level_initialization": {
+          "status": 200,
+          "compressed_body_bytes": 10,
+          "raw_bytes": 10,
+          "encoding": null,
+          "elapsed_ms": 724.6,
+          "tzkt_level": 16383275,
+          "rows": 1,
+          "estimated_request_header_bytes": 312,
+          "estimated_response_header_bytes": 286,
+          "estimated_http1_header_bytes": 598,
+          "estimated_http1_body_and_header_bytes": 608
+        },
+        "delta_empty": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 703.1,
+          "tzkt_level": 16383275,
+          "rows": 0,
+          "estimated_request_header_bytes": 438,
+          "estimated_response_header_bytes": 285,
+          "estimated_http1_header_bytes": 723,
+          "estimated_http1_body_and_header_bytes": 725
+        },
+        "operations_unchanged": {
+          "status": 200,
+          "compressed_body_bytes": 3599,
+          "raw_bytes": 15045,
+          "encoding": "gzip",
+          "elapsed_ms": 2517.7,
+          "tzkt_level": 16383275,
+          "rows": 20,
+          "estimated_request_header_bytes": 313,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 631,
+          "estimated_http1_body_and_header_bytes": 4230
+        },
+        "transfers_unprojected_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 4278,
+          "raw_bytes": 20133,
+          "encoding": "gzip",
+          "elapsed_ms": 1998.4,
+          "tzkt_level": 16383275,
+          "rows": 20,
+          "estimated_request_header_bytes": 298,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 616,
+          "estimated_http1_body_and_header_bytes": 4894
+        },
+        "transfers_values_unchanged": {
+          "status": 200,
+          "compressed_body_bytes": 676,
+          "raw_bytes": 3439,
+          "encoding": "gzip",
+          "elapsed_ms": 2004.7,
+          "tzkt_level": 16383276,
+          "rows": 20,
+          "estimated_request_header_bytes": 416,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 734,
+          "estimated_http1_body_and_header_bytes": 1410
+        },
+        "delta_recent_5000_block_window": {
+          "status": 200,
+          "compressed_body_bytes": 278,
+          "raw_bytes": 278,
+          "encoding": null,
+          "elapsed_ms": 677.4,
+          "tzkt_level": 16383276,
+          "rows": 3,
+          "estimated_request_header_bytes": 438,
+          "estimated_response_header_bytes": 287,
+          "estimated_http1_header_bytes": 725,
+          "estimated_http1_body_and_header_bytes": 1003,
+          "cursor_used_for_measurement": 16374577
+        },
+        "transaction_lookup_unprojected_inherited": {
+          "status": 200,
+          "compressed_body_bytes": 1739,
+          "raw_bytes": 16387,
+          "encoding": "gzip",
+          "elapsed_ms": 798.8,
+          "tzkt_level": 16383276,
+          "rows": 20,
+          "estimated_request_header_bytes": 569,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 887,
+          "estimated_http1_body_and_header_bytes": 2626
+        },
+        "transaction_lookup_values_unchanged": {
+          "status": 200,
+          "compressed_body_bytes": 468,
+          "raw_bytes": 2541,
+          "encoding": "gzip",
+          "elapsed_ms": 687.8,
+          "tzkt_level": 16383276,
+          "rows": 20,
+          "estimated_request_header_bytes": 601,
+          "estimated_response_header_bytes": 318,
+          "estimated_http1_header_bytes": 919,
+          "estimated_http1_body_and_header_bytes": 1387
+        }
+      },
+      "steady_refresh_amortized_over_20_polls": {
+        "compressed_body_bytes": {
+          "inherited_bytes_per_poll": 987073,
+          "pr95_bytes_per_poll": 15968,
+          "candidate_amortized_bytes_per_poll": 853.5,
+          "candidate_amortized_balance_component": 768.5,
+          "candidate_vs_inherited_reduction_percent": 99.91,
+          "candidate_vs_pr95_reduction_percent": 94.65
+        },
+        "estimated_http1_body_and_header_bytes": {
+          "inherited_bytes_per_poll": 988248,
+          "pr95_bytes_per_poll": 17223,
+          "candidate_amortized_bytes_per_poll": 1593.75,
+          "candidate_amortized_balance_component": 803.75,
+          "candidate_vs_inherited_reduction_percent": 99.84,
+          "candidate_vs_pr95_reduction_percent": 90.75
+        }
+      },
+      "cold_first_sync_compressed_body": {
+        "pr95_bytes": 15968,
+        "candidate_bytes": 15465,
+        "candidate_vs_pr95_reduction_percent": 3.15
+      },
+      "changed_refresh_with_recent_delta_window": {
+        "compressed_body_bytes": {
+          "inherited_bytes": 996689,
+          "pr95_bytes": 20711,
+          "candidate_bytes": 5106,
+          "candidate_vs_inherited_reduction_percent": 99.49,
+          "candidate_vs_pr95_reduction_percent": 75.35
+        },
+        "estimated_http1_body_and_header_bytes": {
+          "inherited_bytes": 999998,
+          "pr95_bytes": 24250,
+          "candidate_bytes": 8820,
+          "candidate_vs_inherited_reduction_percent": 99.12,
+          "candidate_vs_pr95_reduction_percent": 63.63
+        }
+      }
+    }
+  ]
+}
