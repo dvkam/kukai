@@ -36,11 +36,18 @@ function getGradientBackground(ctx, chartArea) {
 export class ChartService {
   ChartTitle = ChartTitle;
   stats = null;
+  private statsPromise: Promise<any[]> = null;
+  private readonly quoteLimits: Record<ChartSeries, number> = {
+    [ChartSeries.day]: 25,
+    [ChartSeries.week]: 168,
+    [ChartSeries.month]: 32,
+    [ChartSeries.year]: 365
+  };
   constructor(private swapLiquidityService: SwapLiquidityService) {}
 
   async fetchLBGraphData(series: ChartSeries = ChartSeries.day): Promise<{ labels: any[]; datasets: any[] }> {
     let tzbtc = await this.fetchHistoricalQuotesByContract(this.swapLiquidityService.tzBTCContract + '_0', series);
-    let stats = (this.stats = !this.stats ? await this.fetchHistoricalStatsByContract(this.swapLiquidityService.lqdContract, series) : this.stats);
+    let stats = await this.getStats();
     let interval = 1000 * 60 * 60 * 24;
     const a = [];
     const b = [];
@@ -126,24 +133,34 @@ export class ChartService {
     return { datasets, labels: labels.reverse() };
   }
 
-  async fetchHistoricalQuotesByContract(
-    contract: string = 'KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5',
-    series: ChartSeries = ChartSeries.day,
-    offset: number = 0
-  ): Promise<any> {
-    const baseUrl = `https://dex.dipdup.net/v1/graphql`;
-    let req;
-    if (series === ChartSeries.month || series === ChartSeries.year) {
-      req = {
-        query: `{quotes1d(offset: ${offset} limit: 100 where: {exchangeId:{_eq: "${this.swapLiquidityService.lqdContract}"} tokenId: {_eq: "${contract}"}, close: {_is_null: false}}) { close }}`
-      };
-    } else if (series === ChartSeries.day || series === ChartSeries.week) {
-      req = {
-        query: `{quotes1h(offset: ${offset} limit: 100 where: {exchangeId:{_eq: "${this.swapLiquidityService.lqdContract}"} tokenId: {_eq: "${contract}"}, close: {_is_null: false}}) { close }}`
-      };
+  private async getStats(): Promise<any[]> {
+    if (this.stats) {
+      return this.stats;
     }
+    if (!this.statsPromise) {
+      this.statsPromise = this.fetchHistoricalStatsByContract(this.swapLiquidityService.lqdContract)
+        .then((stats) => {
+          if (stats?.length) {
+            this.stats = stats;
+          }
+          return stats;
+        })
+        .finally(() => {
+          this.statsPromise = null;
+        });
+    }
+    return this.statsPromise;
+  }
+
+  async fetchHistoricalQuotesByContract(contract: string = 'KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5', series: ChartSeries = ChartSeries.day): Promise<any> {
+    const baseUrl = `https://dex.dipdup.net/v1/graphql`;
+    const table = series === ChartSeries.month || series === ChartSeries.year ? 'quotes1d' : 'quotes1h';
+    const limit = this.quoteLimits[series] ?? this.quoteLimits[ChartSeries.day];
+    const req = {
+      query: `{${table}(order_by: {bucket: desc} limit: ${limit} where: {exchangeId:{_eq: "${this.swapLiquidityService.lqdContract}"} tokenId: {_eq: "${contract}"}, close: {_is_null: false}}) { close }}`
+    };
     try {
-      let result = await (
+      const result = await (
         await fetch(baseUrl, {
           method: 'POST',
           headers: {
@@ -152,111 +169,19 @@ export class ChartService {
           body: JSON.stringify(req)
         })
       ).json();
-      if (series === ChartSeries.week) {
-        if (result.data?.quotes1h.length === 100) {
-          result = result?.data?.quotes1h;
-          offset += 100;
-          return result.concat(await this.fetchHistoricalQuotesByContract(this.swapLiquidityService.tzBTCContract + '_0', series, offset));
-        } else {
-          return result?.data?.quotes1h;
-        }
-      }
-      if (series === ChartSeries.month) {
-        return result?.data?.quotes1d;
-      } else if (series === ChartSeries.day) {
-        return result?.data?.quotes1h;
-      } else if (series === ChartSeries.year) {
-        if (result.data?.quotes1d.length === 100) {
-          result = result?.data?.quotes1d;
-          offset += 100;
-          return result.concat(await this.fetchHistoricalQuotesByContract(this.swapLiquidityService.tzBTCContract + '_0', series, offset));
-        } else {
-          return result?.data?.quotes1d;
-        }
-      }
+      return result?.data?.[table] ?? [];
     } catch (e) {
       return [];
     }
   }
 
-  async fetchHistoricalStatsByContract(
-    contract: string = 'KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5',
-    series: string = 'day',
-    offset: number = 0
-  ): Promise<Array<any>> {
+  async fetchHistoricalStatsByContract(contract: string = 'KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5'): Promise<Array<any>> {
     const baseUrl = `https://dex.dipdup.net/v1/graphql`;
-    let req;
-    if (series === 'day') {
-      req = {
-        query: `{  stats1d(
-        where: {exchangeId: {_eq: "${contract}"}, bucket: {_is_null: false}, tvlUsd: {_is_null: false}}
-      ) {
-        bucket
-        exchangeId
-        interactions
-        sharePx
-        sharePxBtc
-        sharePxUsd
-        tvl
-        tvlBtc
-        tvlUsd
-        users
-      }}`
-      };
-    } else if (series === 'week') {
-      req = {
-        query: `{  stats1d(
-        where: {exchangeId: {_eq: "${contract}"}, bucket: {_is_null: false}, tvlUsd: {_is_null: false}}
-      ) {
-        bucket
-        exchangeId
-        interactions
-        sharePx
-        sharePxBtc
-        sharePxUsd
-        tvl
-        tvlBtc
-        tvlUsd
-        users
-      }}`
-      };
-    } else if (series === 'month') {
-      req = {
-        query: `{  stats1d(
-        where: {exchangeId: {_eq: "${contract}"}, bucket: {_is_null: false}, tvlUsd: {_is_null: false}}
-      ) {
-        bucket
-        exchangeId
-        interactions
-        sharePx
-        sharePxBtc
-        sharePxUsd
-        tvl
-        tvlBtc
-        tvlUsd
-        users
-      }}`
-      };
-    } else if (series === 'year') {
-      req = {
-        query: `{  stats1d(
-        where: {exchangeId: {_eq: "${contract}"}, bucket: {_is_null: false}, tvlUsd: {_is_null: false}}
-      ) {
-        bucket
-        exchangeId
-        interactions
-        sharePx
-        sharePxBtc
-        sharePxUsd
-        tvl
-        tvlBtc
-        tvlUsd
-        users
-      }}`
-      };
-    }
+    const req = {
+      query: `{stats1d(order_by: {bucket: desc} limit: 365 where: {exchangeId: {_eq: "${contract}"}, bucket: {_is_null: false}, tvlUsd: {_is_null: false}}) { tvlUsd }}`
+    };
     try {
-      let result = await (
+      const result = await (
         await fetch(baseUrl, {
           method: 'POST',
           headers: {
@@ -265,22 +190,7 @@ export class ChartService {
           body: JSON.stringify(req)
         })
       ).json();
-      if (series === ChartSeries.week) {
-        if (result.data?.stats1d.length === 100) {
-          result = result?.data?.stats1d;
-          offset += 100;
-          return result.concat(await this.fetchHistoricalStatsByContract(this.swapLiquidityService.tzBTCContract + '_0', series, offset));
-        } else {
-          return result?.data?.stats1d;
-        }
-      }
-      if (series === ChartSeries.month) {
-        return result?.data?.stats1d;
-      } else if (series === ChartSeries.day) {
-        return result?.data?.stats1d;
-      } else if (series === ChartSeries.year) {
-        return result?.data?.stats1d;
-      }
+      return result?.data?.stats1d ?? [];
     } catch {
       return [];
     }

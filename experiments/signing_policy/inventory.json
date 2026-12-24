@@ -1,0 +1,325 @@
+{
+  "schema_version": "1.0.0",
+  "issue": "https://github.com/dvkam/kukai/issues/19",
+  "policy_domain": "kukai-signing-policy-v1",
+  "precedence_order": ["eip7702_authorization", "grant", "typed_message", "transfer", "unknown_contract_call", "arbitrary_payload"],
+  "cases": [
+    { "id": "PRECEDENCE-01", "chain": "ethereum", "operation": "eip7702_over_transfer", "expected_verdict": "allow", "requires_ios": true },
+    {
+      "id": "PRECEDENCE-02",
+      "chain": "ethereum",
+      "operation": "eip712_disguised_permit_over_typed_message",
+      "expected_verdict": "refuse",
+      "expected_reason": "unlimited_grant_unknown_spender"
+    },
+    { "id": "EIP712-01", "chain": "ethereum", "operation": "typed_message_valid", "expected_verdict": "allow", "requires_ios": false },
+    {
+      "id": "EIP712-02",
+      "chain": "ethereum",
+      "operation": "typed_message_chain_id_mismatch_base",
+      "expected_verdict": "refuse",
+      "expected_reason": "eip712_domain_chain_id_mismatch"
+    },
+    {
+      "id": "EIP712-03",
+      "chain": "ethereum",
+      "operation": "typed_message_malicious_bidi_metadata",
+      "expected_verdict": "refuse",
+      "expected_reason": "malicious_metadata"
+    },
+    { "id": "GRANT-01", "chain": "ethereum", "operation": "erc20_approve_bounded_curated", "expected_verdict": "allow", "requires_ios": true },
+    {
+      "id": "GRANT-02",
+      "chain": "ethereum",
+      "operation": "erc20_approve_unlimited_unknown_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "unlimited_grant_unknown_spender"
+    },
+    {
+      "id": "GRANT-03",
+      "chain": "ethereum",
+      "operation": "erc20_approve_unlimited_unknown_dapp_opt_in",
+      "expected_verdict": "allow_with_warnings",
+      "requires_ios": true
+    },
+    {
+      "id": "GRANT-04",
+      "chain": "ethereum",
+      "operation": "nft_set_approval_for_all_unknown_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "unlimited_grant_unknown_spender"
+    },
+    { "id": "GRANT-05", "chain": "ethereum", "operation": "nft_set_approval_for_all_revoke", "expected_verdict": "allow", "requires_ios": true },
+    {
+      "id": "GRANT-06",
+      "chain": "base",
+      "operation": "eip712_permit2_batch_unlimited_unknown_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "unlimited_grant_unknown_spender"
+    },
+    { "id": "GRANT-07", "chain": "base", "operation": "eip712_permit_bounded_curated", "expected_verdict": "allow", "requires_ios": true },
+    {
+      "id": "GRANT-08",
+      "chain": "base",
+      "operation": "eip712_permit2_transfer_from_unlimited_unknown_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "unlimited_grant_unknown_spender"
+    },
+    {
+      "id": "GRANT-09",
+      "chain": "base",
+      "operation": "eip712_permit2_batch_transfer_from_unlimited_unknown_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "unlimited_grant_unknown_spender"
+    },
+    {
+      "id": "GRANT-10",
+      "chain": "ethereum",
+      "operation": "eip712_renamed_permit2_permitted_disguised_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "unlimited_grant_unknown_spender"
+    },
+    {
+      "id": "GRANT-11",
+      "chain": "ethereum",
+      "operation": "erc20_approve_missing_amount_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "missing_grant_amount"
+    },
+    {
+      "id": "GRANT-12",
+      "chain": "ethereum",
+      "operation": "unlimited_grant_other_origin_not_opted_in_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "unlimited_grant_unknown_spender"
+    },
+    { "id": "EIP7702-01", "chain": "ethereum", "operation": "eip7702_curated_delegate", "expected_verdict": "allow", "requires_ios": true },
+    {
+      "id": "EIP7702-02",
+      "chain": "ethereum",
+      "operation": "eip7702_cross_chain_zero_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "eip7702_cross_chain_refused"
+    },
+    {
+      "id": "EIP7702-03",
+      "chain": "base",
+      "operation": "eip7702_unknown_delegate_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "eip7702_unknown_delegate"
+    },
+    { "id": "EIP7702-04", "chain": "base", "operation": "eip7702_zero_address_revocation", "expected_verdict": "allow_with_warnings", "requires_ios": true },
+    {
+      "id": "EVM-AMBIGUITY-01",
+      "chain": "base",
+      "operation": "recipient_known_only_on_ethereum_warns",
+      "expected_verdict": "allow_with_warnings",
+      "requires_ios": false
+    },
+    {
+      "id": "EVM-AMBIGUITY-02",
+      "chain": "ethereum",
+      "operation": "request_chain_mismatch_base_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "chain_id_mismatch"
+    },
+    { "id": "SOL-01", "chain": "solana", "operation": "ordinary_transfer_valid", "expected_verdict": "allow", "requires_ios": false },
+    {
+      "id": "SOL-02",
+      "chain": "solana",
+      "operation": "durable_nonce_self_authority_warns_does_not_expire",
+      "expected_verdict": "allow_with_warnings",
+      "requires_ios": true
+    },
+    {
+      "id": "SOL-03",
+      "chain": "solana",
+      "operation": "durable_nonce_foreign_authority_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "durable_nonce_foreign_authority"
+    },
+    { "id": "SOL-04", "chain": "solana", "operation": "spl_approve_bounded_curated", "expected_verdict": "allow", "requires_ios": true },
+    {
+      "id": "SOL-05",
+      "chain": "solana",
+      "operation": "spl_approve_u64_max_unknown_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "unlimited_grant_unknown_spender"
+    },
+    {
+      "id": "SOL-06",
+      "chain": "solana",
+      "operation": "spl_set_authority_unknown_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "unlimited_grant_unknown_spender"
+    },
+    {
+      "id": "SOL-07",
+      "chain": "solana",
+      "operation": "invalid_non_32byte_solana_address_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "invalid_recipient_address"
+    },
+    {
+      "id": "XTZ-01",
+      "chain": "tezos",
+      "operation": "tz1_to_tz5_disabled_by_protocol_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "tz5_disabled_by_protocol"
+    },
+    { "id": "XTZ-02", "chain": "tezos", "operation": "tz1_to_tz5_enabled_by_protocol_allowed", "expected_verdict": "allow", "requires_ios": true },
+    {
+      "id": "XTZ-03",
+      "chain": "tezos",
+      "operation": "tz4_reveal_missing_proof_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "missing_or_invalid_tz4_proof"
+    },
+    {
+      "id": "XTZ-04",
+      "chain": "tezos",
+      "operation": "tz4_reveal_proof_presence_and_node_simulation_admitted",
+      "expected_verdict": "allow",
+      "requires_ios": false
+    },
+    {
+      "id": "XTZ-05",
+      "chain": "tezos",
+      "operation": "tz5_owned_source_unadmitted_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "unadmitted_tezos_source_type"
+    },
+    {
+      "id": "XTZ-06",
+      "chain": "tezos",
+      "operation": "fa2_update_operators_unknown_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "unlimited_grant_unknown_spender"
+    },
+    {
+      "id": "XTZ-07",
+      "chain": "tezos",
+      "operation": "protocol_capability_provider_disagreement_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "provider_disagreement"
+    },
+    {
+      "id": "XTZ-08",
+      "chain": "tezos",
+      "operation": "tz5_admitted_source_disabled_by_protocol_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "tz5_disabled_by_protocol"
+    },
+    {
+      "id": "XTZ-09",
+      "chain": "tezos",
+      "operation": "tz4_delegation_disabled_by_protocol_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "tz4_delegate_disabled_by_protocol"
+    },
+    {
+      "id": "XTZ-10",
+      "chain": "tezos",
+      "operation": "tz5_delegation_even_when_tz5_enabled_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "tz5_delegate_not_allowed"
+    },
+    {
+      "id": "XTZ-11",
+      "chain": "tezos",
+      "operation": "tz1_non_bls_reveal_with_proof_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "unexpected_reveal_proof_for_non_bls"
+    },
+    {
+      "id": "XTZ-12",
+      "chain": "tezos",
+      "operation": "invalid_base58check_address_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "invalid_active_account"
+    },
+    { "id": "SIM-01", "chain": "ethereum", "operation": "simulation_failed_refused", "expected_verdict": "refuse", "expected_reason": "simulation_failed" },
+    { "id": "SIM-02", "chain": "ethereum", "operation": "simulation_stale_refused", "expected_verdict": "refuse", "expected_reason": "stale_simulation" },
+    {
+      "id": "SIM-03",
+      "chain": "ethereum",
+      "operation": "simulation_provider_disagreement_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "provider_disagreement"
+    },
+    {
+      "id": "SIM-04",
+      "chain": "ethereum",
+      "operation": "state_changed_after_simulation_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "state_changed_after_simulation"
+    },
+    {
+      "id": "SIM-05",
+      "chain": "ethereum",
+      "operation": "unknown_call_missing_sim_above_limit_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "simulation_missing"
+    },
+    {
+      "id": "SIM-06",
+      "chain": "ethereum",
+      "operation": "unknown_call_missing_sim_within_limit_warns_and_requires_ios",
+      "expected_verdict": "allow_with_warnings",
+      "requires_ios": true
+    },
+    { "id": "ARB-01", "chain": "ethereum", "operation": "personal_sign_utf8_allowed", "expected_verdict": "allow", "requires_ios": false },
+    { "id": "ARB-02", "chain": "ethereum", "operation": "personal_sign_raw_hash_refused", "expected_verdict": "refuse", "expected_reason": "raw_hash_refused" },
+    {
+      "id": "ARB-03",
+      "chain": "ethereum",
+      "operation": "personal_sign_disguised_evm_tx_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "disguised_transaction:evm_typed_tx"
+    },
+    { "id": "ARB-04", "chain": "tezos", "operation": "micheline_prefix_05_allowed", "expected_verdict": "allow_with_warnings", "requires_ios": true },
+    {
+      "id": "ARB-05",
+      "chain": "tezos",
+      "operation": "watermarked_op_03_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "disguised_transaction:tezos_watermarked_op"
+    },
+    { "id": "ARB-06", "chain": "solana", "operation": "offchain_v0_message_allowed", "expected_verdict": "allow", "requires_ios": false },
+    {
+      "id": "ARB-07",
+      "chain": "solana",
+      "operation": "disguised_solana_v0_tx_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "disguised_transaction:solana_v0_tx"
+    },
+    {
+      "id": "ARB-08",
+      "chain": "tezos",
+      "operation": "disguised_tezos_consensus_and_companion_key_ops_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "disguised_transaction:tezos_unsigned_op"
+    },
+    {
+      "id": "META-01",
+      "chain": "ethereum",
+      "operation": "name_resolution_mismatch_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "name_resolution_mismatch"
+    },
+    {
+      "id": "META-02",
+      "chain": "ethereum",
+      "operation": "token_decimals_provider_disagreement_refused",
+      "expected_verdict": "refuse",
+      "expected_reason": "token_amount_refused:providers disagree"
+    },
+    {
+      "id": "BIND-01",
+      "chain": "ethereum",
+      "operation": "approval_verification_rejects_selection_epoch_change_and_expiry_and_missing_ios",
+      "expected_verdict": "allow",
+      "requires_ios": true
+    }
+  ]
+}
