@@ -88,6 +88,20 @@ describe('ExportMnemonicComponent', () => {
     expect(dialog.textContent).not.toContain('alpha bravo charlie delta');
     expect(document.activeElement).toBe(dialog.querySelector('button.seed-blur'));
 
+    // Re-reveal and trigger mouseleave while Hide Seed Words holds focus: focus must stay inside the dialog on Reveal.
+    (dialog.querySelector('button.seed-blur') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const hideButtonAgain = dialog.querySelector('button.confirm') as HTMLButtonElement;
+    expect(document.activeElement).toBe(hideButtonAgain);
+
+    const whitebox = dialog.querySelector('.whitebox') as HTMLElement;
+    whitebox.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+    fixture.detectChanges();
+
+    expect(dialog.textContent).not.toContain('alpha bravo charlie delta');
+    expect(document.activeElement).toBe(dialog.querySelector('button.seed-blur'));
+    expect(dialog.contains(document.activeElement)).toBeTrue();
+
     const cancel = new Event('cancel', { cancelable: true });
     dialog.dispatchEvent(cancel);
     fixture.detectChanges();

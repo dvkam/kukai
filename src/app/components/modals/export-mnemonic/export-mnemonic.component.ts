@@ -120,8 +120,13 @@ export class ExportMnemonicComponent extends ModalComponent implements OnInit, O
 
   mouseOut(e: Event): void {
     e.stopPropagation();
+    const shouldMoveFocus = this.hideBlur && document.activeElement === this.hideSeedButton?.nativeElement;
     this.hideBlur = false;
     window.getSelection()?.removeAllRanges();
+    if (shouldMoveFocus) {
+      this.changeDetector.detectChanges();
+      this.revealSeedButton?.nativeElement.focus({ preventScroll: true });
+    }
   }
   checkSelection(ev: Event): void {
     ev.stopPropagation();
