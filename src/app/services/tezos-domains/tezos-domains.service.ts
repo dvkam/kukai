@@ -80,13 +80,30 @@ export class TezosDomainsService {
       }
     }, 100);
   }
-  async getDomainFromAddresses(addresses: any): Promise<Record<string, string>> {
+  async getDomainFromAddresses(addresses: string[]): Promise<Record<string, string>> {
     if (this.unsupportedNetwork) {
       return {};
     }
+    const chunks: string[][] = [];
+    for (let i = 0; i < addresses.length; i += 50) {
+      chunks.push(addresses.slice(i, i + 50));
+    }
+    const responses = await Promise.all(chunks.map((chunk) => this.fetchReverseRecords(chunk)));
+    const r: Record<string, string> = {};
+    for (const response of responses) {
+      for (const item of response.data.reverseRecords.items) {
+        if (item?.address && item?.domain?.name) {
+          r[item.address] = item.domain.name;
+        }
+      }
+    }
+    return r;
+  }
+
+  private async fetchReverseRecords(addresses: string[]): Promise<any> {
     const baseUrl = CONSTANTS.MAINNET ? 'https://api.tezos.domains/graphql' : `https://${CONSTANTS.NETWORK}-api.tezos.domains/graphql`;
     const req = {
-      query: `{reverseRecords(where: {address: {in: ${JSON.stringify(addresses)}}}) {items {address domain: domain {name}}}}`
+      query: `{reverseRecords(where: {address: {in: ${JSON.stringify(addresses)}}}, first: 50) {items {address domain: domain {name}}}}`
     };
     const res = await fetch(baseUrl, {
       method: 'POST',
@@ -105,12 +122,6 @@ export class TezosDomainsService {
     if (!Array.isArray(response.data?.reverseRecords?.items)) {
       throw new Error('Malformed Tezos Domains response');
     }
-    const r: Record<string, string> = {};
-    for (const item of response.data.reverseRecords.items) {
-      if (item?.address && item?.domain?.name) {
-        r[item.address] = item.domain.name;
-      }
-    }
-    return r;
+    return response;
   }
 }

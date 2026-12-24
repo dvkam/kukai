@@ -23,10 +23,13 @@ def compact_json(value):
 
 def reverse_query(addresses, include_id):
     selection = 'id, name' if include_id else 'name'
+    pagination = '' if include_id else ', first: 50'
     return (
         '{reverseRecords(where: {address: {in: '
         + compact_json(addresses)
-        + '}}) {items {address domain: domain {'
+        + '}}'
+        + pagination
+        + ') {items {address domain: domain {'
         + selection
         + '}}}}'
     )
@@ -118,11 +121,16 @@ def main():
             addresses.append(address)
     if len(addresses) < 10:
         raise RuntimeError('domain sample returned fewer than 10 unique addresses')
+    probe_addresses = addresses[:15]
     addresses = addresses[:10]
     one_address = addresses[:1]
 
     single_inherited, single_candidate = measure_pair(one_address)
     wallet_inherited, wallet_candidate = measure_pair(addresses)
+    pagination_probe = post(reverse_query(probe_addresses, include_id=False))
+    pagination_probe_rows = len(names_by_address(pagination_probe))
+    if pagination_probe_rows <= 10:
+        raise RuntimeError('candidate reverse-record query did not exceed the legacy ten-row page')
     duplicated = [addresses[0]] * 10
     duplicate_inherited = post(reverse_query(duplicated, include_id=True))
     duplicate_candidate = post(reverse_query(one_address, include_id=False))
@@ -138,6 +146,7 @@ def main():
             'reverse_record_names_equal': True,
             'single_rows': len(names_by_address(single_candidate)),
             'ten_wallet_rows': len(names_by_address(wallet_candidate)),
+            'pagination_probe_rows': pagination_probe_rows,
         },
         'single_lookup': {
             'inherited': single_inherited,

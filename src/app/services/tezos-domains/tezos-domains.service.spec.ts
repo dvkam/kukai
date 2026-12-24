@@ -40,7 +40,32 @@ describe('TezosDomainsService', () => {
     const body = JSON.parse(fetchSpy.calls.mostRecent().args[1].body as string);
     expect(body.query.match(new RegExp(address, 'g'))?.length).toBe(1);
     expect(body.query).toContain('domain: domain {name}');
+    expect(body.query).toContain('first: 50');
     expect(body.query).not.toContain('id, name');
+  });
+
+  it('chunks batches at the reverse-record page limit', async () => {
+    const response = {
+      data: {
+        reverseRecords: {
+          items: []
+        }
+      }
+    };
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve(response)
+    } as Response);
+    const addresses = Array.from({ length: 51 }, (_, i) => `tz1TestAddress${i}`);
+
+    await service.getDomainFromAddresses(addresses);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    const bodies = fetchSpy.calls.all().map((call) => JSON.parse(call.args[1].body as string).query);
+    expect(bodies.every((query) => query.includes('first: 50'))).toBeTrue();
+    expect((bodies[0].match(/tz1TestAddress/g) ?? []).length).toBe(50);
+    expect((bodies[1].match(/tz1TestAddress/g) ?? []).length).toBe(1);
   });
 
   it('rejects every queued lookup when a multi-address batch fails', async () => {
