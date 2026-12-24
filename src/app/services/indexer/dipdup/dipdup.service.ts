@@ -7,7 +7,7 @@ import { SubjectService } from '../../subject/subject.service';
 export class DipDupService {
   private readonly storeKey = 'dipdup';
   private readonly maxTokensReturned = 1000;
-  // Above this many contract ids the filtered POST is larger than the optimized unfiltered scan.
+  // Around this many contract ids, filtering stops beating the measured optimized unfiltered scan.
   private readonly maxFilteredTokenContracts = 275;
   private readonly requestTimeoutMs = 30000;
   public tokens = new Map<string, any>();
