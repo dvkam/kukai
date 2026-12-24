@@ -227,6 +227,121 @@ async function derivePrfWrappingKey(credentialId, salt) {
 }
 
 /**
+ * Local device session handle: enforces lock state before returning an unlocked share.
+ * @param {string} initialShareHex
+ */
+function createDeviceHandle(initialShareHex) {
+  /** @type {string | null} */
+  let unlocked = initialShareHex;
+  return {
+    lock() {
+      unlocked = null;
+    },
+    /** @param {string} shareHex */
+    unlock(shareHex) {
+      unlocked = shareHex;
+    },
+    /** @param {string} sessionId @param {string} signingPackageHex @param {string} noncesHex */
+    signRound2(sessionId, signingPackageHex, noncesHex) {
+      if (unlocked === null) {
+        return { ok: false, error: 'LOCKED', sessionId, sigShareHex: null };
+      }
+      const sigShareHex = wasmCore().round2_sign_single_hex(unlocked, noncesHex, signingPackageHex);
+      return { ok: true, error: null, sessionId, sigShareHex };
+    }
+  };
+}
+
+/**
+ * Honest service signing gate: enforces active generation, device revocation,
+ * approval-digest binding, iOS confirmation, and pre-/post-cutoff Round-2 release.
+ * @param {number} initialGen
+ * @param {string} initialServiceShareHex
+ */
+function createServiceGate(initialGen, initialServiceShareHex) {
+  let activeGeneration = initialGen;
+  let serviceShareHex = initialServiceShareHex;
+  /** @type {Set<string>} */
+  const revokedDevices = new Set();
+  /** @type {Map<string, { deviceId: string, generation: number, approvedDigest: string, requiresIos: boolean, iosConfirmedDigest: string | null, noncesB: string, signingPackage: string, released: boolean }>} */
+  const sessions = new Map();
+
+  return {
+    /** @param {string} deviceId */
+    revoke(deviceId) {
+      revokedDevices.add(deviceId);
+    },
+    /** @param {number} newGen @param {string} newServiceShareHex @param {string} deviceId */
+    advanceGeneration(newGen, newServiceShareHex, deviceId) {
+      if (newGen <= activeGeneration) {
+        throw new Error('Generation must strictly increase');
+      }
+      activeGeneration = newGen;
+      serviceShareHex = newServiceShareHex;
+      revokedDevices.delete(deviceId);
+    },
+    /**
+     * @param {{
+     *   sessionId: string,
+     *   deviceId: string,
+     *   generation: number,
+     *   approvedDigest: string,
+     *   payloadDigest: string,
+     *   requiresIos: boolean,
+     *   iosConfirmedDigest: string | null,
+     *   noncesB: string,
+     *   signingPackage: string
+     * }} req
+     */
+    openSession(req) {
+      if (revokedDevices.has(req.deviceId)) {
+        return { ok: false, error: 'DEVICE_REVOKED' };
+      }
+      if (req.generation !== activeGeneration) {
+        return { ok: false, error: 'STALE_GENERATION' };
+      }
+      if (req.payloadDigest !== req.approvedDigest) {
+        return { ok: false, error: 'DIGEST_MISMATCH' };
+      }
+      if (req.requiresIos && req.iosConfirmedDigest !== req.approvedDigest) {
+        return { ok: false, error: 'IOS_CONFIRMATION_REQUIRED' };
+      }
+      sessions.set(req.sessionId, {
+        deviceId: req.deviceId,
+        generation: req.generation,
+        approvedDigest: req.approvedDigest,
+        requiresIos: req.requiresIos,
+        iosConfirmedDigest: req.iosConfirmedDigest,
+        noncesB: req.noncesB,
+        signingPackage: req.signingPackage,
+        released: false
+      });
+      return { ok: true, error: null };
+    },
+    /** @param {string} sessionId */
+    releaseRound2(sessionId) {
+      const sess = sessions.get(sessionId);
+      if (!sess) {
+        return { ok: false, error: 'UNKNOWN_SESSION', sigShareHex: null };
+      }
+      if (revokedDevices.has(sess.deviceId)) {
+        return { ok: false, error: 'REVOKED_BEFORE_CUTOFF', sigShareHex: null };
+      }
+      if (sess.generation !== activeGeneration) {
+        return { ok: false, error: 'STALE_GENERATION', sigShareHex: null };
+      }
+      const sigShareHex = wasmCore().round2_sign_single_hex(
+        serviceShareHex,
+        sess.noncesB,
+        sess.signingPackage
+      );
+      sess.released = true;
+      return { ok: true, error: null, sigShareHex };
+    }
+  };
+}
+
+/**
  * Phase 1: Enroll generation-1 device share into non-extractable WebCrypto + IndexedDB
  * and PRF-wrapped IndexedDB store, then return peer fixture so the runner can reload
  * the page and verify durable persistence across reloads.
@@ -392,10 +507,15 @@ async function runCustodyPhase2(peer, startSeq) {
   record('RELOAD_SIGN', 'SIGN_RELEASED', 1, 'sess-reload-1', solValid && tzValid ? 'passed' : 'failed');
 
   // --- Case 2: Lock, tamper controls, biometric/passkey change, and logout ---
-  /** @type {string | null} */
-  let unlockedShare = deviceGen1Hex;
-  unlockedShare = null; // Lock clears in-memory unlocked share
-  const lockRejected = unlockedShare === null;
+  const deviceHandle = createDeviceHandle(deviceGen1Hex);
+  deviceHandle.lock();
+  const lockRound1 = JSON.parse(core.round1_commit_pair_json(deviceGen1Hex, peer.serviceHex, solMsgHex));
+  const lockSignAttempt = deviceHandle.signRound2(
+    'sess-locked-1',
+    lockRound1.signing_package,
+    lockRound1.nonces_a
+  );
+  const lockRejected = !lockSignAttempt.ok && lockSignAttempt.error === 'LOCKED';
   record('LOCK_LOGOUT', 'LOCK_ENFORCED', 1, null, lockRejected ? 'passed' : 'failed');
 
   /** @param {() => Promise<unknown>} fn @returns {Promise<boolean>} */
@@ -484,9 +604,25 @@ async function runCustodyPhase2(peer, startSeq) {
   );
   record('COMPROMISE_ROTATE', 'BUMP_GENERATION', 2, null, sameKeyAfterRotate ? 'passed' : 'failed');
 
-  // Policy + cryptographic stale-share rejection
+  // Policy + cryptographic stale-share rejection via real ServiceSigningGate
+  const serviceGate = createServiceGate(1, peer.serviceHex);
+  serviceGate.revoke('dev-1');
+  serviceGate.advanceGeneration(2, gen2.service, 'dev-1');
   let activeGeneration = 2;
-  const stalePolicyRejected = 1 < activeGeneration;
+  const solDigestHex = bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', utf8Bytes('P3-05 browser custody: Solana transfer'))));
+  const staleR1 = JSON.parse(core.round1_commit_pair_json(stolenGen1DeviceHex, gen2.service, solMsgHex));
+  const staleOpenResult = serviceGate.openSession({
+    sessionId: 'sess-stale-1',
+    deviceId: 'dev-1',
+    generation: 1,
+    approvedDigest: solDigestHex,
+    payloadDigest: solDigestHex,
+    requiresIos: false,
+    iosConfirmedDigest: null,
+    noncesB: staleR1.nonces_b,
+    signingPackage: staleR1.signing_package
+  });
+  const stalePolicyRejected = !staleOpenResult.ok && staleOpenResult.error === 'STALE_GENERATION';
   let stolenWithGen2ServiceFailed = false;
   try {
     core.sign_two_shares_hex(stolenGen1DeviceHex, gen2.service, gen2.public_key_package, solMsgHex);
@@ -527,33 +663,55 @@ async function runCustodyPhase2(peer, startSeq) {
   );
 
   // --- Case 4: Revocation vs irreversible release race & concurrent sessions (Obligation 5) ---
-  // 4a: Revocation BEFORE service releases Round-2 share
+  // 4a: Revocation BEFORE service releases Round-2 share (submitted through ServiceSigningGate)
   const raceBefore = JSON.parse(core.round1_commit_pair_json(gen2.device, gen2.service, solMsgHex));
   secretNeedles.push(raceBefore.nonces_a.slice(0, 32), raceBefore.nonces_b.slice(0, 32));
-  let deviceRevoked = true;
-  let beforeCutoffReleased = false;
-  if (!deviceRevoked) {
-    beforeCutoffReleased = true;
-  }
+  const openBefore = serviceGate.openSession({
+    sessionId: 'sess-race-before',
+    deviceId: 'dev-1',
+    generation: 2,
+    approvedDigest: solDigestHex,
+    payloadDigest: solDigestHex,
+    requiresIos: false,
+    iosConfirmedDigest: null,
+    noncesB: raceBefore.nonces_b,
+    signingPackage: raceBefore.signing_package
+  });
+  if (!openBefore.ok) throw new Error('Expected pre-revocation session to open');
+  serviceGate.revoke('dev-1');
+  const releaseBeforeRes = serviceGate.releaseRound2('sess-race-before');
+  const beforeCutoffBlocked =
+    !releaseBeforeRes.ok && releaseBeforeRes.error === 'REVOKED_BEFORE_CUTOFF' && releaseBeforeRes.sigShareHex === null;
   record(
     'CUTOFF_RACE',
     'REVOKED_BEFORE_CUTOFF',
     2,
     'sess-race-before',
-    !beforeCutoffReleased ? 'passed' : 'failed'
+    beforeCutoffBlocked ? 'passed' : 'failed'
   );
 
   // 4b: Revocation AFTER service already released Round-2 share (expected post-cutoff completion)
-  deviceRevoked = false;
   const raceAfter = JSON.parse(core.round1_commit_pair_json(gen2.device, gen2.service, solMsgHex));
   secretNeedles.push(raceAfter.nonces_a.slice(0, 32), raceAfter.nonces_b.slice(0, 32));
-  const svcReleasedShare = core.round2_sign_single_hex(
-    gen2.service,
-    raceAfter.nonces_b,
-    raceAfter.signing_package
-  );
+  const serviceGateAfter = createServiceGate(2, gen2.service);
+  const openAfter = serviceGateAfter.openSession({
+    sessionId: 'sess-race-after',
+    deviceId: 'dev-1',
+    generation: 2,
+    approvedDigest: solDigestHex,
+    payloadDigest: solDigestHex,
+    requiresIos: false,
+    iosConfirmedDigest: null,
+    noncesB: raceAfter.nonces_b,
+    signingPackage: raceAfter.signing_package
+  });
+  if (!openAfter.ok) throw new Error('Expected sess-race-after to open');
+  const releaseAfterRes = serviceGateAfter.releaseRound2('sess-race-after');
+  if (!releaseAfterRes.ok || !releaseAfterRes.sigShareHex) {
+    throw new Error('Expected Round-2 share release before revocation');
+  }
   // Revocation arrives AFTER service's irreversible Round-2 share release
-  deviceRevoked = true;
+  serviceGateAfter.revoke('dev-1');
   const devShareAfter = core.round2_sign_single_hex(
     gen2.device,
     raceAfter.nonces_a,
@@ -563,12 +721,24 @@ async function runCustodyPhase2(peer, startSeq) {
     raceAfter.id_a,
     devShareAfter,
     raceAfter.id_b,
-    svcReleasedShare,
+    releaseAfterRes.sigShareHex,
     raceAfter.signing_package,
     gen2.public_key_package
   );
   const postCutoffValid = core.verify_solana_hex(gen2.verifying_key, solMsgHex, postCutoffSig);
-  const postRevokeNewSessionRejected = deviceRevoked;
+  // Attempt a brand-new signing session after revocation through ServiceSigningGate
+  const postRevokeOpenRes = serviceGateAfter.openSession({
+    sessionId: 'sess-post-revoke',
+    deviceId: 'dev-1',
+    generation: 2,
+    approvedDigest: solDigestHex,
+    payloadDigest: solDigestHex,
+    requiresIos: false,
+    iosConfirmedDigest: null,
+    noncesB: raceAfter.nonces_b,
+    signingPackage: raceAfter.signing_package
+  });
+  const postRevokeNewSessionRejected = !postRevokeOpenRes.ok && postRevokeOpenRes.error === 'DEVICE_REVOKED';
   record(
     'CUTOFF_RACE',
     'POST_CUTOFF_COMPLETION_AND_SUBSEQUENT_REJECT',
@@ -726,11 +896,36 @@ async function runCustodyPhase2(peer, startSeq) {
   }
 
   // --- Case 6: Adversarial cases (Malicious Web, Compromised Service, Combined Residual) ---
-  // 6a: Malicious Web alone (honest Service)
+  // 6a: Malicious Web alone (submitted to honest ServiceSigningGate at gen 5)
+  const advServiceGate = createServiceGate(5, gen5.service);
   const approvedDigest = bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', utf8Bytes('send 1 SOL to alice'))));
   const mutatedDigest = bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', utf8Bytes('send 1 SOL to mallory'))));
-  const maliciousWebDigestRejected = approvedDigest !== mutatedDigest;
-  const highExposureWithoutIosRejected = true; // Honest service refuses requiresIos=true without enrolled iOS confirmation
+  const advWebR1 = JSON.parse(core.round1_commit_pair_json(gen5.device, gen5.service, solMsgHex));
+  const mutatedOpenRes = advServiceGate.openSession({
+    sessionId: 'sess-adv-web-mutated',
+    deviceId: 'dev-replacement',
+    generation: 5,
+    approvedDigest,
+    payloadDigest: mutatedDigest,
+    requiresIos: false,
+    iosConfirmedDigest: null,
+    noncesB: advWebR1.nonces_b,
+    signingPackage: advWebR1.signing_package
+  });
+  const maliciousWebDigestRejected = !mutatedOpenRes.ok && mutatedOpenRes.error === 'DIGEST_MISMATCH';
+  const missingIosOpenRes = advServiceGate.openSession({
+    sessionId: 'sess-adv-web-no-ios',
+    deviceId: 'dev-replacement',
+    generation: 5,
+    approvedDigest,
+    payloadDigest: approvedDigest,
+    requiresIos: true,
+    iosConfirmedDigest: null,
+    noncesB: advWebR1.nonces_b,
+    signingPackage: advWebR1.signing_package
+  });
+  const highExposureWithoutIosRejected =
+    !missingIosOpenRes.ok && missingIosOpenRes.error === 'IOS_CONFIRMATION_REQUIRED';
   record(
     'ADVERSARIAL',
     'MALICIOUS_WEB_REJECTED_BY_HONEST_SERVICE',
@@ -859,11 +1054,11 @@ async function runCustodyPhase2(peer, startSeq) {
       },
       revocation_cutoff_race_and_concurrency: {
         passed:
-          !beforeCutoffReleased &&
+          beforeCutoffBlocked &&
           postCutoffValid &&
           postRevokeNewSessionRejected &&
           crossSessionReplayFailed,
-        revoked_before_cutoff_blocked: !beforeCutoffReleased,
+        revoked_before_cutoff_blocked: beforeCutoffBlocked,
         released_before_revoke_completed_single_sig: postCutoffValid,
         post_revoke_new_session_rejected: postRevokeNewSessionRejected,
         cross_session_replay_rejected: crossSessionReplayFailed
