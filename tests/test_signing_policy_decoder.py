@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import importlib.util
 import json
@@ -701,6 +702,7 @@ class SigningPolicyDecoderTests(unittest.TestCase):
             )
             dec_ac_payload = decode_solana_message(msg_ac)
             self.assertEqual(dec_ac_payload.kind, "spl_approve")
+            self.assertEqual(dec_ac_payload.contract, b58encode(mint_pk))
             self.assertEqual(dec_ac_payload.spender, b58encode(delegate_pk))
             self.assertTrue(dec_ac_payload.grant_unlimited)
             req_ac = build_request_from_bytes(
@@ -717,6 +719,18 @@ class SigningPolicyDecoderTests(unittest.TestCase):
             )
             self.assertEqual(res_ac.verdict, "refuse")
             self.assertEqual(res_ac.reason, "unlimited_grant_unknown_spender")
+
+            # Spoofing Asset(contract=<wrong_mint>) on ApproveChecked must fail asset_contract binding.
+            spoofed_mint = b58encode(b"\x77" * 32)
+            req_ac_spoof = dataclasses.replace(
+                req_ac,
+                asset=Asset(chain="mainnet-beta", contract=spoofed_mint, token_id="", standard="SPL"),
+            )
+            res_ac_spoof = evaluate_decoded_request(
+                req_ac_spoof, ctx_sol, self.config, now=self.now, reviewed_at=self.now, expires_at=self.now + 60
+            )
+            self.assertEqual(res_ac_spoof.verdict, "refuse")
+            self.assertEqual(res_ac_spoof.reason, "payload_field_mismatch:asset_contract")
 
     def test_evm_permit2_approve_and_increase_allowance_grants_refused(self) -> None:
         ctx = ActiveContext("evm", "1", self.account, 1, self.session_id, 1, 1)

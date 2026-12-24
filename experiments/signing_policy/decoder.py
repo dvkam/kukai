@@ -1039,6 +1039,7 @@ def decode_solana_message(payload: bytes) -> DecodedPayload:
         kind=action["kind"],
         source=action.get("source", fee_payer),
         recipient=action.get("recipient"),
+        contract=action.get("contract"),
         value_units=int(action.get("value_units", 0)),
         spender=action.get("spender"),
         grant_amount=action.get("grant_amount"),
