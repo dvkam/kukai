@@ -60,6 +60,26 @@ describe('WalletDialogDirective', () => {
     dialogEl.dispatchEvent(cancel);
     expect(cancel.defaultPrevented).toBeTrue();
     expect(fixture.componentInstance.dismissed).toBeTrue();
+    dialogEl.inert = true;
     dialogEl.close();
+  });
+
+  it('reopens a dialog the browser closed natively, and leaves an owner-closed (inert) dialog closed', async () => {
+    const fixture = TestBed.createComponent(WalletDialogPositiveExampleComponent);
+    fixture.detectChanges();
+    const dialogEl = fixture.componentInstance.dialog.nativeElement;
+    const closed = () => new Promise((resolve) => dialogEl.addEventListener('close', resolve, { once: true }));
+    dialogEl.showModal();
+
+    let done = closed();
+    dialogEl.close();
+    await done;
+    expect(dialogEl.open).toBeTrue();
+
+    done = closed();
+    dialogEl.close();
+    dialogEl.inert = true;
+    await done;
+    expect(dialogEl.open).toBeFalse();
   });
 });
