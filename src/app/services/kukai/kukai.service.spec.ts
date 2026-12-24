@@ -22,12 +22,12 @@ function exploreBody(signature = 'explore-v1') {
   };
 }
 
-function discoverBody(signature = 'discover-v1') {
+function discoverBody(signature = 'discover-v1', items = undefined) {
   return {
     data: [
       {
         title: 'All',
-        items: [
+        items: items ?? [
           {
             title: 'Example app',
             categories: ['DeFi'],
@@ -163,6 +163,21 @@ describe('KukaiService', () => {
     expect(Number(localStorage.getItem(DISCOVER_FETCHED_AT_KEY))).toBeGreaterThan(0);
     expect(discoverNext).toHaveBeenCalledTimes(1);
     expect(discoverNext.calls.mostRecent().args[0][0].title).toBe('Example app');
+  });
+
+  it('publishes an empty Discover catalog over a stale cached catalog', async () => {
+    localStorage.setItem(KUKAI_SERVICE_DISCOVER_KEY, JSON.stringify(discoverBody()));
+    localStorage.setItem(DISCOVER_FETCHED_AT_KEY, '0');
+    injectServices();
+    const discoverNext = spyOn(subjectService.discoverItems, 'next');
+    spyOn(window, 'fetch').and.resolveTo(Response.json(discoverBody('discover-empty', [])));
+
+    await service.fetchDiscoverItems();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(service.discover?.signature).toBe('discover-empty');
+    expect(localStorage.getItem(KUKAI_SERVICE_DISCOVER_KEY)).toContain('discover-empty');
+    expect(discoverNext).toHaveBeenCalledWith([]);
   });
 
   it('updates discover freshness without republishing an unchanged signature', async () => {

@@ -170,7 +170,7 @@ export class KukaiService {
       const discover: Discover = await response.json();
       const { data, signature } = discover;
       const all = data.find((category) => category.title === 'All');
-      if (!all?.items?.length) {
+      if (!Array.isArray(all?.items)) {
         throw new Error('Malformed discover response');
       }
       if (signature !== this.discover?.signature) {
