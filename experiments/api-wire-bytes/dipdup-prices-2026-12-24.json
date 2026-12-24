@@ -1,0 +1,143 @@
+{
+  "measured_at": "2026-12-24T19:28:17.181753+00:00",
+  "git_commit": "6902356d640bd0e1643a63bdf6204b0be6e230a1",
+  "metric": "raw GraphQL POST body bytes plus compressed response-body bytes as received with gzip negotiation; headers and transport framing excluded",
+  "polls_per_hour": 12,
+  "legacy_unfiltered_endpoint": {
+    "request_body_bytes": 304,
+    "compressed_response_body_bytes": 14574,
+    "raw_response_body_bytes": 57373,
+    "total_request_and_compressed_response_body_bytes": 14878,
+    "rows": 431,
+    "errors": null
+  },
+  "optimized_unfiltered_endpoint": {
+    "request_body_bytes": 304,
+    "compressed_response_body_bytes": 11745,
+    "raw_response_body_bytes": 43198,
+    "total_request_and_compressed_response_body_bytes": 12049,
+    "rows": 431,
+    "errors": null
+  },
+  "selection_semantics_validation": {
+    "legacy_rows": 431,
+    "optimized_rows": 431,
+    "key_sets_equal": true,
+    "changed_or_mismatched_price_rows_between_live_queries": []
+  },
+  "zero_token_wallet": {
+    "candidate_bytes_per_poll": 0,
+    "per_poll_reduction_percent": 100.0,
+    "hourly_savings_bytes_at_12_polls": 178536
+  },
+  "account_shaped_filtered_wallets": {
+    "small": {
+      "address": "tz2UGCaWcno2p8KnneQEuaVYQwynPGu4kDSu",
+      "balance_rows": 47,
+      "unique_contracts": 33,
+      "filtered_endpoint": {
+        "request_body_bytes": 1674,
+        "compressed_response_body_bytes": 542,
+        "raw_response_body_bytes": 542,
+        "total_request_and_compressed_response_body_bytes": 2216,
+        "rows": 5,
+        "errors": null
+      },
+      "validation": {
+        "filtered_rows": 5,
+        "filtered_keys_missing_from_unfiltered_scan": [],
+        "unfiltered_contract_keys_missing_from_filtered_scan": [],
+        "changed_price_rows_between_live_queries": 0,
+        "held_pairs_present_in_unfiltered_scan": 0
+      },
+      "per_poll_reduction_percent_vs_legacy_unfiltered": 85.11,
+      "hourly_savings_bytes_at_12_polls_vs_legacy_unfiltered": 151944,
+      "per_poll_reduction_percent_vs_optimized_unfiltered": 81.61,
+      "exact_token_id_alternative": {
+        "endpoint": {
+          "request_body_bytes": 2402,
+          "compressed_response_body_bytes": 21,
+          "raw_response_body_bytes": 21,
+          "total_request_and_compressed_response_body_bytes": 2423,
+          "rows": 0,
+          "errors": null
+        },
+        "missing_held_keys": [],
+        "per_poll_reduction_percent_vs_legacy_unfiltered": 83.71,
+        "request_bytes_minus_filtered_request_bytes": 728
+      }
+    },
+    "medium": {
+      "address": "tz1N9VWmcoARa9uzDdKqGx62r7gwujhNsgB3",
+      "balance_rows": 370,
+      "unique_contracts": 28,
+      "filtered_endpoint": {
+        "request_body_bytes": 1469,
+        "compressed_response_body_bytes": 542,
+        "raw_response_body_bytes": 542,
+        "total_request_and_compressed_response_body_bytes": 2011,
+        "rows": 5,
+        "errors": null
+      },
+      "validation": {
+        "filtered_rows": 5,
+        "filtered_keys_missing_from_unfiltered_scan": [],
+        "unfiltered_contract_keys_missing_from_filtered_scan": [],
+        "changed_price_rows_between_live_queries": 0,
+        "held_pairs_present_in_unfiltered_scan": 0
+      },
+      "per_poll_reduction_percent_vs_legacy_unfiltered": 86.48,
+      "hourly_savings_bytes_at_12_polls_vs_legacy_unfiltered": 154404,
+      "per_poll_reduction_percent_vs_optimized_unfiltered": 83.31,
+      "exact_token_id_alternative": {
+        "endpoint": {
+          "request_body_bytes": 17766,
+          "compressed_response_body_bytes": 21,
+          "raw_response_body_bytes": 21,
+          "total_request_and_compressed_response_body_bytes": 17787,
+          "rows": 0,
+          "errors": null
+        },
+        "missing_held_keys": [],
+        "per_poll_reduction_percent_vs_legacy_unfiltered": -19.55,
+        "request_bytes_minus_filtered_request_bytes": 16297
+      }
+    },
+    "large": {
+      "address": "tz1ZQNJ2jb7WcoYjFaSsboAC6YUs1T577A95",
+      "balance_rows": 2048,
+      "unique_contracts": 88,
+      "filtered_endpoint": {
+        "request_body_bytes": 3929,
+        "compressed_response_body_bytes": 323,
+        "raw_response_body_bytes": 942,
+        "total_request_and_compressed_response_body_bytes": 4252,
+        "rows": 9,
+        "errors": null
+      },
+      "validation": {
+        "filtered_rows": 9,
+        "filtered_keys_missing_from_unfiltered_scan": [],
+        "unfiltered_contract_keys_missing_from_filtered_scan": [],
+        "changed_price_rows_between_live_queries": 0,
+        "held_pairs_present_in_unfiltered_scan": 4
+      },
+      "per_poll_reduction_percent_vs_legacy_unfiltered": 71.42,
+      "hourly_savings_bytes_at_12_polls_vs_legacy_unfiltered": 127512,
+      "per_poll_reduction_percent_vs_optimized_unfiltered": 64.71,
+      "exact_token_id_alternative": {
+        "endpoint": {
+          "request_body_bytes": 97970,
+          "compressed_response_body_bytes": 419,
+          "raw_response_body_bytes": 419,
+          "total_request_and_compressed_response_body_bytes": 98389,
+          "rows": 4,
+          "errors": null
+        },
+        "missing_held_keys": [],
+        "per_poll_reduction_percent_vs_legacy_unfiltered": -561.31,
+        "request_bytes_minus_filtered_request_bytes": 94041
+      }
+    }
+  }
+}

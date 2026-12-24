@@ -42,6 +42,10 @@ export class CoordinatorService {
   defaultDelayPrice = 300000; // 5m
   tzrateInterval: any;
   accounts: Account[];
+  private readonly dipdupTokenContracts = new Set<string>();
+  private dipdupPriceRefreshInFlight = false;
+  private dipdupPriceRefreshQueued = false;
+  private dipdupPriceRefreshContracts = new Set<string>();
   constructor(
     private activityService: ActivityService,
     private tzrateService: TzrateService,
@@ -84,7 +88,7 @@ export class CoordinatorService {
       this.signalService.init();
       const update = () => {
         this.tzrateService.getTzrate();
-        this.dipdupService.fetchTokensMidPrice();
+        this.refreshDipDupPrices(true);
         this.lookupService.recheckWalletAddresses(true);
         this.kukaiService.fetchExploreData();
         this.kukaiService.fetchDiscoverItems();
@@ -180,6 +184,7 @@ export class CoordinatorService {
         if (acc && !isNaN(ans.balance)) {
           this.updateAccountState(acc, ans);
         }
+        this.refreshDipDupPrices();
         if (acc?.activities?.length) {
           const latestActivity = acc.activities[0];
           if (latestActivity.status === OpStatus.UNCONFIRMED) {
@@ -207,6 +212,60 @@ export class CoordinatorService {
     schedule.update = update;
     update.add(() => (schedule.update = undefined));
   }
+  private isDipDupEnabled(): boolean {
+    return CONSTANTS.MAINNET;
+  }
+  private refreshDipDupPrices(force = false) {
+    if (!this.isDipDupEnabled()) {
+      return;
+    }
+    const tokenContracts = new Set<string>();
+    for (const account of this.walletService.wallet?.getAccounts() ?? []) {
+      for (const token of account.getTokenBalances()) {
+        const contract = token.tokenId?.split(':')[0];
+        if (contract) {
+          tokenContracts.add(contract);
+        }
+      }
+    }
+    if (!tokenContracts.size) {
+      return;
+    }
+    const newContracts = [...tokenContracts].filter((contract) => !this.dipdupTokenContracts.has(contract));
+    if (!force && !newContracts.length) {
+      return;
+    }
+    if (this.dipdupPriceRefreshInFlight) {
+      if ([...tokenContracts].some((contract) => !this.dipdupPriceRefreshContracts.has(contract))) {
+        this.dipdupPriceRefreshQueued = true;
+      }
+      return;
+    }
+    this.dipdupPriceRefreshInFlight = true;
+    this.dipdupPriceRefreshContracts = new Set(tokenContracts);
+    const contracts = [...tokenContracts];
+    const finish = (success: boolean, error?: unknown) => {
+      if (error) {
+        console.error(error);
+      }
+      this.dipdupPriceRefreshInFlight = false;
+      this.dipdupPriceRefreshContracts.clear();
+      if (success) {
+        for (const contract of contracts) {
+          this.dipdupTokenContracts.add(contract);
+        }
+      }
+      if (this.dipdupPriceRefreshQueued) {
+        this.dipdupPriceRefreshQueued = false;
+        this.refreshDipDupPrices(true);
+      }
+    };
+    this.dipdupService.fetchTokensMidPrice(contracts).then(
+      () => finish(true),
+      (error) => finish(false, error)
+    );
+  }
+
   updateAccountState(acc: Account, payload: any) {
     this.balanceService.updateAccountBalance(acc, payload);
     this.delegateService.handleDelegateResponse(acc, payload.delegate);
@@ -254,6 +313,7 @@ export class CoordinatorService {
         this.tzrateInterval.unsubscribe();
         this.tzrateInterval = null;
       }
+      this.dipdupTokenContracts.clear();
     }
   }
   async stop(pkh) {

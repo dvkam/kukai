@@ -27,6 +27,7 @@ import { BalanceService } from '../balance/balance.service';
 import { DelegateService } from '../delegate/delegate.service';
 import { InputValidationService } from '../input-validation/input-validation.service';
 import { KukaiService } from '../kukai/kukai.service';
+import { DipDupService } from '../indexer/dipdup/dipdup.service';
 
 /**
  * Suite: CoordinatorService
@@ -80,6 +81,7 @@ describe('[ Coordinator ]', () => {
     });
 
     service = TestBed.inject(CoordinatorService);
+    spyOn(service as any, 'isDipDupEnabled').and.returnValue(true);
     httpMock = TestBed.inject(HttpTestingController);
   });
 
@@ -271,5 +273,109 @@ describe('[ Coordinator ]', () => {
       service.stop(address);
       jasmine.clock().uninstall();
     }
+  });
+
+  it('refreshes DipDup prices only for held token contracts', () => {
+    const walletService = TestBed.inject(WalletService);
+    const dipdupService = TestBed.inject(DipDupService);
+    const contractA = 'KT1VYsVfmobT7rsMVivvZ4J8i3bPiqz12NaH';
+    const contractB = 'KT1K9gCRgaLRFKTErYt1wVxA3Frb9FjasjTV';
+    const fetchPrices = spyOn(dipdupService, 'fetchTokensMidPrice').and.returnValue(Promise.resolve());
+    (walletService as any).wallet = {
+      getAccounts: () => [
+        {
+          getTokenBalances: () => [{ tokenId: `${contractA}:0` }, { tokenId: `${contractB}:3` }]
+        }
+      ]
+    };
+
+    (service as any).refreshDipDupPrices(true);
+
+    expect(fetchPrices).toHaveBeenCalledTimes(1);
+    expect(fetchPrices.calls.mostRecent().args[0].sort()).toEqual([contractA, contractB].sort());
+  });
+
+  it('skips DipDup refreshes when the wallet holds no tokens', () => {
+    const walletService = TestBed.inject(WalletService);
+    const dipdupService = TestBed.inject(DipDupService);
+    const fetchPrices = spyOn(dipdupService, 'fetchTokensMidPrice').and.returnValue(Promise.resolve());
+    (walletService as any).wallet = {
+      getAccounts: () => [{ getTokenBalances: () => [] }]
+    };
+
+    (service as any).refreshDipDupPrices(true);
+
+    expect(fetchPrices).not.toHaveBeenCalled();
+  });
+
+  it('fetches newly discovered token contracts without repeating unchanged non-forced refreshes', async () => {
+    const walletService = TestBed.inject(WalletService);
+    const dipdupService = TestBed.inject(DipDupService);
+    const contractA = 'KT1VYsVfmobT7rsMVivvZ4J8i3bPiqz12NaH';
+    const contractB = 'KT1K9gCRgaLRFKTErYt1wVxA3Frb9FjasjTV';
+    const tokens = [{ tokenId: `${contractA}:0` }];
+    const fetchPrices = spyOn(dipdupService, 'fetchTokensMidPrice').and.returnValue(Promise.resolve());
+    (walletService as any).wallet = {
+      getAccounts: () => [{ getTokenBalances: () => tokens }]
+    };
+
+    (service as any).refreshDipDupPrices(true);
+    await Promise.resolve();
+    (service as any).refreshDipDupPrices();
+    expect(fetchPrices).toHaveBeenCalledTimes(1);
+
+    tokens.push({ tokenId: `${contractB}:0` });
+    (service as any).refreshDipDupPrices();
+
+    expect(fetchPrices).toHaveBeenCalledTimes(2);
+    expect(fetchPrices.calls.mostRecent().args[0].sort()).toEqual([contractA, contractB].sort());
+  });
+
+  it('queues a refresh for contracts discovered while another price refresh is in flight', async () => {
+    const walletService = TestBed.inject(WalletService);
+    const dipdupService = TestBed.inject(DipDupService);
+    const contractA = 'KT1VYsVfmobT7rsMVivvZ4J8i3bPiqz12NaH';
+    const contractB = 'KT1K9gCRgaLRFKTErYt1wVxA3Frb9FjasjTV';
+    const tokens = [{ tokenId: `${contractA}:0` }];
+    let resolveFirst: () => void;
+    const firstRefresh = new Promise<void>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const fetchPrices = spyOn(dipdupService, 'fetchTokensMidPrice').and.returnValues(firstRefresh, Promise.resolve());
+    (walletService as any).wallet = {
+      getAccounts: () => [{ getTokenBalances: () => tokens }]
+    };
+
+    (service as any).refreshDipDupPrices(true);
+    tokens.push({ tokenId: `${contractB}:0` });
+    (service as any).refreshDipDupPrices();
+    expect(fetchPrices).toHaveBeenCalledTimes(1);
+
+    resolveFirst();
+    await firstRefresh;
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(fetchPrices).toHaveBeenCalledTimes(2);
+    expect(fetchPrices.calls.mostRecent().args[0].sort()).toEqual([contractA, contractB].sort());
+  });
+
+  it('does not mark contracts as refreshed when a price request fails', async () => {
+    const walletService = TestBed.inject(WalletService);
+    const dipdupService = TestBed.inject(DipDupService);
+    const contractA = 'KT1VYsVfmobT7rsMVivvZ4J8i3bPiqz12NaH';
+    const consoleError = spyOn(console, 'error');
+    const fetchPrices = spyOn(dipdupService, 'fetchTokensMidPrice').and.returnValues(Promise.reject(new Error('DipDup unavailable')), Promise.resolve());
+    (walletService as any).wallet = {
+      getAccounts: () => [{ getTokenBalances: () => [{ tokenId: `${contractA}:0` }] }]
+    };
+
+    (service as any).refreshDipDupPrices(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    (service as any).refreshDipDupPrices();
+
+    expect(consoleError).toHaveBeenCalled();
+    expect(fetchPrices).toHaveBeenCalledTimes(2);
   });
 });
