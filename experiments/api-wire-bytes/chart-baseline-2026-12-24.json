@@ -1,6 +1,6 @@
 {
   "endpoint": "https://dex.dipdup.net/v1/graphql",
-  "measured_at": "2026-12-24T16:31:10Z",
+  "measured_at": "2026-12-24T16:40:28Z",
   "metric": "request-body bytes and response-body bytes as received with Accept-Encoding: gzip; headers, HPACK, TLS/TCP framing, browser cache behavior, and WebSockets are excluded",
   "modal_open_four_series": {
     "candidate": {
@@ -9,14 +9,60 @@
       "request_body_bytes": 1086,
       "uncompressed_body_bytes": 23263
     },
-    "compressed_body_reduction_pct": 94.18,
-    "current": {
-      "calls": 12,
-      "compressed_body_bytes": 124467,
-      "request_body_bytes": 3084,
-      "uncompressed_body_bytes": 510554
+    "inherited_stats_request_scenarios": {
+      "no_inherited_race": {
+        "candidate": {
+          "calls": 5,
+          "compressed_body_bytes": 7245,
+          "request_body_bytes": 1086,
+          "uncompressed_body_bytes": 23263
+        },
+        "compressed_body_reduction_pct": 79.86,
+        "current": {
+          "calls": 9,
+          "compressed_body_bytes": 35979,
+          "request_body_bytes": 2031,
+          "uncompressed_body_bytes": 141743
+        },
+        "description": "lower bound: only the first series misses the inherited stats cache",
+        "inherited_stats_requests": 1
+      },
+      "typical_day_month_race": {
+        "candidate": {
+          "calls": 5,
+          "compressed_body_bytes": 7245,
+          "request_body_bytes": 1086,
+          "uncompressed_body_bytes": 23263
+        },
+        "compressed_body_reduction_pct": 88.93,
+        "current": {
+          "calls": 10,
+          "compressed_body_bytes": 65475,
+          "request_body_bytes": 2382,
+          "uncompressed_body_bytes": 264680
+        },
+        "description": "typical race: the concurrent one-request day and month chains both miss the inherited stats cache",
+        "inherited_stats_requests": 2
+      },
+      "worst_case_four_way_race": {
+        "candidate": {
+          "calls": 5,
+          "compressed_body_bytes": 7245,
+          "request_body_bytes": 1086,
+          "uncompressed_body_bytes": 23263
+        },
+        "compressed_body_reduction_pct": 94.18,
+        "current": {
+          "calls": 12,
+          "compressed_body_bytes": 124467,
+          "request_body_bytes": 3084,
+          "uncompressed_body_bytes": 510554
+        },
+        "description": "upper bound: all four series reach stats before the first inherited response populates the cache",
+        "inherited_stats_requests": 4
+      }
     },
-    "note": "derived from measured per-query bodies: inherited flow issues 4 identical concurrent stats requests, candidate flow deduplicates them to 1"
+    "note": "derived from measured per-query bodies; the inherited duplicate stats count is timing-dependent, while the candidate deduplicates stats to one request"
   },
   "series": {
     "day": {

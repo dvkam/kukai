@@ -177,18 +177,35 @@ def main():
         'candidate': totals(candidate_measurements),
     }
 
-    # initChartsMobile/Desktop starts four series concurrently. The inherited
-    # cache misses four identical stats requests; the candidate shares one.
-    current_modal_parts.append(scaled(result['stats']['current'], 4))
-    candidate_modal_parts.append(result['stats']['candidate'])
+    # initChartsMobile/Desktop starts four series concurrently. How often the
+    # inherited implementation duplicated stats depends on network timing: the
+    # cache was populated only after a response, and day/month usually reached
+    # stats before the longer week/year quote chains. Model the boundaries and
+    # the common two-request race instead of presenting one duplicate count as
+    # deterministic. The candidate always shares one stats request.
+    current_quotes_total = add_totals(current_modal_parts)
+    candidate_modal_total = add_totals(candidate_modal_parts + [result['stats']['candidate']])
+    scenarios = {}
+    for name, duplicates, description in (
+        ('no_inherited_race', 1, 'lower bound: only the first series misses the inherited stats cache'),
+        ('typical_day_month_race', 2, 'typical race: the concurrent one-request day and month chains both miss the inherited stats cache'),
+        ('worst_case_four_way_race', 4, 'upper bound: all four series reach stats before the first inherited response populates the cache'),
+    ):
+        current_total = add_totals([current_quotes_total, scaled(result['stats']['current'], duplicates)])
+        current_compressed = current_total['compressed_body_bytes']
+        candidate_compressed = candidate_modal_total['compressed_body_bytes']
+        scenarios[name] = {
+            'description': description,
+            'inherited_stats_requests': duplicates,
+            'current': current_total,
+            'candidate': candidate_modal_total,
+            'compressed_body_reduction_pct': round((1 - candidate_compressed / current_compressed) * 100, 2) if current_compressed else None,
+        }
     result['modal_open_four_series'] = {
-        'current': add_totals(current_modal_parts),
-        'candidate': add_totals(candidate_modal_parts),
-        'note': 'derived from measured per-query bodies: inherited flow issues 4 identical concurrent stats requests, candidate flow deduplicates them to 1',
+        'candidate': candidate_modal_total,
+        'inherited_stats_request_scenarios': scenarios,
+        'note': 'derived from measured per-query bodies; the inherited duplicate stats count is timing-dependent, while the candidate deduplicates stats to one request',
     }
-    current_total = result['modal_open_four_series']['current']['compressed_body_bytes']
-    candidate_total = result['modal_open_four_series']['candidate']['compressed_body_bytes']
-    result['modal_open_four_series']['compressed_body_reduction_pct'] = round((1 - candidate_total / current_total) * 100, 2) if current_total else None
 
     output = json.dumps(result, indent=2, sort_keys=True)
     if args.output:
