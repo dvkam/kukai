@@ -416,6 +416,103 @@ def record_and_validate_traces() -> list[dict[str, Any]]:
     return traces
 
 
+def replay_traces_in_tlc(
+    jar: Path,
+    work: Path,
+    source: str,
+    config: str,
+    traces: list[dict[str, Any]],
+) -> None:
+    """Replay every recorded policy+decoder trace directly against SigningApproval.tla via TLC."""
+    cfg_lines = [
+        line
+        for line in config.splitlines()
+        if not line.strip().startswith(("INIT ", "NEXT ", "SPECIFICATION "))
+    ]
+    base_cfg = "\n".join(cfg_lines) + "\nINIT TraceInit\nNEXT TraceNext\n"
+
+    for trace in traces:
+        scenario = str(trace["scenario"])
+        events: list[dict[str, Any]] = trace["events"]
+        req_ios = any(bool(ev["requires_ios"]) for ev in events)
+        ios_lit = "TRUE" if req_ios else "FALSE"
+
+        disjuncts: list[str] = []
+        for idx, ev in enumerate(events):
+            act = str(ev["action"])
+            ep = int(ev["epoch"])
+            gn = int(ev["generation"])
+            if act == "Approve":
+                clause = f"(step = {idx} /\\ Approve /\\ epoch' = {ep} /\\ gen' = {gn} /\\ step' = {idx + 1})"
+            elif act == "IosConfirm":
+                clause = f"(step = {idx} /\\ IosConfirm /\\ step' = {idx + 1})"
+            elif act == "SwitchEpoch":
+                clause = f"(step = {idx} /\\ SwitchEpoch /\\ epoch' = {ep} /\\ step' = {idx + 1})"
+            elif act == "BumpGen":
+                clause = f"(step = {idx} /\\ BumpGen /\\ gen' = {gn} /\\ step' = {idx + 1})"
+            elif act == "Release":
+                clause = f"(step = {idx} /\\ Release /\\ step' = {idx + 1})"
+            elif act == "ReleaseRefused":
+                clause = f"(step = {idx} /\\ ~(ENABLED Release) /\\ UNCHANGED vars /\\ step' = {idx + 1})"
+            else:
+                raise ValueError(f"Unmapped trace action for TLC replay: {act}")
+            disjuncts.append(f"    \\/ {clause}")
+        final_step = len(events)
+        disjuncts.append(f"    \\/ (step = {final_step} /\\ UNCHANGED <<vars, step>>)")
+
+        trace_tla = (
+            "---- MODULE TraceCheck ----\n"
+            "EXTENDS SigningApproval\n\n"
+            "VARIABLE step\n\n"
+            f"TraceInit == Init /\\ requiresIos = {ios_lit} /\\ step = 0\n\n"
+            "TraceNext ==\n"
+            + "\n".join(disjuncts)
+            + "\n====\n"
+        )
+
+        folder = work / f"trace_{scenario}"
+        folder.mkdir()
+        (folder / "SigningApproval.tla").write_text(source)
+        (folder / "TraceCheck.tla").write_text(trace_tla)
+        (folder / "TraceCheck.cfg").write_text(base_cfg)
+
+        cmd = [
+            "java",
+            f"-Djava.io.tmpdir={folder}",
+            "-Xmx256m",
+            "-XX:+UseParallelGC",
+            "-cp",
+            str(jar),
+            "tlc2.TLC",
+            "-workers",
+            "1",
+            "-fp",
+            "0",
+            "-seed",
+            "1",
+            "-config",
+            "TraceCheck.cfg",
+            "TraceCheck",
+        ]
+        run = subprocess.run(
+            cmd,
+            check=False,
+            cwd=folder,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=60,
+        )
+        if run.returncode != 0 or "Model checking completed. No error has been found." not in run.stdout:
+            raise RuntimeError(f"TLC trace replay failed for {scenario} (exit {run.returncode}):\n{run.stdout}")
+        m = re.search(r"(\d+) distinct states found", run.stdout)
+        if not m or int(m.group(1)) != final_step + 1:
+            raise RuntimeError(
+                f"TLC trace replay for {scenario} explored unexpected state count "
+                f"(expected {final_step + 1}):\n{run.stdout}"
+            )
+
+
 def check_archive() -> None:
     evidence = HERE / "evidence"
     record = json.loads((evidence / "run.json").read_text())
@@ -506,8 +603,12 @@ def main() -> None:
             extra = f" ({distinct} distinct states)" if distinct is not None else ""
             print(f"{name}: TLC exit {run.returncode}, checked {property_id or 'full graph'}{extra}")
 
-    traces = record_and_validate_traces()
-    print(f"trace_conformance: validated {len(traces)} recorded policy+decoder traces against TLA+ actions")
+        traces = record_and_validate_traces()
+        replay_traces_in_tlc(jar, work, source, config, traces)
+        print(
+            f"trace_conformance: replayed {len(traces)} recorded policy+decoder traces "
+            "through TLC against SigningApproval.tla"
+        )
 
 
 if __name__ == "__main__":
