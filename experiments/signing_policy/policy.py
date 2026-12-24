@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import re
 import struct
 from dataclasses import dataclass, field
@@ -54,6 +55,7 @@ MAX_APPROVAL_LIFETIME_SECS = 120
 DEFAULT_MAX_SIMULATION_AGE_SECS = 30
 UINT256_MAX = (1 << 256) - 1
 EVM_UNLIMITED_THRESHOLD = 1 << 255
+PERMIT2_ALLOWANCE_UNLIMITED = (1 << 160) - 1  # Permit2 AllowanceTransfer uint160 sentinel
 SPL_U64_MAX = (1 << 64) - 1
 ZERO_EVM_ADDRESS = "0x" + "00" * 20
 
@@ -97,11 +99,18 @@ PERMIT_PRIMARY_TYPES: frozenset[str] = frozenset(
     }
 )
 
+_AUTHORITY_SHAPES: tuple[frozenset[str], ...] = (
+    frozenset({"from", "to", "value", "validafter", "validbefore"}),
+    frozenset({"operator", "approved"}),
+    frozenset({"offerer", "offer", "consideration"}),
+    frozenset({"to", "value", "data", "operation"}),
+)
+
 _BIDI_AND_CONTROL_RE = re.compile(
-    r"[\x00-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]"
+    r"[\x00-\x1f\x7f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]"
 )
 _TEXT_FORBIDDEN_RE = re.compile(
-    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]"
+    r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]"
 )
 _EVM_ADDR_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _HEX_HASH_32_RE = re.compile(r"^(?:0x)?[0-9a-fA-F]{64}$")
@@ -152,7 +161,7 @@ def _b58check_decode(text: str) -> bytes | None:
 
 
 def _is_valid_evm_address(addr: str) -> bool:
-    return isinstance(addr, str) and bool(_EVM_ADDR_RE.match(addr))
+    return isinstance(addr, str) and bool(_EVM_ADDR_RE.fullmatch(addr))
 
 
 def _is_valid_tezos_address(addr: str) -> bool:
@@ -221,19 +230,29 @@ def _looks_like_supported_chain_transaction(payload: bytes) -> str | None:
 
 
 def _is_raw_hash_payload(payload: bytes) -> bool:
-    if len(payload) == 32:
-        return True
     try:
-        text = payload.decode("utf-8").strip()
+        text = payload.decode("utf-8")
     except UnicodeDecodeError:
-        return False
-    return bool(_HEX_HASH_32_RE.match(text))
+        return len(payload) == 32
+    if _HEX_HASH_32_RE.fullmatch(text.strip()):
+        return True
+    if len(payload) == 32:
+        return not all(ch.isprintable() or ch in "\t\n\r" for ch in text)
+    return False
 
 
 def _looks_like_disguised_eip712_permit(primary_type: str, message: dict[str, Any]) -> bool:
     if primary_type in PERMIT_PRIMARY_TYPES:
         return True
     keys = {str(k).lower() for k in message}
+    # Signatures that move or delegate assets without an on-chain approval. No spender field, so the
+    # grant path refuses them until a decoder exists: EIP-3009, operator grants, Seaport, Safe.
+    if any(shape <= keys for shape in _AUTHORITY_SHAPES):
+        return True
+    # A permit nested in a wrapper struct or array is still a permit.
+    children = [c for v in message.values() for c in (v if isinstance(v, list) else [v]) if isinstance(c, dict)]
+    if any(_looks_like_disguised_eip712_permit("", child) for child in children):
+        return True
     # EIP-2612 / DAI permit shape under a renamed primaryType.
     if "spender" in keys and ({"value", "allowed", "amount"} & keys) and (
         {"deadline", "expiry", "nonce", "expiration"} & keys
@@ -335,6 +354,7 @@ class PolicyConfig:
     known_recipient_networks: dict[str, frozenset[str]] = field(default_factory=dict)
     raw_token_caps: dict[Asset, int] = field(default_factory=dict)
     web_native_limit_units: int = 100
+    web_token_limits: dict[Asset, int] = field(default_factory=dict)  # raw units; absent means iOS
     no_simulation_native_limit_units: int = 0
     max_simulation_age_secs: int = DEFAULT_MAX_SIMULATION_AGE_SECS
     max_approval_lifetime_secs: int = MAX_APPROVAL_LIFETIME_SECS
@@ -435,6 +455,7 @@ def compute_approval_digest(
     reviewed_at: int,
     expires_at: int,
     requires_ios: bool,
+    review: dict[str, Any],
 ) -> bytes:
     """Compute canonical SHA3-256 approval binding digest over all bound review inputs."""
     body = b"".join(
@@ -445,6 +466,7 @@ def compute_approval_digest(
             _encode_lp_str(context.chain_id),
             _encode_lp_str(context.account),
             _encode_lp_bytes(payload_bytes),
+            hashlib.sha3_256(json.dumps(review, sort_keys=True, separators=(",", ":")).encode()).digest(),
             simulation_block_hash,
             simulation_result_hash,
             struct.pack(">I", context.rendering_version),
@@ -657,7 +679,11 @@ def _validate_name_resolution(
         return "provider_disagreement", None
     if _has_malicious_metadata(first.name):
         return "malicious_metadata", None
-    if recipient is None or first.resolved_address.lower() != recipient.lower():
+    if recipient is None or (
+        first.resolved_address.lower() != recipient.lower()
+        if _is_valid_evm_address(recipient)
+        else first.resolved_address != recipient
+    ):
         return "name_resolution_mismatch", None
     return None, first.name
 
@@ -820,7 +846,12 @@ def _evaluate_arbitrary_payload(
         end = _parse_micheline_node(payload, 1)
         if end != len(payload):
             return "tezos_malformed_micheline_payload", {}
-        return None, {"scheme": "tezos_micheline", "micheline_prefix": "05", "byte_len": len(payload)}
+        return None, {
+            "scheme": "tezos_micheline",
+            "micheline_prefix": "05",
+            "byte_len": len(payload),
+            "undecoded_hex": payload.hex(),
+        }
 
     if request.chain_family == "solana":
         if scheme not in (None, "solana_sign_message"):
@@ -912,6 +943,17 @@ def evaluate_request(
         "category": category,
     }
     requires_ios = False
+    if request.dapp_origin is not None:
+        display["dapp_origin"] = request.dapp_origin
+    if category not in ("typed_message", "arbitrary_payload"):
+        display["value_units"] = str(request.value_units)
+        if request.recipient is not None:
+            display["recipient"] = request.recipient
+    if request.asset is not None:
+        if request.asset.chain != context.chain_id:
+            return PolicyDecision("refuse", category, "asset_chain_mismatch")
+        display["token_contract"] = request.asset.contract
+        display["token_id"] = request.asset.token_id
 
     if context.chain_family == "evm":
         network_name = EVM_CHAIN_NAMES.get(context.chain_id)
@@ -962,6 +1004,14 @@ def evaluate_request(
             warnings.append("recipient_known_only_on_other_network")
             display["recipient_known_networks"] = sorted(known_chains)
 
+    if (
+        category in ("transfer", "unknown_contract_call")
+        and any(obs.detected_token_or_authority_effect for obs in request.simulations or ())
+        and request.kind != "token_transfer"
+    ):
+        warnings.append("token_or_authority_effect")
+        requires_ios = True
+
     # Category-specific rules & simulation requirements.
     sim_block_hash = b"\x00" * 32
     sim_result_hash = b"\x00" * 32
@@ -971,6 +1021,9 @@ def evaluate_request(
         if arb_err is not None:
             return PolicyDecision("refuse", category, arb_err)
         display.update(arb_display)
+        if "undecoded_hex" in arb_display:
+            warnings.append("undecoded_micheline")
+            requires_ios = True
 
     elif category == "typed_message":
         if context.chain_family != "evm":
@@ -1038,6 +1091,24 @@ def evaluate_request(
         if spender is None or not _validate_address_for_family(context.chain_family, spender):
             return PolicyDecision("refuse", category, "invalid_grant_spender")
 
+        message = request.eip712_message if is_offchain_permit else None
+        if isinstance(message, dict):
+            nested = message.get("details", message.get("permitted"))
+            nested = nested if isinstance(nested, list) else [nested]
+            amounts = [message[k] for k in ("value", "amount") if k in message]
+            amounts += [e["amount"] for e in nested if isinstance(e, dict) and "amount" in e]
+            if (
+                (request.spender is not None and request.spender != message.get("spender"))
+                or (request.grant_amount is not None and amounts != [request.grant_amount])
+                or ("allowed" in message and amounts)
+                or (nested != [None] and {"value", "amount"} & message.keys())
+            ):
+                return PolicyDecision("refuse", category, "contradictory_grant_fields")
+        if request.grant_revocation and (
+            request.kind == "spl_set_authority" or request.grant_unlimited or request.grant_amount
+        ):
+            return PolicyDecision("refuse", category, "contradictory_grant_fields")
+
         norm_spender = spender.lower() if context.chain_family == "evm" else spender
         spender_curated = (context.chain_id, norm_spender) in config.curated_spenders
 
@@ -1087,6 +1158,14 @@ def evaluate_request(
             or (context.chain_family == "evm" and any(a >= EVM_UNLIMITED_THRESHOLD for a in batch_amounts))
             or (isinstance(request.eip712_message, dict) and request.eip712_message.get("allowed") is True)
             or (request.eip712_primary_type == "PermitForAll")
+            or (
+                isinstance(message, dict)
+                and "details" in message
+                and any(
+                    a >= PERMIT2_ALLOWANCE_UNLIMITED
+                    for a in (*batch_amounts, *([grant_amount] if type(grant_amount) is int else []))
+                )
+            )
         ):
             is_unlimited = True
 
@@ -1205,6 +1284,8 @@ def evaluate_request(
                 warnings.append("unknown_decimals")
             display["token_amount"] = amt_display.amount
             display["token_verdict"] = amt_display.verdict
+            if request.value_units > config.web_token_limits.get(request.asset, 0):
+                requires_ios = True
         else:
             display["value_units"] = str(request.value_units)
             if request.kind == "tezos_reveal" and context.account.startswith("tz4"):
@@ -1278,6 +1359,7 @@ def evaluate_request(
         reviewed_at=reviewed_at,
         expires_at=expires_at,
         requires_ios=requires_ios,
+        review={"kind": request.kind, "warnings": warnings, "display": display},
     )
     record = ApprovalRecord(
         digest=digest,

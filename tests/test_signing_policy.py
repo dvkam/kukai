@@ -7,6 +7,9 @@ from pathlib import Path
 
 from experiments.signing_policy.policy import (
     DOMAIN_SEPARATOR,
+    EVM_UNLIMITED_THRESHOLD,
+    MAX_APPROVAL_LIFETIME_SECS,
+    PERMIT2_ALLOWANCE_UNLIMITED,
     SPL_U64_MAX,
     UINT256_MAX,
     ZERO_EVM_ADDRESS,
@@ -310,7 +313,7 @@ def _build_inventory_cases() -> dict[str, tuple[SigningRequest, ActiveContext, P
         account=XTZ_TZ1_SOURCE,
         payload_bytes=XTZ_TX_TZ5_BYTES,
         recipient=XTZ_TZ5_DEST,
-        value_units=10,
+        value_units=int(TEZOS_SYNTHETIC["transaction"]["amount"]),
         tezos_protocol_reads=_xtz_proto(xtz_ctx, tz5_enable=False),
         simulations=_sims(xtz_ctx, XTZ_TX_TZ5_BYTES),
     )
@@ -413,7 +416,7 @@ def _build_inventory_cases() -> dict[str, tuple[SigningRequest, ActiveContext, P
                 eip712_primary_type="PermitBatch",
                 eip712_message={
                     "spender": EVM_UNKNOWN_SPENDER,
-                    "details": [{"token": EVM_RECIPIENT, "amount": UINT256_MAX, "expiration": NOW + 3600}],
+                    "details": [{"token": EVM_RECIPIENT, "amount": PERMIT2_ALLOWANCE_UNLIMITED, "expiration": NOW + 3600}],
                 },
             ),
             base_ctx,
@@ -1068,7 +1071,7 @@ class SigningPolicyConformanceTests(unittest.TestCase):
             eip712_primary_type="PermitBatch",
             eip712_message={
                 "spender": EVM_UNKNOWN_SPENDER,
-                "details": [{"token": EVM_RECIPIENT, "amount": UINT256_MAX, "expiration": NOW + 3600}],
+                "details": [{"token": EVM_RECIPIENT, "amount": PERMIT2_ALLOWANCE_UNLIMITED, "expiration": NOW + 3600}],
             },
         )
         dec6 = evaluate_request(permit2_batch, base_ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
@@ -1367,7 +1370,7 @@ class SigningPolicyConformanceTests(unittest.TestCase):
             account=XTZ_TZ1_SOURCE,
             payload_bytes=payload,
             recipient=XTZ_TZ5_DEST,
-            value_units=10,
+            value_units=int(TEZOS_SYNTHETIC["transaction"]["amount"]),
             tezos_protocol_reads=_xtz_proto(ctx, tz5_enable=False),
             simulations=_sims(ctx, payload),
         )
@@ -1375,10 +1378,11 @@ class SigningPolicyConformanceTests(unittest.TestCase):
         self.assertEqual(dec1.verdict, "refuse")
         self.assertEqual(dec1.reason, "tz5_disabled_by_protocol")
 
-        # XTZ-02: tz1 -> tz5 allowed when tz5_account_enable is True.
+        # XTZ-02: tz1 -> tz5 allowed when tz5_account_enable is True (1,000,000 mutez > web_native_limit_units -> iOS).
         req_tz5_ok = replace(req_tz5, tezos_protocol_reads=_xtz_proto(ctx, tz5_enable=True))
         dec2 = evaluate_request(req_tz5_ok, ctx, _default_config(), now=NOW, reviewed_at=REVIEWED_AT, expires_at=EXPIRES_AT)
         self.assertEqual(dec2.verdict, "allow")
+        self.assertTrue(dec2.requires_ios)
 
         # XTZ-03 & XTZ-04: tz4 reveal requires non-zero 96-byte proof field offline while cryptographic
         # BLS12-381 verification runs in the agreed two-provider U025 node simulation.
@@ -1735,7 +1739,9 @@ class SigningPolicyConformanceTests(unittest.TestCase):
             reviewed_at=REVIEWED_AT,
             expires_at=EXPIRES_AT,
         )
-        self.assertEqual(dec4.verdict, "allow")
+        self.assertEqual(dec4.verdict, "allow_with_warnings")
+        self.assertTrue(dec4.requires_ios)
+        self.assertIn("undecoded_micheline", dec4.warnings)
 
         dec5 = evaluate_request(
             SigningRequest(
@@ -1916,6 +1922,13 @@ class SigningPolicyConformanceTests(unittest.TestCase):
                     lp(b"1"),
                     lp(EVM_ACCOUNT.encode("utf-8")),
                     lp(payload),
+                    hashlib.sha3_256(
+                        json.dumps(
+                            {"kind": "erc20_approve", "warnings": [], "display": dec.display},
+                            sort_keys=True,
+                            separators=(",", ":"),
+                        ).encode()
+                    ).digest(),
                     BLOCK_HASH,
                     RESULT_HASH,
                     struct.pack(">I", ctx.rendering_version),
@@ -2038,6 +2051,214 @@ class SigningPolicyConformanceTests(unittest.TestCase):
                 ),
                 (False, "approval_binding_mismatch"),
             )
+
+
+class SigningPolicyBypassRegressionTest(unittest.TestCase):
+    """Requests that previously received an approval with a missing or misleading review."""
+
+    def _evaluate(self, request: SigningRequest, config: PolicyConfig | None = None):
+        return evaluate_request(
+            request,
+            _evm_ctx(),
+            config or _default_config(),
+            now=NOW,
+            reviewed_at=REVIEWED_AT,
+            expires_at=EXPIRES_AT,
+        )
+
+    def _typed(self, primary_type: str, message: dict[str, object]) -> SigningRequest:
+        return SigningRequest(
+            kind="eip712_typed_message",
+            chain_family="evm",
+            chain_id="1",
+            account=EVM_ACCOUNT,
+            payload_bytes=b"\x19\x01" + b"\x11" * 64,
+            eip712_domain={"name": "Token", "chainId": 1, "verifyingContract": EVM_RECIPIENT},
+            eip712_primary_type=primary_type,
+            eip712_message=message,
+        )
+
+    def test_approval_binds_the_reviewed_recipient_and_amount(self) -> None:
+        payload = b"\x02" + b"\x01" * 64
+        request = SigningRequest(
+            kind="native_transfer",
+            chain_family="evm",
+            chain_id="1",
+            account=EVM_ACCOUNT,
+            payload_bytes=payload,
+            recipient=EVM_RECIPIENT,
+            value_units=10,
+            simulations=_sims(_evm_ctx(), payload),
+        )
+        approval = self._evaluate(request).approval
+        assert approval is not None
+        for changed in (replace(request, recipient=EVM_UNKNOWN_SPENDER), replace(request, value_units=11)):
+            self.assertEqual(
+                verify_approval(approval, changed, _evm_ctx(), _default_config(), now=NOW + 1),
+                (False, "approval_binding_mismatch"),
+            )
+
+    def test_permit2_uint160_max_is_unlimited(self) -> None:
+        details = {"token": EVM_RECIPIENT, "amount": PERMIT2_ALLOWANCE_UNLIMITED, "expiration": NOW + 100, "nonce": 0}
+        decision = self._evaluate(
+            self._typed("PermitSingle", {"details": details, "spender": EVM_UNKNOWN_SPENDER, "sigDeadline": NOW + 100})
+        )
+        self.assertEqual((decision.verdict, decision.reason), ("refuse", "unlimited_grant_unknown_spender"))
+
+    def test_allowed_false_does_not_turn_a_valued_permit_into_a_revocation(self) -> None:
+        message = {"spender": EVM_UNKNOWN_SPENDER, "value": UINT256_MAX, "nonce": 0, "deadline": NOW + 100, "allowed": False}
+        decision = self._evaluate(self._typed("Permit", message))
+        self.assertEqual((decision.verdict, decision.reason), ("refuse", "contradictory_grant_fields"))
+
+    def test_simulated_authority_effect_requires_ios(self) -> None:
+        payload = b"\xde\xad\xbe\xef"
+        one, two = _sims(_evm_ctx(), payload)
+        sims = (
+            replace(one, detected_token_or_authority_effect=True),
+            replace(two, detected_token_or_authority_effect=True),
+        )
+        for kind in ("unknown_contract_call", "native_transfer"):
+            with self.subTest(kind=kind):
+                decision = self._evaluate(
+                    SigningRequest(
+                        kind=kind,  # type: ignore[arg-type]
+                        chain_family="evm",
+                        chain_id="1",
+                        account=EVM_ACCOUNT,
+                        payload_bytes=payload,
+                        recipient=EVM_RECIPIENT,
+                        value_units=1,
+                        simulations=sims,
+                    )
+                )
+                self.assertTrue(decision.requires_ios)
+                self.assertIn("token_or_authority_effect", decision.warnings)
+
+    def test_transfer_authorization_is_not_an_ordinary_message(self) -> None:
+        message = {
+            "from": EVM_ACCOUNT,
+            "to": EVM_UNKNOWN_SPENDER,
+            "value": 10**12,
+            "validAfter": 0,
+            "validBefore": NOW + 100,
+            "nonce": "0x01",
+        }
+        self.assertEqual(self._evaluate(self._typed("TransferWithAuthorization", message)).verdict, "refuse")
+
+    def test_hidden_zero_width_and_alm_characters_refused(self) -> None:
+        for ch in ("\u200b", "\u061c", "\u2060", "\ufeff"):
+            with self.subTest(ch=repr(ch)):
+                personal = SigningRequest(
+                    kind="arbitrary_payload",
+                    chain_family="evm",
+                    chain_id="1",
+                    account=EVM_ACCOUNT,
+                    payload_bytes=f"Approve{ch} transfer".encode(),
+                    arbitrary_scheme="evm_personal_sign",
+                )
+                dec = self._evaluate(personal)
+                self.assertEqual((dec.verdict, dec.reason), ("refuse", "malicious_metadata"))
+
+                meta = SigningRequest(
+                    kind="arbitrary_payload",
+                    chain_family="evm",
+                    chain_id="1",
+                    account=EVM_ACCOUNT,
+                    payload_bytes=b"Hello Kukai",
+                    arbitrary_scheme="evm_personal_sign",
+                    metadata_labels=(f"label{ch}text",),
+                )
+                dec_meta = self._evaluate(meta)
+                self.assertEqual((dec_meta.verdict, dec_meta.reason), ("refuse", "malicious_metadata"))
+
+    def test_32_byte_readable_utf8_message_allowed_while_binary_hash_refused(self) -> None:
+        readable_32 = b"Sign in to Kukai on mainnet now!"
+        self.assertEqual(len(readable_32), 32)
+        dec_ok = self._evaluate(
+            SigningRequest(
+                kind="arbitrary_payload",
+                chain_family="evm",
+                chain_id="1",
+                account=EVM_ACCOUNT,
+                payload_bytes=readable_32,
+                arbitrary_scheme="evm_personal_sign",
+            )
+        )
+        self.assertEqual(dec_ok.verdict, "allow")
+
+        for raw_hash in (b"\xab" * 32, bytes(range(32))):
+            dec_bad = self._evaluate(
+                SigningRequest(
+                    kind="arbitrary_payload",
+                    chain_family="evm",
+                    chain_id="1",
+                    account=EVM_ACCOUNT,
+                    payload_bytes=raw_hash,
+                    arbitrary_scheme="evm_personal_sign",
+                )
+            )
+            self.assertEqual((dec_bad.verdict, dec_bad.reason), ("refuse", "raw_hash_refused"))
+
+    def test_mutant_killing_boundaries_and_display_exactness(self) -> None:
+        # 1. Unlimited threshold boundary: 2**255 is unlimited, 2**255 - 1 is bounded.
+        payload = b"\x02" + b"\x99" * 64
+        base_approve = SigningRequest(
+            kind="erc20_approve",
+            chain_family="evm",
+            chain_id="1",
+            account=EVM_ACCOUNT,
+            payload_bytes=payload,
+            spender=EVM_UNKNOWN_SPENDER,
+            grant_amount=EVM_UNLIMITED_THRESHOLD,
+            simulations=_sims(_evm_ctx(), payload),
+        )
+        dec_at = self._evaluate(base_approve)
+        self.assertEqual((dec_at.verdict, dec_at.reason), ("refuse", "unlimited_grant_unknown_spender"))
+        dec_below = self._evaluate(replace(base_approve, grant_amount=EVM_UNLIMITED_THRESHOLD - 1))
+        self.assertEqual(dec_below.verdict, "allow_with_warnings")
+        self.assertFalse(dec_below.display["unlimited"])
+
+        # 2. Approval lifetime cap: 120s allowed, 121s refused.
+        xfer = SigningRequest(
+            kind="native_transfer",
+            chain_family="evm",
+            chain_id="1",
+            account=EVM_ACCOUNT,
+            payload_bytes=payload,
+            recipient=EVM_RECIPIENT,
+            value_units=10,
+            simulations=_sims(_evm_ctx(), payload),
+        )
+        dec_cap_ok = evaluate_request(
+            xfer,
+            _evm_ctx(),
+            _default_config(),
+            now=NOW,
+            reviewed_at=REVIEWED_AT,
+            expires_at=REVIEWED_AT + MAX_APPROVAL_LIFETIME_SECS,
+        )
+        self.assertEqual(dec_cap_ok.verdict, "allow")
+        dec_cap_over = evaluate_request(
+            xfer,
+            _evm_ctx(),
+            _default_config(),
+            now=NOW,
+            reviewed_at=REVIEWED_AT,
+            expires_at=REVIEWED_AT + MAX_APPROVAL_LIFETIME_SECS + 1,
+        )
+        self.assertEqual((dec_cap_over.verdict, dec_cap_over.reason), ("refuse", "invalid_approval_lifetime"))
+
+        # 3. Account mismatch check.
+        dec_acct = self._evaluate(replace(xfer, account=EVM_UNKNOWN_SPENDER))
+        self.assertEqual((dec_acct.verdict, dec_acct.reason), ("refuse", "account_mismatch"))
+
+        # 4. Displayed recipient and amount exactness across distinct inputs.
+        dec_a = self._evaluate(xfer)
+        dec_b = self._evaluate(replace(xfer, recipient=EVM_CURATED_SPENDER, value_units=42))
+        self.assertEqual(dec_a.display["recipient"], EVM_RECIPIENT)
+        self.assertEqual(dec_a.display["value_units"], "10")
+        self.assertEqual(dec_b.display["recipient"], EVM_CURATED_SPENDER)
+        self.assertEqual(dec_b.display["value_units"], "42")
 
 
 if __name__ == "__main__":
