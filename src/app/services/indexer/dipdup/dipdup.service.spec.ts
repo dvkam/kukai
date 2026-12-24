@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 
 import { DipDupService } from './dipdup.service';
+import { SubjectService } from '../../subject/subject.service';
 
 describe('DipDupService', () => {
   let service: DipDupService;
@@ -68,6 +69,18 @@ describe('DipDupService', () => {
     await service.fetchTokensMidPrice(['not-a-contract']);
 
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('clears memory and persisted prices on logout', () => {
+    const subjectService = TestBed.inject(SubjectService);
+    service.tokens.set(`${contractA}:0`, '1');
+    service.store();
+    expect(localStorage.getItem('dipdup')).toContain(contractA);
+
+    subjectService.logout.next(true);
+
+    expect(service.tokens.size).toBe(0);
+    expect(localStorage.getItem('dipdup')).toBeNull();
   });
 
   it('uses server-side highest-liquidity selection for each token', async () => {

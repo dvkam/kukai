@@ -10,6 +10,11 @@ export class DipDupService {
   private readonly requestTimeoutMs = 30000;
   public tokens = new Map<string, any>();
   constructor(private subjectService: SubjectService) {
+    this.subjectService.logout.subscribe((loggedOut) => {
+      if (loggedOut) {
+        this.clear();
+      }
+    });
     this.rehydrate();
   }
   async fetchTokensMidPrice(tokenContracts?: string[], offset = 0): Promise<void> {
@@ -79,6 +84,10 @@ export class DipDupService {
       return [];
     }
     return [...new Set(tokenContracts)].filter((contract) => /^KT1[0-9A-Za-z]{33}$/.test(contract)).sort();
+  }
+  private clear(): void {
+    this.tokens = new Map<string, any>();
+    localStorage.removeItem(this.storeKey);
   }
   store() {
     const obj = Object.fromEntries(this.tokens);
