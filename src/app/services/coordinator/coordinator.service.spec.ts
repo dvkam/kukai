@@ -119,6 +119,36 @@ describe('[ Coordinator ]', () => {
     }
   });
 
+  it('refreshes an account at once when it becomes active after a long pause', async () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate();
+    const address = 'tz1InactiveAccount';
+    const walletService = TestBed.inject(WalletService);
+    const activityService = TestBed.inject(ActivityService);
+    (walletService as any).wallet = {
+      getAccounts: () => [],
+      getAccount: () => undefined
+    };
+    const updateTransactions = spyOn(activityService, 'updateTransactions').and.returnValue(of({ upToDate: true, balance: 0 } as any));
+
+    try {
+      await service.start(address, service.longDelayActivity);
+      jasmine.clock().tick(service.longDelayActivity - 1000);
+      expect(updateTransactions).toHaveBeenCalledTimes(1);
+
+      await service.start(address, service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      // Its data is fresh now, so switching back and forth sends nothing.
+      await service.start(address, service.longDelayActivity);
+      await service.start(address, service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+    } finally {
+      service.stop(address);
+      jasmine.clock().uninstall();
+    }
+  });
+
   it('switches base cadences while an account is up to date', async () => {
     jasmine.clock().install();
     const address = 'tz1InactiveAccount';

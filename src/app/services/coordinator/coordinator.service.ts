@@ -25,6 +25,7 @@ export interface ScheduleData {
   interval: any;
   stateCounter: number;
   baseDelay: number;
+  lastUpdate?: number;
   update?: Subscription;
 }
 enum State {
@@ -155,6 +156,7 @@ export class CoordinatorService {
     if (!schedule || schedule.update) {
       return;
     }
+    schedule.lastUpdate = Date.now();
     const update = this.activityService.updateTransactions(pkh).subscribe(
       (ans) => {
         switch (schedule.state) {
@@ -330,6 +332,10 @@ export class CoordinatorService {
     scheduleData.baseDelay = time;
     if (scheduleData.state === State.UpToDate) {
       this.setDelay(pkh, time);
+      // An account that was polled slowly can be older than its new cadence allows.
+      if (Date.now() - (scheduleData.lastUpdate ?? 0) >= time) {
+        this.update(pkh);
+      }
     } else {
       this.scheduler.set(pkh, scheduleData);
     }
