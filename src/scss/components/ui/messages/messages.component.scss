@@ -7,10 +7,12 @@
 
   .msg-container {
     position: fixed;
-    margin-left: 1rem;
-    margin-right: 1rem;
-    bottom: 1rem;
-    right: 0;
+    inset: auto 0 1rem auto;
+    margin: 0 1rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
     z-index: 1000;
   }
 }
@@ -19,7 +21,7 @@
   :host {
     & .msg-container {
       top: 1rem;
-      bottom: unset;
+      bottom: auto;
     }
   }
 }
