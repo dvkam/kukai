@@ -53,7 +53,7 @@ class PresignatureStore:
             db.execute("""CREATE TABLE IF NOT EXISTS presignatures (
                 account TEXT NOT NULL,
                 generation INTEGER NOT NULL CHECK(generation > 0),
-                presignature_id TEXT NOT NULL,
+                presignature_id TEXT NOT NULL UNIQUE,
                 state TEXT NOT NULL CHECK(state IN ('unused', 'consumed', 'destroyed')),
                 request_id TEXT,
                 payload_digest BLOB,
@@ -108,7 +108,10 @@ class PresignatureStore:
             return True
 
     def register(self, account: str, generation: int, presignature_ids: list[str]) -> str:
-        """Register metadata for a batch after its interactive generation protocol succeeds."""
+        """Register metadata for a batch after its interactive generation protocol succeeds.
+
+        An identifier names one secret forever: it is refused once any account or generation has used it.
+        """
         if (
             not self._valid_identity(account, generation)
             or not presignature_ids
@@ -126,9 +129,8 @@ class PresignatureStore:
                 return "stale_generation"
             markers = ",".join("?" for _ in presignature_ids)
             existing = db.execute(
-                f"""SELECT 1 FROM presignatures WHERE account=? AND generation=?
-                AND presignature_id IN ({markers}) LIMIT 1""",
-                (account, generation, *presignature_ids),
+                f"SELECT 1 FROM presignatures WHERE presignature_id IN ({markers}) LIMIT 1",
+                presignature_ids,
             ).fetchone()
             if existing:
                 db.rollback()

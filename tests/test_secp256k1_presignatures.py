@@ -43,6 +43,16 @@ class Secp256k1PresignatureTests(unittest.TestCase):
         self.request = SigningRequest("account-A", 1, "request-1", self.digest)
         self.assertTrue(self.store.activate_generation("account-A", 1))
 
+    def test_identifier_cannot_return_under_a_new_generation_or_account(self):
+        self.assertEqual(self.store.register("account-A", 1, ["used", "destroyed"]), "registered")
+        self.assertEqual(self.store.consume(replace(self.request, request_id="r")).status, "consumed")
+        self.assertTrue(self.store.activate_generation("account-A", 2))
+        self.assertTrue(self.store.activate_generation("account-B", 1))
+        for account, generation in (("account-A", 2), ("account-B", 1)):
+            for identifier in ("used", "destroyed"):
+                with self.subTest(account=account, identifier=identifier):
+                    self.assertEqual(self.store.register(account, generation, [identifier]), "conflict")
+
     def test_concurrent_requests_consume_at_most_one_presignature(self):
         self.assertEqual(self.store.register("account-A", 1, ["presig-1"]), "registered")
         barrier = Barrier(2)
