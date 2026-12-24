@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
-"""Measure TzKT polling bytes for full-balance sync versus finality-clamped delta sync.
+"""Measure TzKT polling bytes for full-balance sync versus delta sync.
 
-The primary metric remains compressed response-body bytes. Because kukai.api.tzkt.io
-is served as HTTP/1.1, the report also includes a reproducible estimate of HTTP/1.1
-request/response header bytes. The request header estimate reconstructs the exact
-headers sent by this Python harness; browser-generated headers differ, so those
-values are an envelope measurement rather than exact browser wire bytes.
+The primary metric is compressed response-body bytes. Because kukai.api.tzkt.io
+is served as HTTP/1.1, the report also includes a reproducible estimate of
+request/response header bytes. The request header estimate reconstructs the
+exact headers sent by this Python harness; browser-generated headers differ, so
+those values are an envelope measurement rather than exact browser wire bytes.
+
+The candidate URLs mirror the implementation. Unchanged settled polls only send
+the projected account request. Every full token-balance scan is followed by its
+small unfinalized-tail scan and, once that tail is finalized, one verification
+scan. The amortized steady-state model therefore uses full + 2 x tail every
+20 polls. Changed-poll measurements use a conservative ten-block cursor window:
+Kukai advances quiet cursors to the finalized head without a token request, so
+the first mutation after a 30-second polling gap only re-reads the finality
+overlap plus roughly one polling interval.
 """
 
 import argparse
@@ -22,8 +31,9 @@ HOST = 'kukai.api.tzkt.io'
 USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36'
 RESYNC_POLLS = 20
 FINALITY_DEPTH = 5
+CHANGED_WINDOW_BLOCKS = 10
 
-ACCOUNT_FIELDS = 'address,balance,counter,stakedBalance,unstakedBalance,delegate.address,activeTokensCount,tokenBalancesCount,tokenTransfersCount'
+ACCOUNT_FIELDS = 'address,balance,counter,stakedBalance,unstakedBalance,delegate,activeTokensCount,tokenBalancesCount,tokenTransfersCount'
 TOKEN_BALANCE_FIELDS_PR95 = 'balance,token.contract.address,token.tokenId,token.standard'
 TOKEN_BALANCE_FIELDS_DELTA = 'balance,token.contract.address,token.tokenId,token.standard,entrypoint'
 TOKEN_BALANCE_DELTA_FIELDS = 'id,' + TOKEN_BALANCE_FIELDS_DELTA + ',lastLevel'
@@ -125,10 +135,6 @@ def reduction(current, candidate):
     return round((1 - candidate / current) * 100, 2)
 
 
-def scaled(endpoint, numerator, denominator=1):
-    return {metric: endpoint.get(metric, 0) * numerator / denominator for metric in ('compressed_body_bytes', 'estimated_http1_body_and_header_bytes')}
-
-
 def transaction_ids(token_transfers):
     ids = []
     if not isinstance(token_transfers, list):
@@ -140,22 +146,37 @@ def transaction_ids(token_transfers):
     return ids
 
 
-def measure_account(label, address, head_level):
-    top_path = f'/tokens/balances?account={address}&limit=1&sort.desc=lastLevel&{select_values("lastLevel")}'
-    delta_fields = select_values(TOKEN_BALANCE_DELTA_FIELDS)
-    empty_delta_path = (
-        f'/tokens/balances?account={address}&lastLevel.gt={head_level}&lastLevel.le={head_level - FINALITY_DEPTH}'
-        f'&sort.asc=id&limit=10000&{delta_fields}'
+def projected_account_counts(payload):
+    if not isinstance(payload, list) or not payload or not isinstance(payload[0], list):
+        return {'active_tokens': None, 'token_balances': None, 'token_transfers': None}
+    row = payload[0]
+    return {
+        'active_tokens': row[6] if len(row) > 6 else None,
+        'token_balances': row[7] if len(row) > 7 else None,
+        'token_transfers': row[8] if len(row) > 8 else None,
+    }
+
+
+def delta_path(address, lower_exclusive, upper_inclusive):
+    return (
+        f'/tokens/balances?account={address}&lastLevel.gt={lower_exclusive}&lastLevel.le={upper_inclusive}'
+        f'&sort.asc=id&limit=10000&{select_values(TOKEN_BALANCE_DELTA_FIELDS)}'
     )
+
+
+def measure_account(label, address, head_level):
+    full_path = f'/tokens/balances?account={address}&offset=0&limit=10000&balance.ne=0&{select_values(TOKEN_BALANCE_FIELDS_DELTA)}'
+    initialization_tail_path = delta_path(address, max(0, head_level - FINALITY_DEPTH), head_level)
+    changed_window_path = delta_path(address, max(0, head_level - CHANGED_WINDOW_BLOCKS), head_level)
 
     paths = {
         'account_detail_inherited': f'/accounts/{address}',
         'account_projected_candidate': f'/accounts?address={address}&limit=1&{select_values(ACCOUNT_FIELDS)}',
         'balances_unprojected_inherited': f'/tokens/balances?account={address}&offset=0&limit=10000&balance.ne=0',
         'balances_values_pr95': f'/tokens/balances?account={address}&offset=0&limit=10000&balance.ne=0&{select_values(TOKEN_BALANCE_FIELDS_PR95)}',
-        'balances_values_delta_full': f'/tokens/balances?account={address}&offset=0&limit=10000&balance.ne=0&{select_values(TOKEN_BALANCE_FIELDS_DELTA)}',
-        'top_level_initialization': top_path,
-        'delta_empty': empty_delta_path,
+        'balances_values_delta_full': full_path,
+        'delta_initialization_tail': initialization_tail_path,
+        'delta_changed_window': changed_window_path,
         'operations_unchanged': f'/accounts/{address}/operations?limit=20&type=delegation,origination,transaction,staking',
         'transfers_unprojected_inherited': f'/tokens/transfers?anyof.from.to={address}&limit=20&offset=0&sort.desc=id',
         'transfers_values_unchanged': f'/tokens/transfers?anyof.from.to={address}&limit=20&offset=0&sort.desc=id&{select_values(TOKEN_TRANSFER_FIELDS)}',
@@ -165,22 +186,6 @@ def measure_account(label, address, head_level):
     payloads = {}
     for name, path in paths.items():
         endpoints[name], payloads[name] = endpoint_result(path)
-
-    top_rows = payloads.get('top_level_initialization')
-    top_last_level = None
-    if isinstance(top_rows, list) and top_rows:
-        top_last_level = top_rows[0][0] if isinstance(top_rows[0], list) else top_rows[0]
-    if isinstance(top_last_level, int):
-        recent_cursor = max(0, top_last_level - 5000)
-        recent_path = (
-            f'/tokens/balances?account={address}&lastLevel.gt={recent_cursor}&lastLevel.le={head_level - FINALITY_DEPTH}'
-            f'&sort.asc=id&limit=10000&{delta_fields}'
-        )
-        endpoints['delta_recent_5000_block_window'], _ = endpoint_result(recent_path)
-        endpoints['delta_recent_5000_block_window']['cursor_used_for_measurement'] = recent_cursor
-    else:
-        endpoints['delta_recent_5000_block_window'] = dict(endpoints['delta_empty'])
-        endpoints['delta_recent_5000_block_window']['cursor_used_for_measurement'] = None
 
     ids = transaction_ids(payloads.get('transfers_unprojected_inherited'))
     if ids:
@@ -194,15 +199,18 @@ def measure_account(label, address, head_level):
         endpoints['transaction_lookup_unprojected_inherited'] = empty
         endpoints['transaction_lookup_values_unchanged'] = dict(empty)
 
-    has_token_rows = bool(endpoints['account_projected_candidate'].get('rows'))
+    counts = projected_account_counts(payloads.get('account_projected_candidate'))
+    has_token_rows = isinstance(counts['token_balances'], int) and counts['token_balances'] > 0
+    full_rows = payloads.get('balances_values_delta_full')
+    nonzero_balance_rows = len(full_rows) if isinstance(full_rows, list) else None
+
     steady_groups = {}
     for metric in ('compressed_body_bytes', 'estimated_http1_body_and_header_bytes'):
         inherited = sum_metric(endpoints, ['account_detail_inherited', 'balances_unprojected_inherited'], metric)
         pr95 = sum_metric(endpoints, ['account_detail_inherited', 'balances_values_pr95'], metric)
         if has_token_rows:
-            # In an unchanged steady-state poll the token-transfer counter is also unchanged,
-            # so no delta request is sent. Only the periodic full resync remains amortized.
-            amortized_balance = endpoints['balances_values_delta_full'].get(metric, 0) / RESYNC_POLLS
+            full_sync_once = endpoints['balances_values_delta_full'].get(metric, 0) + 2 * endpoints['delta_initialization_tail'].get(metric, 0)
+            amortized_balance = full_sync_once / RESYNC_POLLS
             candidate = endpoints['account_projected_candidate'].get(metric, 0) + amortized_balance
         else:
             amortized_balance = 0
@@ -216,7 +224,7 @@ def measure_account(label, address, head_level):
             'candidate_vs_pr95_reduction_percent': reduction(pr95, candidate),
         }
 
-    cold_names = ['account_projected_candidate'] + (['top_level_initialization', 'balances_values_delta_full'] if has_token_rows else [])
+    cold_names = ['account_projected_candidate'] + (['balances_values_delta_full', 'delta_initialization_tail'] if has_token_rows else [])
     cold_candidate = sum_metric(endpoints, cold_names, 'compressed_body_bytes')
     cold_pr95 = sum_metric(endpoints, ['account_detail_inherited', 'balances_values_pr95'], 'compressed_body_bytes')
 
@@ -251,8 +259,14 @@ def measure_account(label, address, head_level):
             'transaction_lookup_values_unchanged',
         ]
         if has_token_rows:
-            candidate_names.insert(1, 'delta_recent_5000_block_window')
+            candidate_names.insert(1, 'delta_changed_window')
         candidate = sum_metric(endpoints, candidate_names, metric)
+        if has_token_rows:
+            # The same small range is re-read once after finality to confirm or
+            # heal provisional rows. Counting the endpoint twice is a close
+            # estimate because empty/mostly unchanged gzip bodies and headers
+            # have nearly identical sizes across that five-block delay.
+            candidate += endpoints['delta_changed_window'].get(metric, 0)
         changed_groups[metric] = {
             'inherited_bytes': round(inherited, 2),
             'pr95_bytes': round(pr95, 2),
@@ -265,13 +279,22 @@ def measure_account(label, address, head_level):
         'label': label,
         'address': address,
         'endpoints': endpoints,
+        'validation': {
+            'projected_account_rows': endpoints['account_projected_candidate'].get('rows'),
+            'active_tokens_count': counts['active_tokens'],
+            'token_balances_count': counts['token_balances'],
+            'token_transfers_count': counts['token_transfers'],
+            'nonzero_balance_rows': nonzero_balance_rows,
+            'active_count_matches_full_rows': counts['active_tokens'] == nonzero_balance_rows,
+            'implementation_requests_modelled': has_token_rows,
+        },
         'steady_refresh_amortized_over_20_polls': steady_groups,
         'cold_first_sync_compressed_body': {
             'pr95_bytes': cold_pr95,
             'candidate_bytes': cold_candidate,
             'candidate_vs_pr95_reduction_percent': reduction(cold_pr95, cold_candidate),
         },
-        'changed_refresh_with_recent_delta_window': changed_groups,
+        'changed_existing_row_event_estimate': changed_groups,
     }
 
 
@@ -290,8 +313,9 @@ def print_report(results):
             'candidate {candidate_amortized_bytes_per_poll} B ({candidate_vs_pr95_reduction_percent}% vs PR95, '
             '{candidate_vs_inherited_reduction_percent}% vs inherited)'.format(**http_group)
         )
-        recent = account['endpoints']['delta_recent_5000_block_window']
-        print(f"recent-window delta rows {recent.get('rows')} compressed {recent.get('compressed_body_bytes')} B")
+        tail = account['endpoints']['delta_initialization_tail']
+        changed = account['endpoints']['delta_changed_window']
+        print(f"tail rows {tail.get('rows')} compressed {tail.get('compressed_body_bytes')} B; changed-window rows {changed.get('rows')} compressed {changed.get('compressed_body_bytes')} B")
 
 
 def git_commit():
@@ -319,11 +343,18 @@ def main():
         'git_commit': git_commit(),
         'head_level': head_level,
         'finality_depth_blocks': FINALITY_DEPTH,
+        'changed_window_blocks': CHANGED_WINDOW_BLOCKS,
         'resync_polls': RESYNC_POLLS,
         'metrics': {
             'compressed_body_bytes': 'response body bytes as received with gzip negotiation; excludes headers and transport framing',
             'estimated_http1_body_and_header_bytes': 'compressed response body plus reconstructed Python-harness HTTP/1.1 request/response headers; browser header bytes differ',
         },
+        'model_notes': [
+            'unchanged settled polls send only the projected account request; quiet cursors advance without a token-balance request',
+            'every periodic full scan is amortized with its initialization tail and one finality verification tail as full + 2 x tail over 20 polls',
+            'changed events model an existing-row mutation with a conservative ten-block cursor window and include the later verification scan once',
+            'mutations that create or delete token-balance rows change tokenBalancesCount and force a full scan; the cold-first-sync figures measure that full-scan shape',
+        ],
         'accounts': results,
     }
     with open(args.output, 'w') as output:
