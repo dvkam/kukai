@@ -16,6 +16,20 @@ ORIGIN = "http://localhost:8124/"
 HARNESS = Path(__file__).with_name("harness.js")
 PACKAGE_TYPES = {"custody.js": "text/javascript", "custody_bg.wasm": "application/wasm"}
 ALLOWED_TRACE_FIELDS = frozenset({"seq", "case_id", "event", "generation", "session_id", "verdict"})
+SESSION_SCOPED_EVENTS = frozenset(
+    {
+        "SIGN_RELEASED",
+        "STALE_SHARE_REJECTED",
+        "INTERRUPTED_REFRESH_PRESERVED_GEN2",
+        "REVOKED_BEFORE_CUTOFF",
+        "POST_CUTOFF_COMPLETION_AND_SUBSEQUENT_REJECT",
+        "CROSS_SESSION_REPLAY_REJECTED",
+        "REENROLLED_GEN3",
+        "MALICIOUS_WEB_REJECTED_BY_HONEST_SERVICE",
+        "COMPROMISED_SERVICE_ALONE_BLOCKED",
+        "COMBINED_WEB_AND_SERVICE_RESIDUAL_R22",
+    }
+)
 
 EXPECTED_TRACE_SPEC: tuple[tuple[str, str, int, str], ...] = (
     ("ENROLL_STORAGE", "DKG_ENROLL", 1, "passed"),
@@ -42,13 +56,18 @@ EXPECTED_TRACE_SPEC: tuple[tuple[str, str, int, str], ...] = (
 
 
 def validate_trace(trace: list[dict[str, Any]]) -> dict[str, Any]:
-    """Validate allowlisted trace fields, monotonic sequence/generation, and expected events."""
+    """Validate allowlisted fields, session IDs, monotonic seq/generation, and state transitions."""
     errors: list[str] = []
     if len(trace) != len(EXPECTED_TRACE_SPEC):
         errors.append(f"expected {len(EXPECTED_TRACE_SPEC)} trace events, got {len(trace)}")
 
     prev_seq = 0
     prev_gen = 0
+    enrolled = False
+    revoked = False
+    dispute_enforced = False
+    seen_sessions: set[str] = set()
+
     for idx, entry in enumerate(trace):
         extra = set(entry.keys()) - ALLOWED_TRACE_FIELDS
         missing = ALLOWED_TRACE_FIELDS - set(entry.keys())
@@ -57,6 +76,9 @@ def validate_trace(trace: list[dict[str, Any]]) -> dict[str, Any]:
             continue
         seq = entry["seq"]
         gen = entry["generation"]
+        event = entry["event"]
+        session_id = entry["session_id"]
+
         if not isinstance(seq, int) or isinstance(seq, bool) or seq != prev_seq + 1:
             errors.append(f"event {idx} non-monotonic seq {seq} after {prev_seq}")
         else:
@@ -65,6 +87,49 @@ def validate_trace(trace: list[dict[str, Any]]) -> dict[str, Any]:
             errors.append(f"event {idx} generation rollback {gen} < {prev_gen}")
         else:
             prev_gen = gen
+
+        if event in SESSION_SCOPED_EVENTS:
+            if not isinstance(session_id, str) or not session_id.strip():
+                errors.append(f"event {idx} ({event}) missing required session_id")
+            elif session_id in seen_sessions:
+                errors.append(f"event {idx} ({event}) duplicate session_id {session_id!r}")
+            else:
+                seen_sessions.add(session_id)
+        elif session_id is not None and not isinstance(session_id, str):
+            errors.append(f"event {idx} ({event}) invalid session_id type")
+
+        # Replay custody state transitions
+        if event == "DKG_ENROLL":
+            if enrolled or gen != 1:
+                errors.append(f"event {idx} invalid DKG_ENROLL transition")
+            enrolled = True
+            revoked = False
+        elif event == "SIGN_RELEASED":
+            if not enrolled or revoked:
+                errors.append(f"event {idx} SIGN_RELEASED while not enrolled or revoked")
+        elif event == "REVOKE_DEVICE":
+            if not enrolled or revoked:
+                errors.append(f"event {idx} invalid REVOKE_DEVICE transition")
+            revoked = True
+        elif event == "BUMP_GENERATION":
+            if not enrolled or not revoked:
+                errors.append(f"event {idx} BUMP_GENERATION without prior revocation")
+            revoked = False
+        elif event == "POST_CUTOFF_COMPLETION_AND_SUBSEQUENT_REJECT":
+            if not enrolled:
+                errors.append(f"event {idx} cutoff event before enrollment")
+            revoked = True
+        elif event == "DISPUTE_POLICY_ENFORCED":
+            if not enrolled or not revoked:
+                errors.append(f"event {idx} DISPUTE_POLICY_ENFORCED without revoked device")
+            dispute_enforced = True
+        elif event == "REENROLLED_GEN3":
+            if not dispute_enforced or not revoked:
+                errors.append(f"event {idx} REENROLLED_GEN3 without dispute policy enforcement")
+            revoked = False
+        elif event == "RESTORE_BUMP_GEN" and (not enrolled or revoked):
+            errors.append(f"event {idx} RESTORE_BUMP_GEN while not active")
+
         if idx < len(EXPECTED_TRACE_SPEC):
             exp_case, exp_event, exp_gen, exp_verdict = EXPECTED_TRACE_SPEC[idx]
             actual = (entry["case_id"], entry["event"], entry["generation"], entry["verdict"])
@@ -75,6 +140,7 @@ def validate_trace(trace: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "passed": len(errors) == 0,
         "event_count": len(trace),
+        "session_count": len(seen_sessions),
         "max_generation": prev_gen,
         "errors": errors,
     }

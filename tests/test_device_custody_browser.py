@@ -30,6 +30,24 @@ class DeviceCustodyBrowserTests(unittest.TestCase):
         validation = runner.validate_trace(self.evidence["trace"])
         self.assertTrue(validation["passed"], validation["errors"])
         self.assertEqual(validation["max_generation"], 5)
+        self.assertEqual(validation["session_count"], 10)
+        self.assertTrue(
+            self.evidence["cases"]["recovery_quorum_reenrollment_and_restore"]["storage_persisted_at_gen5"]
+        )
+
+    def test_validate_trace_rejects_missing_session_id_on_signing_event(self) -> None:
+        tampered = copy.deepcopy(self.evidence["trace"])
+        tampered[1]["session_id"] = None  # SIGN_RELEASED without session_id
+        validation = runner.validate_trace(tampered)
+        self.assertFalse(validation["passed"])
+        self.assertTrue(any("missing required session_id" in err for err in validation["errors"]))
+
+    def test_validate_trace_rejects_duplicate_session_id(self) -> None:
+        tampered = copy.deepcopy(self.evidence["trace"])
+        tampered[7]["session_id"] = tampered[1]["session_id"]
+        validation = runner.validate_trace(tampered)
+        self.assertFalse(validation["passed"])
+        self.assertTrue(any("duplicate session_id" in err for err in validation["errors"]))
 
     def test_validate_trace_rejects_unallowlisted_secret_field(self) -> None:
         tampered = copy.deepcopy(self.evidence["trace"])

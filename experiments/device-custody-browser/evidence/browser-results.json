@@ -8,7 +8,7 @@
     "custody.js": "79977066b4416e4ff4a245ca5ff34cfe9c6f699bd499a4a85a76526fba80a644",
     "custody_bg.wasm": "c7ecec28718d9dccc40f0c4c5ed2c1137e40a181e01541f3377e91bb4bb6b898"
   },
-  "harness_sha256": "b5940cfa7209f4fa9f3eb936a97d02f7a4b60bf8817cca48ecbdcc1392e63545",
+  "harness_sha256": "a72b5814f6b6a757db48bd28559d3f4ea6cbe5b04f38fc905f1804baac8fe869",
   "unexpected_page_requests": 0,
   "page_errors": 0,
   "phase1": {
@@ -17,7 +17,7 @@
     "webcrypto_extractable": false,
     "webcrypto_export_error": "InvalidAccessError",
     "prf_extractable": false,
-    "verifying_key_prefix": "117bbea55ec0205e"
+    "verifying_key_prefix": "d90af23aaa109c43"
   },
   "cases": {
     "reload_unwrap_and_sign": {
@@ -65,6 +65,7 @@
       "gen3_tezos_tz1_verified": true,
       "stolen_gen2_against_gen3_rejected": true,
       "backup_contains_no_ephemeral_nonces": true,
+      "storage_persisted_at_gen5": true,
       "double_restore_generations": [
         3,
         4,
@@ -82,7 +83,7 @@
     },
     "secret_leakage_audit": {
       "passed": true,
-      "secret_needles_checked": 14,
+      "secret_needles_checked": 20,
       "leaked_count": 0
     }
   },
@@ -251,6 +252,7 @@
   "trace_validation": {
     "passed": true,
     "event_count": 20,
+    "session_count": 10,
     "max_generation": 5,
     "errors": []
   },
