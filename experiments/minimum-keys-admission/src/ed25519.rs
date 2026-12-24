@@ -72,9 +72,15 @@ impl TransportIdentities {
     &self,
     session_id: &[u8; 32],
     round: u8,
+    expected_sender: frost::Identifier,
     recipient: Option<frost::Identifier>,
     envelope: &AuthenticatedEnvelope,
   ) -> Result<(), CoordinatorAttackError> {
+    // A valid signature by the wrong party is not enough: a coordinator can reflect a
+    // recipient's own envelope back to it in place of a peer's.
+    if envelope.sender != expected_sender {
+      return Err(CoordinatorAttackError::SenderMismatch);
+    }
     let vk = self
       .verifying
       .get(&envelope.sender)
@@ -125,6 +131,7 @@ pub struct AuthenticatedEnvelope {
 #[derive(Debug, PartialEq, Eq)]
 pub enum CoordinatorAttackError {
   UnknownSender,
+  SenderMismatch,
   InvalidTransportSignature,
   BroadcastEquivocationDetected,
   TranscriptPublicKeyMismatch,
@@ -145,6 +152,9 @@ pub enum DkgAttack {
   EquivocateRound1 {
     enforce_echo_broadcast: bool,
   },
+  /// Same equivocation, but the coordinator answers each participant's echo round with that
+  /// participant's own signed echo.
+  EquivocateRound1ReflectingEcho,
   /// Coordinator forges a Round 1 package claiming to be from Party 2 using an attacker key.
   SpoofRound1Sender,
   /// Coordinator modifies Party 2's Round 2 secret share delivered to Party 1.
@@ -202,9 +212,7 @@ pub fn dkg_with_coordinator(attack: DkgAttack) -> Result<Group, CoordinatorAttac
   // Inject coordinator attacks on Round 1.
   let mut equivocated_p2_alt_secret: Option<frost::keys::dkg::round1::SecretPackage> = None;
   let enforce_echo = match attack {
-    DkgAttack::EquivocateRound1 {
-      enforce_echo_broadcast,
-    } => {
+    DkgAttack::EquivocateRound1 { .. } | DkgAttack::EquivocateRound1ReflectingEcho => {
       // Party 2 (compromised or coordinator-colluding) signs a SECOND distinct Round 1 package
       // and sends it only to Party 3 while Party 1 receives the original package, and later
       // sends Party 3 a consistent Round 2 share derived from `alt_secret` so Party 3's Feldman
@@ -214,7 +222,12 @@ pub fn dkg_with_coordinator(attack: DkgAttack) -> Result<Group, CoordinatorAttac
       let alt_env = identities.sign_envelope(&session_id, 1, p2, None, &alt_bytes);
       delivered_r1.get_mut(&p3).unwrap().insert(p2, alt_env);
       equivocated_p2_alt_secret = Some(alt_secret);
-      enforce_echo_broadcast
+      !matches!(
+        attack,
+        DkgAttack::EquivocateRound1 {
+          enforce_echo_broadcast: false
+        }
+      )
     }
     DkgAttack::SpoofRound1Sender => {
       let (_fake_secret, fake_pkg) = frost::keys::dkg::part1(p2, PARTICIPANTS, THRESHOLD, OsRng)?;
@@ -247,7 +260,7 @@ pub fn dkg_with_coordinator(attack: DkgAttack) -> Result<Group, CoordinatorAttac
     let mut full_view: BTreeMap<frost::Identifier, Vec<u8>> = BTreeMap::new();
     full_view.insert(recipient, round1_envelopes[&recipient].1.payload.clone());
     for (sender, env) in &delivered_r1[&recipient] {
-      identities.verify_envelope(&session_id, 1, None, env)?;
+      identities.verify_envelope(&session_id, 1, *sender, None, env)?;
       let pkg = frost::keys::dkg::round1::Package::deserialize(&env.payload)?;
       pkgs.insert(*sender, pkg);
       full_view.insert(*sender, env.payload.clone());
@@ -285,7 +298,11 @@ pub fn dkg_with_coordinator(attack: DkgAttack) -> Result<Group, CoordinatorAttac
         if *sender == recipient {
           continue;
         }
-        identities.verify_envelope(&session_id, 10, None, env)?;
+        let env = match attack {
+          DkgAttack::EquivocateRound1ReflectingEcho => &echo_envelopes[&recipient],
+          _ => env,
+        };
+        identities.verify_envelope(&session_id, 10, *sender, None, env)?;
         if env.payload.as_slice() != expected.as_slice() {
           return Err(CoordinatorAttackError::BroadcastEquivocationDetected);
         }

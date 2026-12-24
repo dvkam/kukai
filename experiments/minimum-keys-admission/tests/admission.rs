@@ -20,6 +20,22 @@ use wallet_minimum_keys_admission_experiment::{
   secp256k1::{self, CggmpKeygenAttack, BASE_CHAIN_ID, ETHEREUM_CHAIN_ID, SERVICE as SECP_SERVICE},
 };
 
+/// Turn a valid Ed25519 signature `(R, S)` into the non-canonical twin `(R, S + L)`.
+fn add_group_order_to_s(signature: &[u8; 64]) -> [u8; 64] {
+  let mut order = [0u8; 32];
+  order[..16].copy_from_slice(&0x14def9dea2f79cd65812631a5cf5d3ed_u128.to_le_bytes());
+  order[31] = 0x10;
+  let mut out = *signature;
+  let mut carry = 0u16;
+  for (byte, add) in out[32..].iter_mut().zip(order) {
+    let sum = u16::from(*byte) + u16::from(add) + carry;
+    *byte = sum as u8;
+    carry = sum >> 8;
+  }
+  assert_eq!(carry, 0);
+  out
+}
+
 #[test]
 fn ed25519_derivation_cost_and_chain_family_separation() {
   // Warm up once before timing.
@@ -58,6 +74,15 @@ fn ed25519_derivation_cost_and_chain_family_separation() {
 
 #[test]
 fn solana_representative_transaction_and_negative_controls() {
+  // Message bytes built by the Solana SDK (solders 0.29.0) for the same transfer.
+  let sdk_message = "01000103111111111111111111111111111111111111111111111111111111111111111122222222222222222222222222222222222222222222222222222222222222220000000000000000000000000000000000000000000000000000000000000000abababababababababababababababababababababababababababababababab01020200010c0200000040420f0000000000";
+  let message: String =
+    ed25519::solana_transfer_message(&[0x11; 32], &[0x22; 32], &[0xab; 32], 1_000_000)
+      .iter()
+      .map(|b| format!("{b:02x}"))
+      .collect();
+  assert_eq!(message, sdk_message);
+
   let mut solana = ed25519::dkg();
   let tezos = ed25519::dkg();
   let device_id: frost::Identifier = ED_DEVICE.try_into().unwrap();
@@ -134,8 +159,8 @@ fn solana_representative_transaction_and_negative_controls() {
   assert!(!ed25519::verify_solana_signature(
     &pubkey, &tx_msg, &flipped_s
   ));
-  let mut non_canonical_s = sig_bytes;
-  non_canonical_s[32..].fill(0xff);
+  // S + L satisfies the same curve equation, so only a canonical-range check can reject it.
+  let non_canonical_s = add_group_order_to_s(&sig_bytes);
   assert!(!ed25519::verify_solana_signature(
     &pubkey,
     &tx_msg,
@@ -173,6 +198,8 @@ fn tezos_tz1_representative_transaction_watermarks_and_negative_controls() {
   let actual_hex: String = octez_vec.iter().map(|b| format!("{b:02x}")).collect();
   assert_eq!(actual_hex, expected_hex);
   assert_eq!(octez_vec.len(), 86);
+  // Signing and verifying share this constant, so pin it to the Octez generic-operation value.
+  assert_eq!(TEZOS_GENERIC_WATERMARK, 0x03);
 
   let mut tezos = ed25519::dkg();
   let solana = ed25519::dkg();
@@ -282,8 +309,7 @@ fn tezos_tz1_representative_transaction_watermarks_and_negative_controls() {
     &watermarked,
     &flipped
   ));
-  let mut high_s = sig_bytes;
-  high_s[32..].fill(0xff);
+  let high_s = add_group_order_to_s(&sig_bytes);
   assert!(!ed25519::verify_tezos_signature(
     &pubkey,
     &watermarked,
@@ -324,6 +350,12 @@ fn frost_malicious_coordinator_authenticated_broadcast_and_transcript_derivation
   .err()
   .expect("echo broadcast must catch Round 1 equivocation");
   assert_eq!(err, CoordinatorAttackError::BroadcastEquivocationDetected);
+
+  // Reflecting each participant's own echo back to it must not hide the equivocation.
+  let reflected = ed25519::dkg_with_coordinator(DkgAttack::EquivocateRound1ReflectingEcho)
+    .err()
+    .expect("reflected echo must be rejected");
+  assert_eq!(reflected, CoordinatorAttackError::SenderMismatch);
 
   // 3. Without echo-broadcast, Party 2 also sends Party 3 a consistent Round 2 share from its
   // equivocated polynomial: every participant passes Feldman VSS in part3, but Party 1 and Party 3
@@ -428,6 +460,19 @@ fn cggmp24_malicious_coordinator_reliable_broadcast_and_transcript_derivation() 
       .all(|r| !matches!(r, Some(Ok(_)))),
     "no party may complete keygen on Round 1 equivocation"
   );
+  // Without the echo round the victim still aborts, but one round later on the decommitment.
+  // Compare the reasons, or this control passes with reliable broadcast switched off.
+  let reason = |results: &[Option<Result<_, cggmp24::keygen::KeygenError>>]| {
+    let errors = results.iter().flatten().filter_map(|r| r.as_ref().err());
+    errors.map(|e| format!("{e:?}")).collect::<String>()
+  };
+  assert!(reason(&equivocation_results).contains("Round1NotReliable"));
+  let without_echo = secp256k1::run_keygen_under_malicious_coordinator(
+    CggmpKeygenAttack::EquivocateRound1Broadcast {
+      enforce_reliable_broadcast: false,
+    },
+  );
+  assert!(reason(&without_echo).contains("InvalidDecommitment"));
 
   // 3. Tampered Round 2 unicast VSS share is caught by CGGMP24 Feldman VSS verification:
   // the victim aborts and no party produces a share.
@@ -445,6 +490,8 @@ fn cggmp24_malicious_coordinator_reliable_broadcast_and_transcript_derivation() 
 
 #[test]
 fn secp256k1_derivation_comparison_evm_chain_binding_and_negative_controls() {
+  // The envelope checks read these constants back, so pin them to the published chain IDs.
+  assert_eq!((ETHEREUM_CHAIN_ID, BASE_CHAIN_ID), (1, 8453));
   // Warm up once each before timing so measurements are not skewed by cold-start overhead.
   let _ = secp256k1::dkg(false);
   let _ = secp256k1::dkg(true);
@@ -612,7 +659,7 @@ fn secp256k1_derivation_comparison_evm_chain_binding_and_negative_controls() {
     child1_account
   );
 
-  // Path-bound presignature on derived child m/0/0 (RUSTSEC-2025-0127 remediation check):
+  // Path-bound presignature on derived child m/0/0 (RUSTSEC-2025-0128 remediation check):
   // path must be set BEFORE generate_presignature(); resulting presignature verifies only for m/0/0.
   let t_presig = Instant::now();
   let (presigs, commitments) = secp256k1::generate_presignatures(&hd_shares, Some(&[0, 0]));
