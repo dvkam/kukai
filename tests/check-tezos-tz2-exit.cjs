@@ -171,6 +171,10 @@ async function main() {
     corrupted_sppk_checksum: () =>
       verifySignature(expectedTransfer, mutateTail(sppk), payload.transfer.signature, managerWatermark)
   };
+  // Only the spsig-only decoder rejects a foreign prefix. verifySignature picks the curve from the key.
+  for (const encoded of [edsigReencoded, p2sigReencoded]) {
+    assert.equal(verifySignature(expectedTransfer, sppk, encoded, managerWatermark), true);
+  }
   for (const [name, check] of Object.entries(corruptedPrefixChecks)) {
     assert.throws(check, name);
   }

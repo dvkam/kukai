@@ -1,6 +1,8 @@
 {
   "mode": "private_network_namespace",
-  "interfaces": ["lo"],
+  "interfaces": [
+    "lo"
+  ],
   "external_ipv4_route": "unreachable",
   "openssl_version": "OpenSSL 3.0.2 15 Mar 2022 (Library: OpenSSL 3.0.2 15 Mar 2022)",
   "signer_sha256": "87457d6483a7bc8cc92cf0d0121029d786323dd5b542ba9b63cb07be77d8137c",

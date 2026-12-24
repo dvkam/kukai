@@ -1,23 +1,25 @@
 {
   "mode": "private_network_namespace",
-  "interfaces": ["lo"],
+  "interfaces": [
+    "lo"
+  ],
   "external_ipv4_route": "unreachable",
-  "fixture_sha256": "56343ef6efd02c00ea75dfbb3df3b699bf3272be22095d8f3dd390b9c076a9d7",
-  "signer_sha256": "1e778b4f57f1a696188d4064a2bc7c6582889b73fc61ecb260d9ea97142bf74c",
+  "fixture_sha256": "133f78bdb54b945737242fb0f73ab532c503918b2f828719568843f08fba15ff",
+  "signer_sha256": "9263dc63094c0a25f95c6e0b835e53446da2d6136717d6b07ede9d08b70c124c",
   "tz2": {
     "taquito": {
       "commitHash": "1cc2663cf397066ce46065a2595aaeaf41c42552",
       "version": "25.1.1"
     },
     "protocol": "PsUshuai9QapM5TGj1JpuVGkdxz5GykdnEvS6Rh8SUVrARvZLCY",
-    "tz2": "tz2BiAWeHeSE74WygwuM7rQNGRgHpq4qDVQ8",
-    "sppk": "sppk7bCoXzBED32tjpu6rJkvzuVGvFjUJxoQYb2Jj8q2RZMdYd2XM4J",
-    "evm_sppk": "sppk7ZWXL8VuWp4eZmQDJ2PuYffP6kyHSKHnGwjgJHWKPJTwwmLZ2y4",
+    "tz2": "tz2FP1KXF4uTyQb179T6oDwNdKUeBwhhwfuw",
+    "sppk": "sppk7aZmYvL2cVWQSzYQqKYX4mvuT2HcLqjMF1FzDdcA76s2Csxw8H8",
+    "evm_sppk": "sppk7aSjMAB3tqAJ2V1GVmh3vu9T3QsQMQsVeCMC9TqcgRW2Vjhs9Xt",
     "watermark_hex": "03",
-    "reveal_unsigned_hex": "42424242424242424242424242424242424242424242424242424242424242426b01253e7af710a00d9cc6b86276845370ed537b43bef40301dc0b000102fa25bbf7d2e4d362128e3000274eb65393d69d22a94ed8f33199b90124642cb700",
-    "reveal_signature": "spsig1KQ2m39F9zzLyQb1z1bMoycdBCXqinHCg2R85CPek2FxmEzCRcUEKwsk32bhVfAmZRwEHaz9a2Sgy1JuzQ8bFbYCF15LxY",
-    "transfer_unsigned_hex": "42424242424242424242424242424242424242424242424242424242424242426c01253e7af710a00d9cc6b86276845370ed537b43bef40302dc0b00c0843d00008d1693a0906bde5679fe3ac63dd9b94774e4e96c00",
-    "transfer_signature": "spsig1TKNexuBtvRA2WNi4BYFbZop3BpCUQWisrk9shAA7bkq3nf2ZRQP1FT5zqhS6Z7dHBz43pYhtdmtUBnrEMGr6hWnMMwro2",
+    "reveal_unsigned_hex": "42424242424242424242424242424242424242424242424242424242424242426b014d7f684550a30a14604773baee468e6d6e371583f40301dc0b000102a60e8448317ea0214641295b18241a1ff53639e08439dc2be05ac1a29df7424500",
+    "reveal_signature": "spsig1Az5R4BKpZ2xi7hnz52iG29LviicXEHywibjBMy5PWnztiFSmbq4a77FQ8C8FsvRSTvZQM1BjWkkVcTyRgFaxaUXWB5n6N",
+    "transfer_unsigned_hex": "42424242424242424242424242424242424242424242424242424242424242426c014d7f684550a30a14604773baee468e6d6e371583f40302dc0b00c0843d00008d1693a0906bde5679fe3ac63dd9b94774e4e96c00",
+    "transfer_signature": "spsig1cTktJJiaPGPNGGJ9efmmXBsWyETi4cw6S1f8KkKtDo2Htc99vYFt1fUYUVx3Nbuvk2XLCfwmGPkNJhxXYcsAhUiq5zRcf",
     "taquito_verified": true,
     "taquito_rejected": [
       "reveal_wrong_watermark_02",
@@ -34,7 +36,12 @@
       "transfer_changed_amount",
       "transfer_explicit_default_unit"
     ],
-    "prefix_and_checksum_rejected": ["edsig_prefix_rejected_as_spsig", "p2sig_prefix_rejected_as_spsig", "corrupted_spsig_checksum", "corrupted_sppk_checksum"]
+    "prefix_and_checksum_rejected": [
+      "edsig_prefix_rejected_as_spsig",
+      "p2sig_prefix_rejected_as_spsig",
+      "corrupted_spsig_checksum",
+      "corrupted_sppk_checksum"
+    ]
   },
   "signer_refused": [
     "device_only",

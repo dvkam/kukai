@@ -23,7 +23,7 @@ use wallet_secp256k1_signing_experiment::{
   tezos::{
     forge_tz2_reveal, forge_tz2_transfer, is_low_s, negate_s, signature_to_64_bytes,
     tezos_data_to_sign, tezos_digest, threshold_sign_tezos, watermark_operation, GENERIC_WATERMARK,
-    SYNTHETIC_BRANCH,
+    SECP256K1_HALF_ORDER, SYNTHETIC_BRANCH,
   },
 };
 
@@ -100,6 +100,14 @@ fn assert_valid_tz2_signature(
   k256_pk
     .verify_prehash(&digest, &k256_sig)
     .expect("k256 must verify Blake2b-256 prehash");
+}
+
+#[test]
+fn low_s_bound_is_exactly_half_the_group_order() {
+  assert!(is_low_s(&SECP256K1_HALF_ORDER));
+  // The order is odd, so negating floor(n / 2) gives the smallest high-S value.
+  assert!(!is_low_s(&negate_s(&SECP256K1_HALF_ORDER)));
+  assert!(!is_low_s(&[0; 32]));
 }
 
 #[test]
