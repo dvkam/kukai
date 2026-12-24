@@ -607,7 +607,7 @@ export class TzktService implements Indexer {
   private async fetchTokenBalanceChanges(
     address: string,
     lowerLevelExclusive: number,
-    upperLevelInclusive: number,
+    upperLevelInclusive: number | null,
     signal?: AbortSignal
   ): Promise<{ records: any[]; responseLevel: number | null; complete: boolean }> {
     const changedRows: any[] = [];
@@ -616,8 +616,9 @@ export class TzktService implements Indexer {
     let complete = true;
     while (true) {
       const keyset = lastId === null ? '' : `&id.gt=${lastId}`;
+      const upperBound = upperLevelInclusive === null ? '' : `&lastLevel.le=${upperLevelInclusive}`;
       const response = await this.fetchRecordsWithMetadata(
-        `${CONSTANTS.API_URL}/tokens/balances?account=${address}&lastLevel.gt=${lowerLevelExclusive}&lastLevel.le=${upperLevelInclusive}&sort.asc=id&limit=${
+        `${CONSTANTS.API_URL}/tokens/balances?account=${address}&lastLevel.gt=${lowerLevelExclusive}${upperBound}&sort.asc=id&limit=${
           this.TZKT_TOKEN_QUERY_SIZE
         }${keyset}&${this.selectedValues(this.TOKEN_BALANCE_DELTA_FIELDS)}`,
         signal
@@ -778,7 +779,10 @@ export class TzktService implements Indexer {
       return this.sortedTokenBalances(state.rows.values());
     }
 
-    const deltaRows = await this.fetchTokenBalanceChanges(address, state.cursor, account.tzktLevel, signal);
+    // Do not cap this scan at the account-response level: a row rewritten in a
+    // block arriving before the balance response must still be observed, or it
+    // would look identical to a row deleted by a reorg.
+    const deltaRows = await this.fetchTokenBalanceChanges(address, state.cursor, null, signal);
     if (!deltaRows.complete || deltaRows.responseLevel === null) {
       return this.fullTokenBalanceSync(address, signal, account, generation, true);
     }

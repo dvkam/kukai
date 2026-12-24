@@ -157,9 +157,10 @@ def projected_account_counts(payload):
     }
 
 
-def delta_path(address, lower_exclusive, upper_inclusive):
+def delta_path(address, lower_exclusive, upper_inclusive=None):
+    upper_bound = '' if upper_inclusive is None else f'&lastLevel.le={upper_inclusive}'
     return (
-        f'/tokens/balances?account={address}&lastLevel.gt={lower_exclusive}&lastLevel.le={upper_inclusive}'
+        f'/tokens/balances?account={address}&lastLevel.gt={lower_exclusive}{upper_bound}'
         f'&sort.asc=id&limit=10000&{select_values(TOKEN_BALANCE_DELTA_FIELDS)}'
     )
 
@@ -167,7 +168,7 @@ def delta_path(address, lower_exclusive, upper_inclusive):
 def measure_account(label, address, head_level):
     full_path = f'/tokens/balances?account={address}&offset=0&limit=10000&balance.ne=0&{select_values(TOKEN_BALANCE_FIELDS_DELTA)}'
     initialization_tail_path = delta_path(address, max(0, head_level - FINALITY_DEPTH), head_level)
-    changed_window_path = delta_path(address, max(0, head_level - CHANGED_WINDOW_BLOCKS), head_level)
+    changed_window_path = delta_path(address, max(0, head_level - CHANGED_WINDOW_BLOCKS))
 
     paths = {
         'account_detail_inherited': f'/accounts/{address}',

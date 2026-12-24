@@ -67,6 +67,7 @@ Changed-event measurements are workload-dependent. The implementation advances q
 - Counter-based skipping requires a dedicated correctness design. TzKT increments account `tokenTransfersCount` on every token-balance mutation path, including reorg revert and retroactive ledger backfill. An unfinalized count or full scan must remain pending until the finality-clamped delta watermark reaches the level where that state was observed.
 - Rows are displayed through the indexer head so transfer latency does not regress, but rows above the finalized watermark remain provisional. They are re-read until finalized; a provisional row missing after its level finalizes is dropped because TzKT deletes rows created by reverted blocks, while rollback rewrites pre-existing rows at the reverted level.
 - A delta query using `lastLevel.gt` must not keep `balance.ne=0`; otherwise balances transferred down to zero are omitted and remain stale locally.
+- Ordinary delta queries intentionally omit `lastLevel.le`: if a row is rewritten in a block that lands between the account and balance responses, an upper bound would make that live row indistinguishable from a reorg deletion.
 - Full scans use keyset pagination when the account can exceed one page. Quiet finalized cursor advancement prevents the first mutation after a long idle period from becoming an unbounded historical scan.
 
 ## Next measurement layer
