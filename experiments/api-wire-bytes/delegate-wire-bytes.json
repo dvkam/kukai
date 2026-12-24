@@ -1,0 +1,49 @@
+{
+  "endpoints": {
+    "all_bakers": {
+      "baker_count": 198,
+      "compressed_body_bytes": 19359,
+      "content_encoding": "gzip",
+      "schema_valid": true,
+      "status": 200,
+      "uncompressed_body_bytes": 85229,
+      "url": "https://api.baking-bad.org/v3/bakers"
+    },
+    "single_baker": {
+      "address": "tz1P6WKJu2rcbxKiKRZHKQKmKrpC9TfW1AwM",
+      "compressed_body_bytes": 322,
+      "content_encoding": "gzip",
+      "name": "TzC - BakeBuddy #1",
+      "schema_valid": true,
+      "status": 200,
+      "uncompressed_body_bytes": 499,
+      "url": "https://api.baking-bad.org/v3/bakers/tz1P6WKJu2rcbxKiKRZHKQKmKrpC9TfW1AwM"
+    }
+  },
+  "first_stakers_or_delegate_page_open": {
+    "compressed_body_bytes": 19359,
+    "compressed_body_reduction_pct": 0.0,
+    "note": "the full list is unchanged when the user opens a view that needs it; the cost is deferred rather than removed",
+    "requests": 1
+  },
+  "measured_at": "2026-12-24T21:30:16Z",
+  "metric": "response-body bytes as received with Accept-Encoding: gzip; GET request headers/bodies, HPACK, TLS/TCP framing, browser cache behavior, static assets, media, and WebSockets are excluded",
+  "startup_scenarios": {
+    "candidate_delegated_account": {
+      "compressed_body_bytes": 322,
+      "compressed_body_reduction_pct": 98.34,
+      "note": "the header resolves only the account baker through /v3/bakers/{address}",
+      "requests": 1
+    },
+    "candidate_logged_out_or_undelegated": {
+      "compressed_body_bytes": 0,
+      "compressed_body_reduction_pct": 100.0,
+      "requests": 0
+    },
+    "legacy_any_session": {
+      "compressed_body_bytes": 19359,
+      "note": "inherited DelegateService fetched /v3/bakers during construction on every non-embedded load",
+      "requests": 1
+    }
+  }
+}

@@ -55,6 +55,7 @@ export class DelegatePageComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.delegateService.getDelegates();
     const mobileCheck = () => {
       this.isMobile = !!parseInt(document.documentElement.style.getPropertyValue('--is-mobile'));
     };

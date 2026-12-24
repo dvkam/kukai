@@ -39,6 +39,16 @@ A steady refresh is the account detail request plus the nonzero token-balance re
 - Counter-based skipping is not a safe first optimization. Equality of account/indexer counters across an interval is not a collision-proof token-balance state version, and zero-balance removal/reorg behavior needs a dedicated correctness design.
 - A delta query using `lastLevel.gt` must not keep `balance.ne=0`; otherwise balances transferred down to zero are omitted and remain stale locally.
 
+## Baking Bad delegate traffic
+
+`measure_delegate.py` compares the inherited eager `/v3/bakers` startup response with the candidate single-baker lookup used for a delegated account header:
+
+```bash
+python3 experiments/api-wire-bytes/measure_delegate.py --output experiments/api-wire-bytes/delegate-latest.json
+```
+
+The checked-in `delegate-wire-bytes.json` live snapshot measured 19,359 compressed response-body bytes for the full baker list and 322 B for one active baker. Candidate startup cost is therefore 0 B for logged-out or undelegated sessions (100% reduction) and 322 B for a delegated account (98.34% reduction). Opening the stakers/delegate view still pays the full-list cost once; that cost is deferred, not removed.
+
 ## Next measurement layer
 
 Before claiming a release-level total-wire-byte reduction, add a Chromium/CDP or proxy harness that measures complete cold, warm, idle and media flows, including headers, cache hits, static assets and WebSockets. Endpoint-level evidence is appropriate for this PR because the measured JSON body reduction is large and the parser behavior is directly regression-tested.

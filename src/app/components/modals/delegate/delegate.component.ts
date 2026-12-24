@@ -91,29 +91,28 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
           ? this.externalRequest.operationRequest.operationDetails
           : this.externalRequest.operationRequest;
         if (shouldHandleOperations(opReq, this.name)) {
-          const delegates = [];
-          for (const x of this.delegates) {
-            delegates[x.address] = x;
-          }
-          let theDelegate;
-          if (delegates.hasOwnProperty(opReq[0].delegate)) {
-            theDelegate = delegates[opReq[0].delegate];
-          } else {
-            theDelegate = { address: opReq[0].delegate };
-          }
-          this.activeAccount = this.externalRequest.selectedAccount;
-          ModalComponent.currentModel.next({
-            name: '',
-            data: null
-          });
-          this.clearForm();
-          ModalComponent.currentModel.next({
-            name: 'delegate-confirm',
-            data: theDelegate
-          });
+          void this.openExternalDelegate(opReq, this.externalRequest);
         }
       }
     }
+  }
+
+  private async openExternalDelegate(opReq: any, request: any): Promise<void> {
+    const address = opReq[0].delegate;
+    const theDelegate = (await this.delegateService.resolveDelegateByAddress(address)) ?? { address };
+    if (this.externalRequest !== request) {
+      return;
+    }
+    this.activeAccount = request.selectedAccount;
+    ModalComponent.currentModel.next({
+      name: '',
+      data: null
+    });
+    this.clearForm();
+    ModalComponent.currentModel.next({
+      name: 'delegate-confirm',
+      data: theDelegate
+    });
   }
 
   ngOnDestroy(): void {
