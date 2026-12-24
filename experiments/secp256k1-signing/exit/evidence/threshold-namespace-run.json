@@ -1,0 +1,32 @@
+{
+  "mode": "private_network_namespace",
+  "interfaces": ["lo"],
+  "external_ipv4_route": "unreachable",
+  "openssl_version": "OpenSSL 3.0.2 15 Mar 2022 (Library: OpenSSL 3.0.2 15 Mar 2022)",
+  "signer_sha256": "87457d6483a7bc8cc92cf0d0121029d786323dd5b542ba9b63cb07be77d8137c",
+  "fixture_sha256": "4d3d5fafb1bd9a4a21073f690049c85db0939ec89c84ee0e37c1657dc64cf9ca",
+  "timings_ms": {
+    "setup_total_ms": 68775,
+    "dkg_ms": 6,
+    "safe_primes_ms": 35335,
+    "auxiliary_ms": 33431,
+    "sign_challenge_ms": 1999,
+    "sign_chain_1_ms": 1952,
+    "sign_chain_8453_ms": 2057
+  },
+  "cases": {
+    "challenge": "k256 and OpenSSL verified without key reconstruction; tampered challenge and wrong key rejected",
+    "chain_1": "Alloy, k256 and OpenSSL verified without key reconstruction; changed value, chain ID, encoding and tampered digest/key rejected",
+    "chain_8453": "Alloy, k256 and OpenSSL verified without key reconstruction; changed value, chain ID, encoding and tampered digest/key rejected",
+    "device_only": "refused",
+    "recovery_only": "refused",
+    "swapped_roles": "refused",
+    "duplicated_device": "refused",
+    "wrong_account": "refused",
+    "foreign_recovery": "refused",
+    "truncated_recovery": "refused",
+    "tampered_aux": "refused",
+    "mismatched_aux": "refused",
+    "wrong_challenge_length": "refused"
+  }
+}

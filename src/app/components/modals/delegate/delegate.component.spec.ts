@@ -1,0 +1,133 @@
+import { CommonModule } from '@angular/common';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { BehaviorSubject, Subject } from 'rxjs';
+import { DelegateComponent } from './delegate.component';
+import { ModalComponent } from '../modal.component';
+import { WalletDialogDirective } from '../wallet-dialog.directive';
+import { WalletService } from '../../../services/wallet/wallet.service';
+import { OperationService } from '../../../services/operation/operation.service';
+import { CoordinatorService } from '../../../services/coordinator/coordinator.service';
+import { ExportService } from '../../../services/export/export.service';
+import { InputValidationService } from '../../../services/input-validation/input-validation.service';
+import { LedgerService } from '../../../services/ledger/ledger.service';
+import { MessageService } from '../../../services/message/message.service';
+import { TezosDomainsService } from '../../../services/tezos-domains/tezos-domains.service';
+import { SubjectService } from '../../../services/subject/subject.service';
+import { EstimateService } from '../../../services/estimate/estimate.service';
+import { DelegateService } from '../../../services/delegate/delegate.service';
+
+describe('DelegateComponent', () => {
+  let invoker: HTMLButtonElement;
+  let fallback: HTMLButtonElement;
+
+  beforeEach(async () => {
+    ModalComponent.currentModel.next({ name: '', data: null });
+    invoker = document.createElement('button');
+    invoker.type = 'button';
+    invoker.textContent = 'DELEGATE';
+    fallback = document.createElement('button');
+    fallback.type = 'button';
+    fallback.textContent = 'BACK';
+    document.body.appendChild(fallback);
+    document.body.appendChild(invoker);
+
+    await TestBed.configureTestingModule({
+      imports: [CommonModule, FormsModule, WalletDialogDirective],
+      declarations: [DelegateComponent],
+      schemas: [NO_ERRORS_SCHEMA],
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null } } } },
+        {
+          provide: WalletService,
+          useValue: {
+            wallet: { getAccount: () => null },
+            addressExists: () => false,
+            isPwdWallet: () => true,
+            isLedgerWallet: () => false,
+            isWatchWallet: () => false
+          }
+        },
+        { provide: OperationService, useValue: {} },
+        { provide: CoordinatorService, useValue: {} },
+        { provide: ExportService, useValue: {} },
+        { provide: InputValidationService, useValue: {} },
+        { provide: LedgerService, useValue: {} },
+        { provide: MessageService, useValue: { spinnerOn: false, stopSpinner: jasmine.createSpy('stopSpinner') } },
+        { provide: TezosDomainsService, useValue: {} },
+        {
+          provide: SubjectService,
+          useValue: {
+            activeAccount: new BehaviorSubject({ address: 'tz1Source', pkh: 'tz1Source', pk: 'edpk', balanceXTZ: 1000000 }),
+            beaconResponse: new Subject<boolean>()
+          }
+        },
+        { provide: Router, useValue: { events: new Subject<any>().asObservable() } },
+        { provide: EstimateService, useValue: { preLoadData: () => Promise.resolve(), estimateOperations: () => Promise.resolve({ fee: 0.001 }) } },
+        { provide: DelegateService, useValue: { delegates: new BehaviorSubject([]), getLogoURL: () => '' } }
+      ]
+    }).compileComponents();
+  });
+
+  afterEach(() => {
+    ModalComponent.currentModel.next({ name: '', data: null });
+    invoker.remove();
+    fallback.remove();
+  });
+
+  it('restores focus to the fallback successor when the delegate button is removed before dismissal', () => {
+    const fixture = TestBed.createComponent(DelegateComponent);
+    fixture.detectChanges();
+
+    invoker.focus();
+    ModalComponent.currentModel.next({
+      name: 'delegate-confirm',
+      data: {
+        delegate: { address: 'tz1Baker', name: 'Baker' },
+        invocation: { invoker, focusAfterClose: [invoker, fallback] }
+      }
+    });
+    fixture.detectChanges();
+
+    invoker.remove();
+
+    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    fixture.detectChanges();
+
+    expect(dialog.open).toBeFalse();
+    expect(document.activeElement).toBe(fallback);
+  });
+
+  it('emits null rejection on Escape when idle, and blocks dismissal while signing is in flight', () => {
+    const fixture = TestBed.createComponent(DelegateComponent);
+    const component = fixture.componentInstance;
+    const emitted: any[] = [];
+    component.operationResponse.subscribe((val) => emitted.push(val));
+    fixture.detectChanges();
+
+    ModalComponent.currentModel.next({
+      name: 'delegate-confirm',
+      data: {
+        delegate: { address: 'tz1Baker', name: 'Baker' },
+        invocation: { invoker, focusAfterClose: [invoker, fallback] }
+      }
+    });
+    fixture.detectChanges();
+
+    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+    component.messageService.spinnerOn = true;
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    fixture.detectChanges();
+    expect(dialog.open).toBeTrue();
+    expect(emitted).toEqual([]);
+
+    component.messageService.spinnerOn = false;
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    fixture.detectChanges();
+    expect(dialog.open).toBeFalse();
+    expect(emitted).toEqual([null]);
+  });
+});

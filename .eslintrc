@@ -28,14 +28,40 @@
       }
     },
     {
-      "files": ["**/advanced.component.html"],
+      "files": [
+        "**/advanced.component.html",
+        "**/send-confirmation.component.html",
+        "**/operations.component.html",
+        "**/operations/sign/sign.component.html",
+        "**/sign-expr.component.html",
+        "**/delegate.component.html",
+        "**/new-implicit.component.html",
+        "**/export-mnemonic.component.html",
+        "**/token-detail.component.html"
+      ],
       "rules": {
         "@angular-eslint/template/accessibility-elements-content": "error",
         "@angular-eslint/template/button-has-type": "error"
       }
     },
     {
-      "files": ["**/advanced.component.html", "**/mobile-menu.component.html", "**/account-dropdown.component.html", "**/start.component.html", "**/send-button.component.html", "**/404.component.html", "**/500.component.html"],
+      "files": [
+        "**/advanced.component.html",
+        "**/mobile-menu.component.html",
+        "**/account-dropdown.component.html",
+        "**/start.component.html",
+        "**/send-button.component.html",
+        "**/404.component.html",
+        "**/500.component.html",
+        "**/send-confirmation.component.html",
+        "**/operations.component.html",
+        "**/operations/sign/sign.component.html",
+        "**/sign-expr.component.html",
+        "**/delegate.component.html",
+        "**/new-implicit.component.html",
+        "**/export-mnemonic.component.html",
+        "**/token-detail.component.html"
+      ],
       "parser": "@angular-eslint/template-parser",
       "plugins": ["@angular-eslint/template"],
       "rules": {

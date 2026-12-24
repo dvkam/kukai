@@ -33,12 +33,13 @@
         <img src="../../../assets/img/qr.svg" alt="" />
         <span class="tooltip" aria-hidden="true"><span class="description">ADDRESS QR</span></span>
       </button>
-      <div *ngIf="walletService.isHdWallet() || walletService.isLedgerWallet()" class="button icon" (click)="newAccount()">
-        <img src="../../../assets/img/add.svg" />
-        <div class="tooltip">
-          <div class="description">ADD ACCOUNT</div>
-        </div>
-      </div>
+      <button #desktopAddAccount *ngIf="walletService.isHdWallet() || walletService.isLedgerWallet()" type="button" class="button icon add-account"
+        aria-label="Add account" aria-haspopup="dialog" (click)="newAccount(desktopAddAccount)">
+        <img src="../../../assets/img/add.svg" alt="" />
+        <span class="tooltip" aria-hidden="true">
+          <span class="description">ADD ACCOUNT</span>
+        </span>
+      </button>
       <div class="button icon settings" [routerLink]="'/account/' + activeAccount?.address + '/settings'">
         <img src="../../../assets/img/settings.svg" />
         <div class="tooltip">
@@ -75,5 +76,5 @@
     </app-ui-dropdown-account>
   </div>
   <app-ui-mobile-menu [activeAccount]="activeAccount" [delegateName]="delegateName" [newAccount]="newAccount"
-    (receiveAddress)="receive($event)"></app-ui-mobile-menu>
+    (receiveAddress)="receive($event)" (addAccount)="newAccount($event)"></app-ui-mobile-menu>
 </div>

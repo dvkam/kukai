@@ -29,6 +29,7 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   document = document;
   @Input() activeAccount: Account;
   @ViewChild('desktopReceive') private desktopReceive?: ElementRef<HTMLButtonElement>;
+  @ViewChild('desktopAddAccount') private desktopAddAccount?: ElementRef<HTMLButtonElement>;
   @ViewChild(MobileMenuDropdownComponent) private mobileMenu?: MobileMenuDropdownComponent;
   @ViewChildren(AccountDropdownComponent) private pickers: QueryList<AccountDropdownComponent>;
   accounts: Account[];
@@ -111,8 +112,16 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   toggleDropdown(sel): void {
     document.querySelector(sel).parentNode.classList.toggle('expanded');
   }
-  newAccount(): void {
-    ModalComponent.currentModel.next({ name: 'new-implicit', data: null });
+  newAccount(invoker?: HTMLButtonElement): void {
+    ModalComponent.currentModel.next({
+      name: 'new-implicit',
+      data: invoker
+        ? ({
+            invoker,
+            focusAfterClose: [invoker, this.mobileMenu?.navigationTrigger, this.desktopAddAccount?.nativeElement]
+          } satisfies DialogInvocation)
+        : null
+    });
   }
   focusAccountPicker(): void {
     this.pickers.some((picker) => picker.focusIfVisible());

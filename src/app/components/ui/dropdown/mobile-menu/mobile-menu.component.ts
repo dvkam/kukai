@@ -27,6 +27,7 @@ export class MobileMenuDropdownComponent extends DropdownComponent implements On
   @Input() delegateName;
   @Input() newAccount;
   @Output() receiveAddress = new EventEmitter<HTMLButtonElement>();
+  @Output() addAccount = new EventEmitter<HTMLButtonElement>();
   readonly CONSTANTS = _CONSTANTS;
 
   constructor(
@@ -94,6 +95,12 @@ export class MobileMenuDropdownComponent extends DropdownComponent implements On
   openReceive(invoker: HTMLButtonElement): void {
     this.isOpen = false;
     this.receiveAddress.emit(invoker);
+  }
+
+  openAddAccount(invoker: HTMLButtonElement): void {
+    this.isOpen = false;
+    if (this.addAccount.observers.length) this.addAccount.emit(invoker);
+    else this.newAccount?.(invoker);
   }
 
   @HostListener('focusout', ['$event'])

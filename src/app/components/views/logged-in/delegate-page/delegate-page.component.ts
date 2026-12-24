@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { WalletService } from '../../../../services/wallet/wallet.service';
 import { DelegateService } from '../../../../services/delegate/delegate.service';
@@ -16,6 +16,7 @@ import { CONSTANTS as _CONSTANTS } from '../../../../../environments/environment
   styleUrls: ['../../../../../scss/components/views/logged-in/delegate/delegate.component.scss']
 })
 export class DelegatePageComponent implements OnInit, OnDestroy {
+  @ViewChild('backButton') private backButton?: ElementRef<HTMLButtonElement>;
   delegates;
   activeAccount = null;
   customAddress: string = '';
@@ -88,11 +89,11 @@ export class DelegatePageComponent implements OnInit, OnDestroy {
     }
     return [];
   }
-  stake(delegate: any): void {
+  stake(delegate: any, invoker?: HTMLElement): void {
     if (delegate.address === '' || (this.inputValidationService.validDelegationAddress(delegate.address) && delegate.address !== this.activeAccount.address)) {
       ModalComponent.currentModel.next({
         name: 'delegate-confirm',
-        data: delegate
+        data: invoker ? { delegate, invocation: { invoker, focusAfterClose: [invoker, this.backButton?.nativeElement] } } : delegate
       });
     } else {
       this.messageService.addError(`Invalid baker address: ${delegate?.address}`);

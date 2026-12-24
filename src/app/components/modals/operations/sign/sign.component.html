@@ -1,14 +1,16 @@
 <div class="flex-column sign-operations kukai-modals">
-  <span [style.visibility]="!errorMessage ? 'hidden' : ''" [style.margin]="!errorMessage ? '0' : ''"
+  <span id="sign-op-error" role="alert" [style.visibility]="!errorMessage ? 'hidden' : ''" [style.margin]="!errorMessage ? '0' : ''"
         class="label danger">{{ this.errorMessage }}</span>
   <ng-container *ngIf="walletService.isPwdWallet()">
-    <span class="label">ENTER YOUR
-      PASSWORD TO CONFIRM:</span>
-    <input name="none" [(ngModel)]="password" autocomplete="current-password" placeholder="Password"
-           class="text password" type="password" (input)="pwdTyping()" (change)="pwdTyping()"
+    <label class="label" for="sign-op-password">ENTER YOUR
+      PASSWORD TO CONFIRM:</label>
+    <input id="sign-op-password" name="none" [(ngModel)]="password" autocomplete="current-password" placeholder="Password"
+           class="text password" type="password" [attr.aria-invalid]="errorMessage ? 'true' : null"
+           [attr.aria-describedby]="errorMessage ? 'sign-op-error' : null"
+           (input)="pwdTyping()" (change)="pwdTyping()"
            (keydown.enter)='!messageService.spinnerOn ? sign() : null'>
   </ng-container>
-  <button class="confirm" (click)="!messageService.spinnerOn ? sign() : null"
+  <button type="button" class="confirm" (click)="!messageService.spinnerOn ? sign() : null"
           [disabled]="messageService.spinnerOn">
-    {{ 'Sign'}}</button>
+    {{ 'Sign' }}</button>
 </div>

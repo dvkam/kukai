@@ -1,50 +1,92 @@
-import { Component, OnInit, ViewChild, ElementRef } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, ViewChild, ElementRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationStart, Router } from '@angular/router';
+import { filter } from 'rxjs/operators';
 import { WalletService } from '../../../services/wallet/wallet.service';
 import { HdWallet, LedgerWallet } from '../../../services/wallet/wallet';
 import { CoordinatorService } from '../../../services/coordinator/coordinator.service';
 import { MessageService } from '../../../services/message/message.service';
+import { DialogInvocation, InvokedDialog } from '../invoked-dialog';
 import { ModalComponent } from '../modal.component';
-import { Router } from '@angular/router';
 import { LedgerService } from '../../../services/ledger/ledger.service';
 import { pkToPkh } from '../../../libraries/utils';
+
 @Component({
   selector: 'app-new-implicit',
   templateUrl: './new-implicit.component.html',
-  styleUrls: ['../../../../scss/components/modals/modal.scss']
+  styleUrls: ['../../../../scss/components/modals/modal.scss', '../../../../scss/components/modals/invoked-dialog.scss']
 })
-export class NewImplicitComponent extends ModalComponent implements OnInit {
-  @ViewChild('pwdInput') pwdView: ElementRef;
+export class NewImplicitComponent extends ModalComponent implements OnInit, OnDestroy {
+  @ViewChild('dialog', { static: true }) private dialog: ElementRef<HTMLDialogElement>;
+  @ViewChild('content', { static: true }) private content: ElementRef<HTMLElement>;
+  @ViewChild('pwdInput') pwdView?: ElementRef<HTMLInputElement>;
   password = '';
   errorMsg = '';
   name = 'new-implicit';
+  private invokedDialog?: InvokedDialog;
+
   constructor(
     public walletService: WalletService,
     private coordinatorService: CoordinatorService,
-    private messageService: MessageService,
+    public messageService: MessageService,
     private router: Router,
-    private ledgerService: LedgerService
+    private ledgerService: LedgerService,
+    private changeDetector: ChangeDetectorRef
   ) {
-    super();
+    super(changeDetector);
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationStart),
+        takeUntilDestroyed()
+      )
+      .subscribe(() => {
+        if (this.isOpen) this.closeModal(false, false);
+      });
   }
-  ngOnInit(): void {}
-  openModal(): void {
+
+  override ngOnInit(): void {
+    this.invokedDialog = new InvokedDialog(this.dialog.nativeElement, this.content.nativeElement);
+  }
+
+  override ngOnDestroy(): void {
+    this.closeModal(false, false);
+    super.ngOnDestroy();
+  }
+
+  override open(invocation?: DialogInvocation): void {
+    this.clear();
+    this.isOpen = true;
+    this.changeDetector.detectChanges();
+    this.invokedDialog?.open(invocation);
+    if (this.walletService.isHdWallet() && this.pwdView?.nativeElement) {
+      this.pwdView.nativeElement.focus({ preventScroll: true });
+    }
+  }
+
+  override close(animate = false, restoreFocus = false): void {
+    this.invokedDialog?.close({ animate, restoreFocus });
+    this.isOpen = false;
+  }
+
+  openModal(invocation?: DialogInvocation): void {
     if (this.openPkhSpot()) {
       if (this.walletService.wallet instanceof HdWallet) {
-        ModalComponent.currentModel.next({ name: this.name, data: null });
-        this.clear();
-        setTimeout(() => {
-          const inputElem = this.pwdView.nativeElement as HTMLInputElement;
-          inputElem.focus();
-        }, 100);
+        ModalComponent.currentModel.next({ name: this.name, data: invocation ?? null });
       }
     } else {
       this.messageService.addWarning("Can't create additional accounts when an unused account already exists");
     }
   }
-  closeModal(): void {
-    ModalComponent.currentModel.next({ name: '', data: null });
+
+  closeModal(animate = true, restoreFocus = true): void {
+    if (!this.isOpen && animate) return;
+    this.close(animate, restoreFocus);
+    if (ModalComponent.currentModel.value.name === this.name) {
+      ModalComponent.currentModel.next({ name: '', data: null });
+    }
     this.clear();
   }
+
   async addPkh(): Promise<void> {
     if (this.openPkhSpot()) {
       this.messageService.startSpinner('Creating new account');
@@ -64,7 +106,7 @@ export class NewImplicitComponent extends ModalComponent implements OnInit {
       }
       if (pkh) {
         this.coordinatorService.start(pkh, this.coordinatorService.defaultDelayActivity);
-        this.closeModal();
+        this.closeModal(false, false);
         this.router.navigateByUrl(`/account/${pkh}`);
       } else {
         this.errorMsg = 'Wrong password!';
@@ -75,6 +117,7 @@ export class NewImplicitComponent extends ModalComponent implements OnInit {
       this.messageService.addError("Can't create additional accounts when an unused account already exists");
     }
   }
+
   openPkhSpot(): boolean {
     if (this.walletService.wallet instanceof HdWallet || this.walletService.wallet instanceof LedgerWallet) {
       if (this.walletService.wallet instanceof LedgerWallet) {
@@ -90,6 +133,7 @@ export class NewImplicitComponent extends ModalComponent implements OnInit {
     }
     return false;
   }
+
   clear(): void {
     this.password = '';
     this.errorMsg = '';

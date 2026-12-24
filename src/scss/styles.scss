@@ -12,3 +12,8 @@
 :is(html, body):has(.account-selection-dialog[open]) {
   overflow-y: hidden !important;
 }
+
+// A modal dialog makes everything outside it inert, so clicks pass through the spinner. Block them in the dialog.
+body:has(app-spinner-new) dialog.invoked-dialog .content {
+  pointer-events: none;
+}

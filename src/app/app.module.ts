@@ -63,6 +63,7 @@ import { SigninComponent } from './components/views/embedded/signin/signin.compo
 import { CardComponent } from './components/views/embedded/card/card.component';
 import { SendButtonComponent } from './components/ui/button/basic/send/send-button.component';
 import { TokenDetail } from './components/modals/send/detail/token-detail.component';
+import { WalletDialogDirective } from './components/modals/wallet-dialog.directive';
 import { AlertComponent } from './components/modals/alert/alert.component';
 import { SpinnerLegacyComponent } from './components/ui/spinner/legacy/spinner-legacy.component';
 import { SpinnerNewComponent } from './components/ui/spinner/new/spinner-new.component';
@@ -136,6 +137,7 @@ export function HttpLoaderFactory(http: HttpClient) {
   ],
   imports: [
     TriggerPanelDirective,
+    WalletDialogDirective,
     BrowserModule,
     BrowserAnimationsModule,
     FormsModule,
