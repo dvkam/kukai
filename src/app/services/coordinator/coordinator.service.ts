@@ -350,14 +350,14 @@ export class CoordinatorService {
         this.tzrateInterval.unsubscribe();
         this.tzrateInterval = null;
       }
-      this.dipdupPriceRefreshGeneration++;
-      this.dipdupPriceRefreshInFlight = false;
-      this.dipdupPriceRefreshQueued = false;
-      this.dipdupPriceRefreshQueuedForce = false;
-      this.dipdupPriceRefreshForced = false;
-      this.dipdupPriceRefreshContracts.clear();
-      this.dipdupTokenContracts.clear();
     }
+    this.dipdupPriceRefreshGeneration++;
+    this.dipdupPriceRefreshInFlight = false;
+    this.dipdupPriceRefreshQueued = false;
+    this.dipdupPriceRefreshQueuedForce = false;
+    this.dipdupPriceRefreshForced = false;
+    this.dipdupPriceRefreshContracts.clear();
+    this.dipdupTokenContracts.clear();
   }
   async stop(pkh) {
     console.log('Stop scheduler ' + this.accounts.findIndex((a) => a.address === pkh));
