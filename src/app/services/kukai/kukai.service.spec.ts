@@ -127,6 +127,22 @@ describe('KukaiService', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('does not overwrite a signed explore cache or suppress retries for an unsigned response', async () => {
+    localStorage.setItem(KUKAI_SERVICE_EXPLORE_KEY, JSON.stringify(exploreBody()));
+    localStorage.setItem(EXPLORE_FETCHED_AT_KEY, '0');
+    injectServices();
+    spyOn(console, 'error');
+    const unsigned = exploreBody('explore-v2') as any;
+    delete unsigned.signature;
+    spyOn(window, 'fetch').and.resolveTo(Response.json(unsigned));
+
+    await service.fetchExploreData();
+
+    expect(service.explore?.signature).toBe('explore-v1');
+    expect(localStorage.getItem(KUKAI_SERVICE_EXPLORE_KEY)).toContain('explore-v1');
+    expect(localStorage.getItem(EXPLORE_FETCHED_AT_KEY)).toBe('0');
+  });
+
   it('does not mark explore fresh after an HTTP failure', async () => {
     injectServices();
     spyOn(console, 'error');
@@ -192,6 +208,19 @@ describe('KukaiService', () => {
 
     expect(discoverNext).not.toHaveBeenCalled();
     expect(Number(localStorage.getItem(DISCOVER_FETCHED_AT_KEY))).toBeGreaterThan(0);
+  });
+
+  it('does not mark an unsigned discover response fresh on an empty cache', async () => {
+    injectServices();
+    spyOn(console, 'error');
+    const unsigned = discoverBody() as any;
+    delete unsigned.signature;
+    spyOn(window, 'fetch').and.resolveTo(Response.json(unsigned));
+
+    await service.fetchDiscoverItems();
+
+    expect(service.discover).toBeUndefined();
+    expect(localStorage.getItem(DISCOVER_FETCHED_AT_KEY)).toBeNull();
   });
 
   it('does not mark discover fresh after a malformed response', async () => {

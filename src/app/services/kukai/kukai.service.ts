@@ -121,7 +121,7 @@ export class KukaiService {
       const explore: ExploreResponse = await response.json();
       const { data, signature } = explore;
       const env = CONSTANTS.MAINNET ? data.environment.mainnet : data.environment.ghostnet;
-      if (!env?.blockList || !env?.contractAliases) {
+      if (typeof signature !== 'string' || !signature.length || !Array.isArray(env?.blockList) || !Array.isArray(env?.contractAliases)) {
         throw new Error('Malformed explore response');
       }
       if (signature !== this.explore?.signature) {
@@ -169,8 +169,8 @@ export class KukaiService {
 
       const discover: Discover = await response.json();
       const { data, signature } = discover;
-      const all = data.find((category) => category.title === 'All');
-      if (!Array.isArray(all?.items)) {
+      const all = data?.find((category) => category.title === 'All');
+      if (typeof signature !== 'string' || !signature.length || !Array.isArray(all?.items)) {
         throw new Error('Malformed discover response');
       }
       if (signature !== this.discover?.signature) {
