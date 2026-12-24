@@ -11,6 +11,11 @@ from typing import Any
 EXIT_CHALLENGE_DOMAIN = b"kukai-exit-challenge-v1:secp256k1:"
 SECP256K1_ORDER = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 SECP256K1_HALF_ORDER = SECP256K1_ORDER // 2
+SECP256K1_FIELD = 2**256 - 2**32 - 977
+SECP256K1_GENERATOR = (
+    0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798,
+    0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8,
+)
 SECP256K1_SPKI_PREFIX = bytes.fromhex("3056301006072a8648ce3d020106052b8104000a034200")
 
 _KECCAK_RC = (
@@ -168,6 +173,50 @@ def ecdsa_sig_to_der(r: bytes, s: bytes) -> bytes:
     return bytes([0x30, len(body)]) + body
 
 
+def _point_add(left: tuple[int, int] | None, right: tuple[int, int] | None) -> tuple[int, int] | None:
+    if left is None or right is None:
+        return right if left is None else left
+    (x1, y1), (x2, y2) = left, right
+    if x1 == x2 and (y1 + y2) % SECP256K1_FIELD == 0:
+        return None
+    if left == right:
+        slope = 3 * x1 * x1 * pow(2 * y1, -1, SECP256K1_FIELD)
+    else:
+        slope = (y2 - y1) * pow(x2 - x1, -1, SECP256K1_FIELD)
+    x3 = (slope * slope - x1 - x2) % SECP256K1_FIELD
+    return x3, (slope * (x1 - x3) - y1) % SECP256K1_FIELD
+
+
+def _point_mul(scalar: int, point: tuple[int, int]) -> tuple[int, int] | None:
+    result: tuple[int, int] | None = None
+    addend: tuple[int, int] | None = point
+    while scalar:
+        if scalar & 1:
+            result = _point_add(result, addend)
+        addend = _point_add(addend, addend)
+        scalar >>= 1
+    return result
+
+
+def recover_public(digest: bytes, r: int, s: int, y_parity: int) -> bytes:
+    """Recover the uncompressed signer key an EVM node derives from (y_parity, r, s)."""
+    y_squared = (pow(r, 3, SECP256K1_FIELD) + 7) % SECP256K1_FIELD
+    y = pow(y_squared, (SECP256K1_FIELD + 1) // 4, SECP256K1_FIELD)
+    if y * y % SECP256K1_FIELD != y_squared:
+        raise ValueError("signature r is not a curve x-coordinate")
+    if y & 1 != y_parity:
+        y = SECP256K1_FIELD - y
+    r_inverse = pow(r, -1, SECP256K1_ORDER)
+    z = int.from_bytes(digest, "big")
+    point = _point_add(
+        _point_mul(s * r_inverse % SECP256K1_ORDER, (r, y)),
+        _point_mul(-z * r_inverse % SECP256K1_ORDER, SECP256K1_GENERATOR),
+    )
+    if point is None:
+        raise ValueError("signature recovers the point at infinity")
+    return b"\x04" + point[0].to_bytes(32, "big") + point[1].to_bytes(32, "big")
+
+
 def secp256k1_spki_der(uncompressed_public: bytes) -> bytes:
     if len(uncompressed_public) != 65 or uncompressed_public[0] != 0x04:
         raise ValueError("expected 65-byte uncompressed SEC1 secp256k1 public key")
@@ -217,7 +266,12 @@ def _openssl_verify_raw(openssl: Path, spki_der: bytes, sig_der: bytes, digest: 
             text=True,
             check=False,
         )
-        return result.returncode == 0 and "Signature Verified Successfully" in result.stdout
+        if result.returncode == 0 and "Signature Verified Successfully" in result.stdout:
+            return True
+        if result.returncode == 1 and "Signature Verification Failure" in result.stdout + result.stderr:
+            return False
+        # An unreadable key or signature is not evidence that OpenSSL rejected the signature.
+        raise RuntimeError(f"openssl pkeyutl gave no verdict (rc={result.returncode}): {result.stderr.strip()}")
 
 
 def verify_keccak_vectors() -> None:
@@ -268,6 +322,8 @@ def verify_eip1559_with_openssl(
     value = _rlp_uint(decoded[6])
     calldata = decoded[7]
     y_parity = _rlp_uint(decoded[9])
+    r = _rlp_uint(decoded[10])
+    s = _rlp_uint(decoded[11])
     r_bytes = decoded[10].rjust(32, b"\x00")
     s_bytes = decoded[11].rjust(32, b"\x00")
 
@@ -291,6 +347,9 @@ def verify_eip1559_with_openssl(
 
     if not _openssl_verify_raw(openssl, spki, sig_der, digest):
         raise AssertionError("OpenSSL rejected valid EIP-1559 signature")
+    # The envelope carries no sender. OpenSSL ignores y_parity, but a node derives the sender from it.
+    if recover_public(digest, r, s, y_parity) != public:
+        raise AssertionError("EIP-1559 y_parity recovers a different sender")
 
     tampered_digest = bytes([digest[0] ^ 1]) + digest[1:]
     if _openssl_verify_raw(openssl, spki, sig_der, tampered_digest):

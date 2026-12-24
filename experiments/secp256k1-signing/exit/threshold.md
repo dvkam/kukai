@@ -6,14 +6,14 @@ This Linux experiment extends the [EIP-1559 exit drill](README.md) for [issue #2
 
 A setup process (`exit_threshold_fixture prepare`) runs dealerless two-of-three CGGMP24 key generation, three-thread safe-prime generation, and the auxiliary protocol. It writes only the device and recovery `KeyShare` files, an unrelated `foreign_recovery` share (combining an independent DKG core with participant 2's auxiliary info), and the pinned 20-byte account and 65-byte uncompressed public keys with `0600` permissions. The service share (participant 1) is never written to disk. Setup exits and the runner removes the setup directory before launching any signer.
 
-Each signer (`exit_threshold_sign`) starts with an empty environment (`env={}`) and a fresh private working directory containing only `account`, `device`, `recovery` (and `challenge` for challenge mode). It validates participant indices 0 and 2, the two-of-three threshold, shared public key agreement, and the pinned Ethereum account address, then executes CGGMP24 threshold signing without importing or calling `reconstruct_secret_key`.
+Each signer (`exit_threshold_sign`) starts with an empty environment (`env={}`) and a fresh private working directory containing only `account`, `device`, `recovery` (and `challenge` for challenge mode). It validates participant indices 0 and 2, the two-of-three threshold, shared public key agreement, the pinned Ethereum account address, and matching auxiliary data for both signing roles, then executes CGGMP24 threshold signing without importing or calling `reconstruct_secret_key`.
 
 ## Independent verification
 
 A separate verification step receives only the signed output, pinned account, and uncompressed public key (never any private share):
 
 1. **Alloy and `k256`** (`exit_threshold_fixture verify-tx` / `verify-challenge`): decodes the EIP-1559 envelope, checks all fixture fields and signer recovery, checks low-S canonical ECDSA for the challenge, and rejects changed value, changed chain ID, appended trailing bytes, and a flipped-bit challenge.
-2. **Independent pure-Python + OpenSSL 3** (`openssl_verify.py`): independently verifies Ethereum Keccak-256 against the `""` and `"abc"` test vectors, decodes the EIP-1559 RLP payload, derives the 20-byte account address from the uncompressed public key, encodes the secp256k1 `SubjectPublicKeyInfo` and ASN.1 DER signature, and verifies the prehash digest with system `openssl pkeyutl -verify`. It rejects a tampered digest, a tampered signature, a tampered challenge, and an unrelated public key (`foreign_public`).
+2. **Independent pure-Python + OpenSSL 3** (`openssl_verify.py`): independently verifies Ethereum Keccak-256 against the `""` and `"abc"` test vectors, decodes the EIP-1559 RLP payload, derives the 20-byte account address from the uncompressed public key, encodes the secp256k1 `SubjectPublicKeyInfo` and ASN.1 DER signature, verifies the prehash digest with system `openssl pkeyutl -verify`, and recovers the sender from `y_parity`, `r` and `s` in pure Python, because OpenSSL ignores the parity that decides the sender. It rejects a tampered digest, a tampered signature, a tampered challenge, and an unrelated public key (`foreign_public`).
 
 | Case | Expected and observed outcome |
 | --- | --- |
@@ -24,11 +24,12 @@ A separate verification step receives only the signed output, pinned account, an
 | `swapped_roles` or `duplicated_device` | Signer refuses the unexpected participant role without emitting output. |
 | `wrong_account` or `foreign_recovery` | Signer refuses the mismatched account or shared public key without emitting output. |
 | `truncated_recovery` or `tampered_aux` (`s = hat_N`) | Signer refuses the invalid `KeyShare` without emitting output. |
+| `mismatched_aux` (`s = t`, a valid share whose auxiliary data differs from the device share) | Signer refuses before signing. Without this check the in-process simulator waits forever for the party that aborted. |
 | `wrong_challenge_length` (31 bytes) | Signer refuses the malformed challenge without emitting output. |
 
 ## Boundaries
 
-This drill proves offline secp256k1 threshold signing without key reconstruction and independent OpenSSL 3 verification inside a private Linux network namespace (loopback only, unreachable external IPv4 route). The processes still share the host kernel and filesystem. Synthetic backup files are plaintext in private temporary directories and are deleted before exit. CGGMP24 has no production proactive refresh in this pinned crate, so `foreign_recovery` comes from an independent DKG rather than a refresh. On-chain EVM state execution, real fee funding, ERC-20/NFT transfers and approval revocations, encrypted backup custody, and clean-machine portability remain open under issue #29 and gate G3.
+This drill proves offline secp256k1 threshold signing without key reconstruction and independent OpenSSL 3 verification inside a private Linux network namespace (loopback only, unreachable external IPv4 route). Setup holds all three shares and the signer holds both retained shares in one process, connected by the in-memory simulator, so either process could compute the key even though neither does. The drill cannot observe that from outside; the evidence is the signer source. Signing between two devices is not exercised. The processes still share the host kernel and filesystem. Synthetic backup files are plaintext in private temporary directories and are deleted before a normal exit; a killed runner leaves them behind. CGGMP24 has no production proactive refresh in this pinned crate, so `foreign_recovery` comes from an independent DKG rather than a refresh. On-chain EVM state execution, real fee funding, ERC-20/NFT transfers and approval revocations, encrypted backup custody, and clean-machine portability remain open under issue #29 and gate G3.
 
 ## Replay
 
@@ -45,4 +46,4 @@ Pass `--unisolated-smoke` instead of `--parent-net-inode "$parent_net"` on hosts
 
 ## Recorded run
 
-The 24 December 2026 Linux x86_64 private-namespace run (`OpenSSL 3.0.2 15 Mar 2022`) passed all three threshold-signing cases (`sign_challenge_ms`: 1716, `sign_chain_1_ms`: 1738, `sign_chain_8453_ms`: 2039 after 187965 ms setup) and all nine signer refusal controls with `interfaces: ["lo"]` and `external_ipv4_route: "unreachable"`. [Namespace run output](evidence/threshold-namespace-run.json)
+The 24 December 2026 Linux x86_64 private-namespace run (`OpenSSL 3.0.2 15 Mar 2022`) passed all three threshold-signing cases (`sign_challenge_ms`: 1999, `sign_chain_1_ms`: 1952, `sign_chain_8453_ms`: 2057 after 68775 ms setup) and all ten signer refusal controls (including `mismatched_aux`) with `interfaces: ["lo"]` and `external_ipv4_route: "unreachable"`. [Namespace run output](evidence/threshold-namespace-run.json)

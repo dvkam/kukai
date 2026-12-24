@@ -20,8 +20,18 @@ from openssl_verify import (
     verify_eip1559_with_openssl,
 )
 
+SIGNER_TIMEOUT_S = 120  # A stalled signer must fail the drill. Signing takes about 2 s on hosted CI.
 
-def _tamper_aux(recovery_bytes: bytes) -> bytes:
+
+def _run_checked(argv: list[Path | str], *, cwd: Path, timeout: int | None = None) -> subprocess.CompletedProcess[bytes]:
+    result = subprocess.run(argv, cwd=cwd, env={}, capture_output=True, check=False, timeout=timeout)
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"{Path(argv[0]).name} failed (rc={result.returncode}): {detail}")
+    return result
+
+
+def _tamper_aux(recovery_bytes: bytes, source: str) -> bytes:
     parsed: dict[str, Any] = json.loads(recovery_bytes.decode("utf-8"))
     aux = parsed.get("aux")
     if not isinstance(aux, dict):
@@ -29,10 +39,10 @@ def _tamper_aux(recovery_bytes: bytes) -> bytes:
     pedersen = aux.get("pedersen_params")
     if not isinstance(pedersen, list) or not pedersen or not isinstance(pedersen[0], dict):
         raise TypeError("expected aux.pedersen_params list in serialized KeyShare")
-    if "hat_N" not in pedersen[0] or "s" not in pedersen[0]:
-        raise AssertionError("expected hat_N and s fields in pedersen_params[0]")
-    # Setting s = hat_N preserves JSON shape while breaking gcd(s, hat_N) == 1.
-    pedersen[0]["s"] = pedersen[0]["hat_N"]
+    if "s" not in pedersen[0] or source not in pedersen[0]:
+        raise AssertionError(f"expected {source} and s fields in pedersen_params[0]")
+    # s = hat_N breaks gcd(s, hat_N) == 1. s = t stays valid but no longer matches the device share.
+    pedersen[0]["s"] = pedersen[0][source]
     return json.dumps(parsed).encode("utf-8")
 
 
@@ -44,7 +54,7 @@ def execute(fixture: Path, signer: Path, openssl: Path) -> tuple[dict[str, str],
         source = Path(setup)
         output = source / "primary"
         t0 = time.monotonic()
-        setup_run = subprocess.run([fixture, "prepare", output], cwd=source, env={}, capture_output=True, check=True)
+        setup_run = _run_checked([fixture, "prepare", output], cwd=source)
         timings_ms["setup_total_ms"] = round((time.monotonic() - t0) * 1000)
         if sorted(path.name for path in output.iterdir()) != sorted(expected_files):
             raise AssertionError("unexpected setup output")
@@ -66,7 +76,7 @@ def execute(fixture: Path, signer: Path, openssl: Path) -> tuple[dict[str, str],
         challenge = os.urandom(32)
         (folder / "challenge").write_bytes(challenge)
         t0 = time.monotonic()
-        signed = subprocess.run([signer, "challenge"], cwd=folder, env={}, capture_output=True, check=True)
+        signed = _run_checked([signer, "challenge"], cwd=folder, timeout=SIGNER_TIMEOUT_S)
         timings_ms["sign_challenge_ms"] = round((time.monotonic() - t0) * 1000)
         if len(signed.stdout) != 64 or signed.stderr:
             raise AssertionError("challenge: expected only a 64-byte raw ECDSA signature")
@@ -97,7 +107,7 @@ def execute(fixture: Path, signer: Path, openssl: Path) -> tuple[dict[str, str],
             nonce = int.from_bytes(os.urandom(4))
             args = [str(chain), str(nonce)]
             t0 = time.monotonic()
-            signed = subprocess.run([signer, "tx", *args], cwd=folder, env={}, capture_output=True, check=True)
+            signed = _run_checked([signer, "tx", *args], cwd=folder, timeout=SIGNER_TIMEOUT_S)
             timings_ms[f"sign_chain_{chain}_ms"] = round((time.monotonic() - t0) * 1000)
             if not signed.stdout or signed.stdout[0] != 2 or signed.stderr:
                 raise AssertionError(f"chain {chain}: expected only a typed transaction")
@@ -130,7 +140,8 @@ def execute(fixture: Path, signer: Path, openssl: Path) -> tuple[dict[str, str],
     # 3. Negative / tamper controls on the offline threshold signer.
     wrong_account = bytes([retained["account"][0] ^ 1]) + retained["account"][1:]
     corrupt_recovery = retained["recovery"][:-1]
-    tampered_aux = _tamper_aux(retained["recovery"])
+    tampered_aux = _tamper_aux(retained["recovery"], "hat_N")
+    mismatched_aux = _tamper_aux(retained["recovery"], "t")
     mutations: dict[str, tuple[list[str], dict[str, bytes | None], str]] = {
         "device_only": (["tx", "1", "7"], {"recovery": None}, "recovery: No such file"),
         "recovery_only": (["tx", "1", "7"], {"device": None}, "device: No such file"),
@@ -148,6 +159,7 @@ def execute(fixture: Path, signer: Path, openssl: Path) -> tuple[dict[str, str],
         ),
         "truncated_recovery": (["tx", "1", "7"], {"recovery": corrupt_recovery}, "invalid recovery key share"),
         "tampered_aux": (["tx", "1", "7"], {"recovery": tampered_aux}, "invalid recovery key share"),
+        "mismatched_aux": (["tx", "1", "7"], {"recovery": mismatched_aux}, "carry different auxiliary data"),
         "wrong_challenge_length": (
             ["challenge"],
             {"challenge": os.urandom(31)},
@@ -163,7 +175,9 @@ def execute(fixture: Path, signer: Path, openssl: Path) -> tuple[dict[str, str],
                     (folder / name).write_bytes(material)
             if "challenge" in mutation and mutation["challenge"] is not None:
                 (folder / "challenge").write_bytes(mutation["challenge"])
-            result = subprocess.run([signer, *argv], cwd=folder, env={}, capture_output=True, check=False)
+            result = subprocess.run(
+                [signer, *argv], cwd=folder, env={}, capture_output=True, check=False, timeout=SIGNER_TIMEOUT_S
+            )
             if result.returncode != 1 or result.stdout or expected.encode() not in result.stderr:
                 raise AssertionError(
                     f"{case}: expected refusal without output (rc={result.returncode}, stderr={result.stderr!r})"

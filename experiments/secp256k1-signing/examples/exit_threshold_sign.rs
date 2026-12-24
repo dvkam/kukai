@@ -28,6 +28,19 @@ fn read_share(file: &str, role: u16) -> Result<KeyShare<Secp256k1>, Box<dyn Erro
   Ok(share)
 }
 
+/// A share stays valid on its own when its auxiliary data is damaged or comes from another run.
+/// Signing can then abort in one party only, and the in-process simulator waits for it forever.
+/// Compare just the two signing roles, so damage to the unused service entry cannot block an exit.
+fn same_auxiliary_data(left: &KeyShare<Secp256k1>, right: &KeyShare<Secp256k1>) -> bool {
+  [DEVICE, RECOVERY].into_iter().map(usize::from).all(|role| {
+    let (a, b) = (
+      &left.aux.pedersen_params[role],
+      &right.aux.pedersen_params[role],
+    );
+    left.aux.N[role] == right.aux.N[role] && a.hat_N == b.hat_N && a.s == b.s && a.t == b.t
+  })
+}
+
 type Quorum = (Vec<u8>, Vec<KeyShare<Secp256k1>>);
 
 fn load_quorum() -> Result<Quorum, Box<dyn Error>> {
@@ -40,6 +53,9 @@ fn load_quorum() -> Result<Quorum, Box<dyn Error>> {
   }
   if Address::from_raw_public_key(&public.to_bytes(false)[1..]).as_slice() != account {
     return Err("retained shares differ from expected account".into());
+  }
+  if !same_auxiliary_data(&device, &recovery) {
+    return Err("retained shares carry different auxiliary data".into());
   }
   Ok((account, vec![device, recovery]))
 }
