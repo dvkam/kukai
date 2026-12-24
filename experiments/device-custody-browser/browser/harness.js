@@ -932,26 +932,125 @@ async function runCustodyPhase2(peer, startSeq) {
       : 'failed'
   );
 
-  // Restore backup twice: strictly monotonic generations (3 -> 4 -> 5), zero ephemeral nonce state
+  // Restore backup twice: actually decrypt saved IndexedDB backup record, rotate generation (3 -> 4 -> 5),
+  // persist each new generation back to IndexedDB, and verify zero ephemeral nonce state.
   /** @type {DeviceShareRecord | undefined} */
-  const persistedGen3 = await idbOp(db, STORE_DEVICE, 'readonly', (store) =>
+  const backupSnapshotGen3 = await idbOp(db, STORE_DEVICE, 'readonly', (store) =>
     store.get('dev-replacement')
   );
   const backupContainsNoNonces =
-    persistedGen3 !== undefined &&
-    !('nonces' in persistedGen3) &&
-    !('presignature' in persistedGen3) &&
-    !('sessionId' in persistedGen3);
+    backupSnapshotGen3 !== undefined &&
+    !('nonces' in backupSnapshotGen3) &&
+    !('presignature' in backupSnapshotGen3) &&
+    !('sessionId' in backupSnapshotGen3);
+  if (!backupSnapshotGen3) {
+    throw new Error('Expected gen-3 IndexedDB backup record before restore');
+  }
+
+  // Restore #1: wipe IndexedDB, recover device share by decrypting backupSnapshotGen3, refresh -> gen 4, persist gen 4
+  await idbOp(db, STORE_DEVICE, 'readwrite', (store) => store.delete('dev-replacement'));
+  const restoredGen3DeviceHex = bytesToHex(
+    await unwrapShare(
+      backupSnapshotGen3.aad,
+      new Uint8Array(backupSnapshotGen3.iv),
+      backupSnapshotGen3.ciphertext,
+      backupSnapshotGen3.wrappingKey
+    )
+  );
+  /** @type {GroupJson} */
   const gen4 = JSON.parse(
-    core.refresh_group_json(gen3.device, gen3.service, gen3.recovery, gen3.public_key_package, false)
+    core.refresh_group_json(
+      restoredGen3DeviceHex,
+      gen3.service,
+      gen3.recovery,
+      gen3.public_key_package,
+      false
+    )
+  );
+  secretNeedles.push(gen4.device.slice(0, 32), gen4.service.slice(0, 32), gen4.recovery.slice(0, 32));
+  const gen4Key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  await assertNonExtractable(gen4Key);
+  const gen4Aad = 'acct-1|dev-replacement|4';
+  const gen4Wrapped = await wrapShare(gen4Aad, hexToBytes(gen4.device), gen4Key);
+  await idbOp(db, STORE_DEVICE, 'readwrite', (store) =>
+    store.put({
+      deviceId: 'dev-replacement',
+      accountId: 'acct-1',
+      generation: 4,
+      verifyingKeyHex: gen4.verifying_key,
+      wrappingKey: gen4Key,
+      iv: gen4Wrapped.iv,
+      ciphertext: gen4Wrapped.ciphertext,
+      aad: gen4Aad
+    })
   );
   activeGeneration = 4;
   record('RECOVERY_REENROLL', 'RESTORE_BUMP_GEN', 4, null, 'passed');
-  const gen5 = JSON.parse(
-    core.refresh_group_json(gen4.device, gen4.service, gen4.recovery, gen4.public_key_package, false)
+
+  // Restore #2: export gen-4 backup from IndexedDB, wipe, decrypt backup, refresh -> gen 5, persist gen 5
+  /** @type {DeviceShareRecord | undefined} */
+  const backupSnapshotGen4 = await idbOp(db, STORE_DEVICE, 'readonly', (store) =>
+    store.get('dev-replacement')
   );
+  if (!backupSnapshotGen4 || backupSnapshotGen4.generation !== 4) {
+    throw new Error('Expected gen-4 IndexedDB record after first restore');
+  }
+  await idbOp(db, STORE_DEVICE, 'readwrite', (store) => store.delete('dev-replacement'));
+  const restoredGen4DeviceHex = bytesToHex(
+    await unwrapShare(
+      backupSnapshotGen4.aad,
+      new Uint8Array(backupSnapshotGen4.iv),
+      backupSnapshotGen4.ciphertext,
+      backupSnapshotGen4.wrappingKey
+    )
+  );
+  /** @type {GroupJson} */
+  const gen5 = JSON.parse(
+    core.refresh_group_json(
+      restoredGen4DeviceHex,
+      gen4.service,
+      gen4.recovery,
+      gen4.public_key_package,
+      false
+    )
+  );
+  secretNeedles.push(gen5.device.slice(0, 32), gen5.service.slice(0, 32), gen5.recovery.slice(0, 32));
+  const gen5Key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  await assertNonExtractable(gen5Key);
+  const gen5Aad = 'acct-1|dev-replacement|5';
+  const gen5Wrapped = await wrapShare(gen5Aad, hexToBytes(gen5.device), gen5Key);
+  await idbOp(db, STORE_DEVICE, 'readwrite', (store) =>
+    store.put({
+      deviceId: 'dev-replacement',
+      accountId: 'acct-1',
+      generation: 5,
+      verifyingKeyHex: gen5.verifying_key,
+      wrappingKey: gen5Key,
+      iv: gen5Wrapped.iv,
+      ciphertext: gen5Wrapped.ciphertext,
+      aad: gen5Aad
+    })
+  );
+  /** @type {DeviceShareRecord | undefined} */
+  const persistedGen5 = await idbOp(db, STORE_DEVICE, 'readonly', (store) =>
+    store.get('dev-replacement')
+  );
+  const persistedGen5DeviceHex = persistedGen5
+    ? bytesToHex(
+        await unwrapShare(
+          persistedGen5.aad,
+          new Uint8Array(persistedGen5.iv),
+          persistedGen5.ciphertext,
+          persistedGen5.wrappingKey
+        )
+      )
+    : '';
+  const storagePersistedAtGen5 =
+    persistedGen5 !== undefined &&
+    persistedGen5.generation === 5 &&
+    persistedGen5DeviceHex === gen5.device;
   activeGeneration = 5;
-  record('RECOVERY_REENROLL', 'RESTORE_BUMP_GEN', 5, null, 'passed');
+  record('RECOVERY_REENROLL', 'RESTORE_BUMP_GEN', 5, null, storagePersistedAtGen5 ? 'passed' : 'failed');
   let gen3AgainstGen5Failed = false;
   try {
     core.sign_two_shares_hex(gen3.device, gen5.service, gen5.public_key_package, solMsgHex);
@@ -1146,6 +1245,7 @@ async function runCustodyPhase2(peer, startSeq) {
           gen3TzValid &&
           stolenGen2AgainstGen3Failed &&
           backupContainsNoNonces &&
+          storagePersistedAtGen5 &&
           gen3AgainstGen5Failed &&
           gen4AgainstGen5Failed,
         early_recovery_rejected: earlyAttemptAtT1Rejected,
@@ -1157,6 +1257,7 @@ async function runCustodyPhase2(peer, startSeq) {
         gen3_tezos_tz1_verified: gen3TzValid,
         stolen_gen2_against_gen3_rejected: stolenGen2AgainstGen3Failed,
         backup_contains_no_ephemeral_nonces: backupContainsNoNonces,
+        storage_persisted_at_gen5: storagePersistedAtGen5,
         double_restore_generations: [3, 4, 5],
         gen3_and_gen4_rejected_after_gen5: gen3AgainstGen5Failed && gen4AgainstGen5Failed
       },
