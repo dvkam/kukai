@@ -75,6 +75,7 @@ jobs:
             experiments/ed25519-signing/exit/check_tz1.py experiments/ed25519-signing/target/debug/examples \
             "$(command -v node)" --parent-net-inode "$parent_net"
       - run: npx eslint experiments/browser-prf/probe.js && npx tsc --project experiments/browser-prf/tsconfig.json
+      - run: npx eslint experiments/device-custody-browser/browser/harness.js && npx tsc --project experiments/device-custody-browser/browser/tsconfig.json
 
   program:
     name: PoC lint, typecheck, tests, and records
@@ -93,7 +94,7 @@ jobs:
         with:
           node-version: 24.22.1
       - run: python -m pip install -r requirements-ci.txt
-      - run: ruff check experiments/token_amounts experiments/signing_policy experiments/web_limits experiments/library-build-check/run.py scripts/check-program-docs.py experiments/browser-prf/run.py experiments/ed25519-signing/browser/run.py experiments/secp256k1-signing/browser/run.py experiments/secp256k1_presignatures tests
+      - run: ruff check experiments/token_amounts experiments/signing_policy experiments/web_limits experiments/library-build-check/run.py scripts/check-program-docs.py experiments/browser-prf/run.py experiments/device-custody-browser/browser/run.py experiments/ed25519-signing/browser/run.py experiments/secp256k1-signing/browser/run.py experiments/secp256k1_presignatures tests
       - run: ruff check experiments/recovery-model/check.py experiments/signing-approval-model/check.py experiments/ed25519-signing/exit/check.py experiments/ed25519-signing/exit/check_tz1.py experiments/secp256k1-signing/exit/check.py experiments/secp256k1-signing/exit/check_threshold.py experiments/secp256k1-signing/exit/openssl_verify.py
       - run: pyright
       - run: python -m unittest discover -s tests -v
@@ -131,6 +132,10 @@ jobs:
       - run: cargo +1.100.0 test --manifest-path experiments/ed25519-signing/Cargo.toml --locked
       - run: python -m pip install -r requirements-ci.txt
       - run: bash experiments/ed25519-signing/browser/check.sh
+      - run: cargo +1.100.0 fmt --manifest-path experiments/device-custody-browser/Cargo.toml -- --check
+      - run: cargo +1.100.0 clippy --manifest-path experiments/device-custody-browser/Cargo.toml --locked --all-targets -- -D warnings
+      - run: cargo +1.100.0 test --manifest-path experiments/device-custody-browser/Cargo.toml --locked
+      - run: bash experiments/device-custody-browser/browser/check.sh
       - name: Test retained Ed25519 shares without network access
         run: |
           cargo +1.100.0 build --locked --examples --manifest-path experiments/ed25519-signing/Cargo.toml

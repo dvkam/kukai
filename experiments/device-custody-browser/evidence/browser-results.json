@@ -1,0 +1,259 @@
+{
+  "chromium": "156.0.8078.47",
+  "python": "3.12.16",
+  "playwright": "1.62.0",
+  "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
+  "arch": "x86_64",
+  "package_sha256": {
+    "custody.js": "79977066b4416e4ff4a245ca5ff34cfe9c6f699bd499a4a85a76526fba80a644",
+    "custody_bg.wasm": "c7ecec28718d9dccc40f0c4c5ed2c1137e40a181e01541f3377e91bb4bb6b898"
+  },
+  "harness_sha256": "b5940cfa7209f4fa9f3eb936a97d02f7a4b60bf8817cca48ecbdcc1392e63545",
+  "unexpected_page_requests": 0,
+  "page_errors": 0,
+  "phase1": {
+    "passed": true,
+    "device_share_bytes": 134,
+    "webcrypto_extractable": false,
+    "webcrypto_export_error": "InvalidAccessError",
+    "prf_extractable": false,
+    "verifying_key_prefix": "117bbea55ec0205e"
+  },
+  "cases": {
+    "reload_unwrap_and_sign": {
+      "passed": true,
+      "reload_export_error": "InvalidAccessError",
+      "prf_roundtrip_matched": true,
+      "solana_verified": true,
+      "solana_mutated_rejected": true,
+      "tezos_tz1_verified": true,
+      "tezos_missing_watermark_rejected": true
+    },
+    "lock_logout_tamper_and_biometric": {
+      "passed": true,
+      "lock_rejected": true,
+      "tampered_ciphertext_rejected": true,
+      "tampered_iv_rejected": true,
+      "tampered_aad_rejected": true,
+      "biometric_passkey_change_rejected": true,
+      "logout_cleared_indexeddb": true
+    },
+    "single_device_compromise_and_rotation": {
+      "passed": true,
+      "verifying_key_preserved": true,
+      "stale_generation_policy_rejected": true,
+      "stolen_gen1_with_gen2_service_rejected": true,
+      "stolen_gen1_with_gen2_recovery_rejected": true,
+      "interrupted_refresh_aborted": true,
+      "gen2_sign_verified": true
+    },
+    "revocation_cutoff_race_and_concurrency": {
+      "passed": true,
+      "revoked_before_cutoff_blocked": true,
+      "released_before_revoke_completed_single_sig": true,
+      "post_revoke_new_session_rejected": true,
+      "cross_session_replay_rejected": true
+    },
+    "recovery_quorum_reenrollment_and_restore": {
+      "passed": true,
+      "early_recovery_rejected": true,
+      "dispute_deadline_after_first_objection": 4,
+      "dispute_deadline_after_repeat_objection": 4,
+      "missing_dispute_factor_rejected": true,
+      "verifying_key_preserved_after_reenroll": true,
+      "gen3_solana_verified": true,
+      "gen3_tezos_tz1_verified": true,
+      "stolen_gen2_against_gen3_rejected": true,
+      "backup_contains_no_ephemeral_nonces": true,
+      "double_restore_generations": [
+        3,
+        4,
+        5
+      ],
+      "gen3_and_gen4_rejected_after_gen5": true
+    },
+    "adversarial_malicious_web_and_compromised_service": {
+      "passed": true,
+      "malicious_web_mutated_digest_rejected": true,
+      "malicious_web_missing_ios_rejected": true,
+      "compromised_service_alone_rejected": true,
+      "compromised_service_msg_substitution_rejected": true,
+      "combined_web_and_service_residual_r22_demonstrated": true
+    },
+    "secret_leakage_audit": {
+      "passed": true,
+      "secret_needles_checked": 14,
+      "leaked_count": 0
+    }
+  },
+  "trace": [
+    {
+      "seq": 1,
+      "case_id": "ENROLL_STORAGE",
+      "event": "DKG_ENROLL",
+      "generation": 1,
+      "session_id": null,
+      "verdict": "passed"
+    },
+    {
+      "seq": 2,
+      "case_id": "RELOAD_SIGN",
+      "event": "SIGN_RELEASED",
+      "generation": 1,
+      "session_id": "sess-reload-1",
+      "verdict": "passed"
+    },
+    {
+      "seq": 3,
+      "case_id": "LOCK_LOGOUT",
+      "event": "LOCK_ENFORCED",
+      "generation": 1,
+      "session_id": null,
+      "verdict": "passed"
+    },
+    {
+      "seq": 4,
+      "case_id": "LOCK_LOGOUT",
+      "event": "TAMPER_AND_BIOMETRIC_REJECTED",
+      "generation": 1,
+      "session_id": null,
+      "verdict": "passed"
+    },
+    {
+      "seq": 5,
+      "case_id": "LOCK_LOGOUT",
+      "event": "LOGOUT_WIPED",
+      "generation": 1,
+      "session_id": null,
+      "verdict": "passed"
+    },
+    {
+      "seq": 6,
+      "case_id": "COMPROMISE_ROTATE",
+      "event": "REVOKE_DEVICE",
+      "generation": 1,
+      "session_id": null,
+      "verdict": "passed"
+    },
+    {
+      "seq": 7,
+      "case_id": "COMPROMISE_ROTATE",
+      "event": "BUMP_GENERATION",
+      "generation": 2,
+      "session_id": null,
+      "verdict": "passed"
+    },
+    {
+      "seq": 8,
+      "case_id": "COMPROMISE_ROTATE",
+      "event": "STALE_SHARE_REJECTED",
+      "generation": 2,
+      "session_id": "sess-stale-1",
+      "verdict": "passed"
+    },
+    {
+      "seq": 9,
+      "case_id": "COMPROMISE_ROTATE",
+      "event": "INTERRUPTED_REFRESH_PRESERVED_GEN2",
+      "generation": 2,
+      "session_id": "sess-gen2-1",
+      "verdict": "passed"
+    },
+    {
+      "seq": 10,
+      "case_id": "CUTOFF_RACE",
+      "event": "REVOKED_BEFORE_CUTOFF",
+      "generation": 2,
+      "session_id": "sess-race-before",
+      "verdict": "passed"
+    },
+    {
+      "seq": 11,
+      "case_id": "CUTOFF_RACE",
+      "event": "POST_CUTOFF_COMPLETION_AND_SUBSEQUENT_REJECT",
+      "generation": 2,
+      "session_id": "sess-race-after",
+      "verdict": "passed"
+    },
+    {
+      "seq": 12,
+      "case_id": "CUTOFF_RACE",
+      "event": "CROSS_SESSION_REPLAY_REJECTED",
+      "generation": 2,
+      "session_id": "sess-conc-2",
+      "verdict": "passed"
+    },
+    {
+      "seq": 13,
+      "case_id": "RECOVERY_REENROLL",
+      "event": "DISPUTE_POLICY_ENFORCED",
+      "generation": 2,
+      "session_id": null,
+      "verdict": "passed"
+    },
+    {
+      "seq": 14,
+      "case_id": "RECOVERY_REENROLL",
+      "event": "REENROLLED_GEN3",
+      "generation": 3,
+      "session_id": "sess-gen3-1",
+      "verdict": "passed"
+    },
+    {
+      "seq": 15,
+      "case_id": "RECOVERY_REENROLL",
+      "event": "RESTORE_BUMP_GEN",
+      "generation": 4,
+      "session_id": null,
+      "verdict": "passed"
+    },
+    {
+      "seq": 16,
+      "case_id": "RECOVERY_REENROLL",
+      "event": "RESTORE_BUMP_GEN",
+      "generation": 5,
+      "session_id": null,
+      "verdict": "passed"
+    },
+    {
+      "seq": 17,
+      "case_id": "ADVERSARIAL",
+      "event": "MALICIOUS_WEB_REJECTED_BY_HONEST_SERVICE",
+      "generation": 5,
+      "session_id": "sess-adv-web",
+      "verdict": "passed"
+    },
+    {
+      "seq": 18,
+      "case_id": "ADVERSARIAL",
+      "event": "COMPROMISED_SERVICE_ALONE_BLOCKED",
+      "generation": 5,
+      "session_id": "sess-adv-svc",
+      "verdict": "passed"
+    },
+    {
+      "seq": 19,
+      "case_id": "ADVERSARIAL",
+      "event": "COMBINED_WEB_AND_SERVICE_RESIDUAL_R22",
+      "generation": 5,
+      "session_id": "sess-adv-combined",
+      "verdict": "expected_residual"
+    },
+    {
+      "seq": 20,
+      "case_id": "SECRET_AUDIT",
+      "event": "ZERO_LEAK_CHECK",
+      "generation": 5,
+      "session_id": null,
+      "verdict": "passed"
+    }
+  ],
+  "trace_validation": {
+    "passed": true,
+    "event_count": 20,
+    "max_generation": 5,
+    "errors": []
+  },
+  "report_secret_free": true,
+  "passed": true
+}

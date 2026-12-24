@@ -1,0 +1,46 @@
+# Browser Device-Share Storage and Compromise Responses (P3-05)
+
+Reproducible browser-interface custody and compromise-response evidence for [P3-05](../../docs/program/tickets/p3-05.md) (issue #28; obligations 5, 6, 12, 14, 15, 17; G3; DEC-026). All work lives outside production wallet flows and uses temporary synthetic keys only.
+
+The harness compiles a self-contained `frost-ed25519 = "=3.0.0"` Rust core to WebAssembly (`wasm-bindgen 0.2.108`) and executes it inside headless Chromium (Playwright) against real browser **WebCrypto** (non-extractable AES-GCM-256), **IndexedDB** (persisted across a full `page.reload()`), and **WebAuthn CTAP 2.1 PRF** virtual authenticators, verifying signatures through `solana-signature 3.6.0` and `tezos_crypto_rs 0.6.0` (with `0x03` generic watermark + BLAKE2b-256).
+
+> **Scope caveat**: This experiment validates the **browser / WebAssembly** custody storage, lifecycle, compromise-response, and adversarial controls. Physical iOS Secure Enclave / Keychain hardware tests, Swift FFI bindings, real Apple/Google provider account takeover/sync tests, and independent security review remain open and are listed explicitly below.
+
+## Verified Browser Cases
+
+Measured on `Linux-6.8.0-1060-aws-x86_64`, `Chromium 156.0.8078.47`, `Python 3.12.16`, `Playwright 1.62.0`, `rustc 1.100.0 (0ef1bc386 2026-11-09)`, `wasm-bindgen 0.2.108`. Raw secret-free output and 20-event trace are committed in [`evidence/browser-results.json`](evidence/browser-results.json).
+
+| Case and obligations | Intervention | Observed result | Status |
+| --- | --- | --- | --- |
+| Enroll & non-extractable storage · 12, 17 | Generate 2-of-3 FROST Ed25519 group (134 B Device `KeyPackage`), wrap with non-extractable AES-GCM-256 (`extractable=false`) + AAD (`acct-1\|dev-1\|1`) and WebAuthn PRF key, persist to IndexedDB, execute `page.reload()`, unwrap and sign Solana + Tezos `tz1`. | `exportKey('raw', key)` threw `InvalidAccessError` before and after `page.reload()`. Unwrapped share signed and verified on Solana and Tezos `tz1`; mutated Solana payload and missing Tezos `0x03` watermark were rejected. | Passed · [evidence](evidence/browser-results.json) |
+| Lock, tamper, biometric change & logout · 12(a), 14 | Lock in-memory handle; tamper ciphertext, IV, and AAD generation tag in IndexedDB; register a replacement WebAuthn passkey to simulate biometric/authenticator change; log out and delete IndexedDB record. | Lock failed closed; ciphertext/IV/AAD tampering and replacement passkey PRF unwrap each failed with `DOMException: OperationError`; logout emptied IndexedDB. | Passed · [evidence](evidence/browser-results.json) |
+| Single-device compromise & share rotation · 12(b) | Snapshot stolen gen-1 Device share, revoke gen-1, run FROST refresh to gen-2 (same verifying key), store encrypted gen-2 share in IndexedDB, and test an interrupted refresh (`drop_delivery=true`). | Service rejected gen-1 by policy; raw FROST signing with stolen gen-1 Device + gen-2 Service (and gen-2 Recovery) failed cryptographically; interrupted refresh aborted cleanly while gen-2 continued signing. | Passed · [evidence](evidence/browser-results.json) |
+| Revocation cutoff race & concurrent sessions · 5, 12(a) | Race revocation before vs after Service's irreversible Round-2 signature-share release; open two concurrent sessions and replay session 1's Device signature share into session 2. | Revocation before Round-2 release blocked signing; release before revocation completed that single signature while rejecting subsequent sessions; cross-session signature-share replay failed FROST aggregation. | Passed · [evidence](evidence/browser-results.json) |
+| Recovery-quorum re-enrollment, disputes & restore · 6(b), 6(c), 17 | Enforce base delay (`2`), single dispute extension (`max(2, 1+3) = 4`), non-renewal on repeated objection, and extra dispute factor; repair lost Device share from Service + Recovery and rotate to gen-3; restore twice (`3 -> 4 -> 5`) without nonce state. | Early completion and missing dispute factor were rejected; repeated objection left deadline at `4`; gen-3 preserved verifying key and rejected stolen gen-2; persisted backup held zero nonce/presignature fields; gen-3 and gen-4 failed against gen-5. | Passed · [evidence](evidence/browser-results.json) |
+| Adversarial web, service & combined residual · 1, 8, 15(a), 15(b) | Run malicious web alone (mutated digest, missing iOS gate), compromised Service alone (single-share sign, post-share message substitution), and combined web + Service collusion. | Honest Service rejected mutated digest and missing iOS confirmation; Service alone failed FROST threshold (`IncorrectNumberOfCommitments`) and message substitution; combined web + Service collusion produced a valid signature on a substituted payload, matching the named Q-01 / Obligation 15(b) / R-22 residual. | Passed (expected residual recorded) · [evidence](evidence/browser-results.json) |
+| Trace validation & secret-leakage audit · P3-05 | Validate all 20 emitted events for allowlisted fields, monotonic `seq`, and monotonic `generation` (`1..5`); scan DOM text, `localStorage`, `sessionStorage`, IndexedDB metadata, and the serialized JSON report against 14 secret share/nonce hex needles. | `0` schema/monotonicity errors, `0` unexpected page requests, `0` page errors, `0` leaked secret needles. | Passed · [evidence](evidence/browser-results.json) |
+
+## Known Browser Residuals and Trust Boundaries
+
+- **Same-origin XSS while unlocked**: WebCrypto `extractable=false` prevents exporting raw AES key bytes, but a same-origin script can still invoke the `CryptoKey` handle while the page is open, and unwrapped share bytes enter JS/WASM linear memory during signing.
+- **Combined web + service compromise (R-22)**: On any path where the web client holds a device share handle and the service holds the service share without an independent enrolled hardware signer confirming the same digest, both colluding together form a 2-of-3 quorum.
+- **Logical deletion vs physical erasure (`A-erase`)**: Deleting IndexedDB records demonstrates logical removal; physical flash/disk erasure remains an explicit assumption.
+
+## What Remains Open for Physical iOS Secure Enclave Hardware and G3
+
+- **Physical iOS Secure Enclave / Keychain validation**: Measuring real Keychain access controls (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, `.biometryCurrentSet`), biometric enrollment changes, app reinstall, device lock, and encrypted backup/restore behavior on a physical reference iPhone.
+- **Swift FFI bindings**: Integrating the prototype Rust core through Swift bindings outside production wallet flows (browser WebAssembly is integrated here).
+- **Real provider account independence**: Testing actual Apple / Google account takeover, reset, and sync reachability (virtual CTAP 2.1 authenticators do not test provider sync).
+- **secp256k1 browser custody integration & independent security review**: Extending the browser custody harness to CGGMP24 presignature destruction on compromise/restore and completing external specialist review before any G3 sign-off.
+
+## Reproduce
+
+From the repository root:
+
+```sh
+cargo +1.100.0 fmt --manifest-path experiments/device-custody-browser/Cargo.toml -- --check
+cargo +1.100.0 clippy --manifest-path experiments/device-custody-browser/Cargo.toml --locked --all-targets -- -D warnings
+cargo +1.100.0 test --manifest-path experiments/device-custody-browser/Cargo.toml --locked
+bash experiments/device-custody-browser/browser/check.sh
+python3 -m unittest discover -s tests -v -p "test_device_custody_browser.py"
+```

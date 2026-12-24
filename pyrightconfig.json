@@ -14,6 +14,7 @@
     "experiments/token_amounts",
     "experiments/signing_policy",
     "experiments/browser-prf/run.py",
+    "experiments/device-custody-browser/browser/run.py",
     "experiments/ed25519-signing/browser/run.py",
     "experiments/secp256k1-signing/browser/run.py",
     "experiments/secp256k1_presignatures",
