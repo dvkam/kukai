@@ -446,10 +446,12 @@ async function runCustodyPhase2(peer, startSeq) {
       : 'failed'
   );
 
-  // Logout: wipe IndexedDB device share & key
+  // Logout: wipe BOTH WebCrypto-wrapped and PRF-wrapped IndexedDB shares
   await idbOp(db, STORE_DEVICE, 'readwrite', (store) => store.delete('dev-1'));
-  const afterLogout = await idbOp(db, STORE_DEVICE, 'readonly', (store) => store.get('dev-1'));
-  const logoutCleared = afterLogout === undefined;
+  await idbOp(db, STORE_PRF, 'readwrite', (store) => store.delete('dev-1'));
+  const afterLogoutDevice = await idbOp(db, STORE_DEVICE, 'readonly', (store) => store.get('dev-1'));
+  const afterLogoutPrf = await idbOp(db, STORE_PRF, 'readonly', (store) => store.get('dev-1'));
+  const logoutCleared = afterLogoutDevice === undefined && afterLogoutPrf === undefined;
   record('LOCK_LOGOUT', 'LOGOUT_WIPED', 1, null, logoutCleared ? 'passed' : 'failed');
 
   // --- Case 3: Single-device compromise -> revocation, FROST refresh (gen 2), stale-share rejection ---
