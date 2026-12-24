@@ -45,27 +45,30 @@ describe('TezosDomainsService', () => {
   });
 
   it('chunks batches at the reverse-record page limit', async () => {
-    const response = {
-      data: {
-        reverseRecords: {
-          items: []
-        }
-      }
-    };
-    const fetchSpy = spyOn(window, 'fetch').and.resolveTo({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve(response)
-    } as Response);
+    const fetchSpy = spyOn(window, 'fetch').and.callFake((_url: any, init?: RequestInit) => {
+      const query = JSON.parse(init?.body as string).query;
+      const items = (query.match(/tz1TestAddress\d+/g) ?? []).map((address: string) => ({
+        address,
+        domain: { name: `${address}.tez` }
+      }));
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ data: { reverseRecords: { items } } })
+      } as Response);
+    });
     const addresses = Array.from({ length: 51 }, (_, i) => `tz1TestAddress${i}`);
 
-    await service.getDomainFromAddresses(addresses);
+    const result = await service.getDomainFromAddresses(addresses);
 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     const bodies = fetchSpy.calls.all().map((call) => JSON.parse(call.args[1].body as string).query);
     expect(bodies.every((query) => query.includes('first: 50'))).toBeTrue();
     expect((bodies[0].match(/tz1TestAddress/g) ?? []).length).toBe(50);
     expect((bodies[1].match(/tz1TestAddress/g) ?? []).length).toBe(1);
+    expect(Object.keys(result).length).toBe(51);
+    expect(result.tz1TestAddress0).toBe('tz1TestAddress0.tez');
+    expect(result.tz1TestAddress50).toBe('tz1TestAddress50.tez');
   });
 
   it('rejects every queued lookup when a multi-address batch fails', async () => {
