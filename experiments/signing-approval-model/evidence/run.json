@@ -1,0 +1,33 @@
+{
+  "case_id": "SIGNING_APPROVAL",
+  "date_utc": "2026-12-24",
+  "working_directory": "repository root",
+  "command": "python experiments/signing-approval-model/check.py --logs experiments/signing-approval-model/evidence",
+  "exit_code": 0,
+  "baseline_distinct_states": 6179,
+  "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
+  "python": "3.12.16",
+  "java": "NOTE: Picked up JDK_JAVA_OPTIONS: -XX:+IgnoreUnrecognizedVMOptions -XX:+UnlockDiagnosticVMOptions -XX:-UseBASE64Intrinsics\nopenjdk version \"17.0.21.1\" 2026-11-17\nOpenJDK Runtime Environment (build 17.0.21.1+2-1-22.04.1-Ubuntu)\nOpenJDK 64-Bit Server VM (build 17.0.21.1+2-1-22.04.1-Ubuntu, mixed mode, sharing)",
+  "tlc_jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+  "files": {
+    "allow_replay.txt": "95e8df10d8ad5abd2132bf062e3d90ea714a67fc7379d3eca20698735aa9e746",
+    "baseline.txt": "dd346b105594d353d52359e15294b270f3edd20e94042e72b7ffcded48b927f7",
+    "break_A_client.txt": "8a6e488f5bac630d280e8275c00936f30fda82e4b39dc7bf4324cd64e7448450",
+    "break_A_signer.txt": "c1d64c5a19af6c1b3ed3930682fed808e40ba7b66cc0c6ddf89eecd195a74b77",
+    "ignore_epoch_switch.txt": "d86bcbc7abd403ae85d669930cc7dbdabff3a5c5d40d61268038b30331eee470",
+    "ignore_expiry.txt": "c5de80a9993438dd486550c1a0e9dbeabd6603f70ab60f6aad6943f41679a9fe",
+    "ignore_ios_revocation.txt": "af4a26e2cf12339f7bff81ab29323acde0b89e88a743922fb6009b8c797fb2c0",
+    "ignore_stale_sim.txt": "aa66d0c1ff73863fd7cae3065d0495ef6c3440030a86ae5256a66b0f339cc8a4",
+    "ignore_web_revocation.txt": "1c7b786c5590a39c945efc178ac21dbd78516e7e15ace7204d2553d8fc6429f6",
+    "ios_gated_release_witness.txt": "d2a4ef22414aae6e8c7c62e8a993113bf9314cc9c41ce0151ae7b824eaf3496c",
+    "ordinary_release_witness.txt": "3c5bca33203249fad0b960e6d82b904204bbf7949b17965ddb5d9830e98f7e18",
+    "skip_ios_check.txt": "1c95b991ba6a66e6abc82e23fe1590656a8a59ec0f7989b1efc8ef8592b9129e",
+    "skip_payload_binding.txt": "aee7e7dbd43eeb52480b9644a1e663338ee298740c34ea2d97b1717d61056cc0"
+  },
+  "inputs": {
+    "properties.md": "a8b17818b8fe00eb293fd0038dda29fb9ef04265de72090fbc817342ab25a73a",
+    "SigningApproval.tla": "61afc9d3ddf597597123caa68874345baf36b89fb317ff174177832e5702df66",
+    "SigningApproval.cfg": "628994b1f45bb17c0422e693c954f042df52f061c1f7ded5e1d56a3166eb7158",
+    "check.py": "f30d6eab2e22189389a1bee8810a6f8921066d387142f9053d1bd137bc6c89f1"
+  }
+}

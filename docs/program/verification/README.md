@@ -60,4 +60,4 @@ P2-01 owns these definitions, with `dvkam` accountable.
 
 The [review policy](review-policy.md) defines result status, mutation checks, trace mapping, and change control. The [snapshot check](verify.md) reproduces source coverage and digest integrity.
 
-The [bounded recovery timing model](../../../experiments/recovery-model/README.md) checks the PoC deadline and dispute-factor properties derived from obligations 6(b) and 6(c).
+The [bounded recovery timing model](../../../experiments/recovery-model/README.md) checks the PoC deadline and dispute-factor properties derived from obligations 6(b) and 6(c). The [bounded signing authorization and approval-binding model](../../../experiments/signing-approval-model/README.md) checks the Path S safety invariants derived from obligations 1, 4, 5, 7, 12(a), 15(a), 15(b), and 17, along with recorded-trace conformance against the canonical byte decoder and signing policy engine.
