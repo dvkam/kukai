@@ -998,7 +998,7 @@ class DecoderBypassRegressionTests(unittest.TestCase):
             TezosProtocolCapabilities("p2", chain_id, b"\xb1" * 32, "PsUshuai", tz5_account_enable=True),
         )
         transfer = (b"\x6c", b"\x01\x00\x00" + b"\x22" * 20 + b"\x00")  # 1 mutez, no parameters
-        reveal = (b"\x6b", b"\x00" + b"\x33" * 32)
+        reveal = (b"\x6b", b"\x00" + b"\x33" * 32 + b"\x00")  # no proof
         delegation = (b"\x6e", b"\xff\x00" + b"\x22" * 20)
         for (tag, tail), fee, storage_limit, high in (
             (transfer, 500, 277, False),  # ordinary transfer that creates the recipient's account
