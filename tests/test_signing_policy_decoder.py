@@ -769,7 +769,11 @@ class SigningPolicyDecoderTests(unittest.TestCase):
             decode_tezos_unsigned_op(reveal_hdr + b"\xaa" * 32)
         self.assertEqual(cm_tz5.exception.code, "tezos_reveal_pk_truncated")
 
-        d_tz5 = decode_tezos_unsigned_op(reveal_hdr + b"\xaa" * 1312)
+        with self.assertRaises(DecodeError) as cm_flag:
+            decode_tezos_unsigned_op(reveal_hdr + b"\xaa" * 1312)
+        self.assertEqual(cm_flag.exception.code, "tezos_reveal_proof_flag_truncated")
+
+        d_tz5 = decode_tezos_unsigned_op(reveal_hdr + b"\xaa" * 1312 + b"\x00")
         self.assertEqual(d_tz5.kind, "tezos_reveal")
         self.assertTrue((d_tz5.source or "").startswith("tz5"))
 
