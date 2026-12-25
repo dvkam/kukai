@@ -20,3 +20,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 types/
+
+# recorded evidence stays exactly as it was measured
+/experiments/**/evidence/
