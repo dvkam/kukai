@@ -142,7 +142,7 @@ fn user_quorum_signs_ethereum_and_base_transactions_without_service() {
       .unwrap();
     // Use the raw partial sums rather than Signature::s because combine applies low-s normalization.
     let sigma: Scalar<Secp256k1Curve> = partials.iter().map(|partial| partial.sigma).sum();
-    // 0.7.0 scales the nonce by a public hash of the presignature and message. Undo that first.
+    // 0.7.0 scales the nonce by a hash of the message and a point that every signer holds. Undo it.
     let sigma = sigma * support::rerandomization_factor(&stored[0], data);
     (data.to_scalar(), Scalar::from(signature.r), sigma)
   });
@@ -150,9 +150,9 @@ fn user_quorum_signs_ethereum_and_base_transactions_without_service() {
   // Each sigma is q * message + q * r * secret, with the same inverted nonce q both times.
   let (first_message, first_r, first_sigma) = first;
   let (second_message, second_r, second_sigma) = second;
-  let reused_inverse_nonce = first_sigma * second_r - second_sigma * first_r;
-  let extracted_secret = (first_message * second_sigma - second_message * first_sigma)
-    * reused_inverse_nonce.invert().unwrap();
+  let denominator = first_sigma * second_r - second_sigma * first_r;
+  let extracted_secret =
+    (first_message * second_sigma - second_message * first_sigma) * denominator.invert().unwrap();
   assert_eq!(
     Point::generator() * extracted_secret,
     shares[0].shared_public_key()

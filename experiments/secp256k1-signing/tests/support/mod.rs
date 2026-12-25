@@ -140,7 +140,7 @@ pub fn restore_presignature(stored: &[u8]) -> Presignature<Secp256k1> {
   Presignature::dangerous_from_wire(serde_json::from_slice(stored).unwrap())
 }
 
-/// Reads the public factor off a copy whose secrets are known: one for the nonce, zero for the key.
+/// Reads the factor, which any signer can compute, off a copy with known secrets: nonce 1 and key 0.
 pub fn rerandomization_factor(
   stored: &[u8],
   data: DataToSign<Secp256k1>,
