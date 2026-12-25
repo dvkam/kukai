@@ -1,6 +1,7 @@
 """Exercise browser device-share storage and compromise responses in headless Chromium."""
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -35,7 +36,7 @@ EXPECTED_TRACE_SPEC: tuple[tuple[str, str, int, str], ...] = (
     ("ENROLL_STORAGE", "DKG_ENROLL", 1, "passed"),
     ("RELOAD_SIGN", "SIGN_RELEASED", 1, "passed"),
     ("LOCK_LOGOUT", "LOCK_ENFORCED", 1, "passed"),
-    ("LOCK_LOGOUT", "TAMPER_AND_BIOMETRIC_REJECTED", 1, "passed"),
+    ("LOCK_LOGOUT", "TAMPER_AND_REPLACEMENT_PASSKEY_REJECTED", 1, "passed"),
     ("LOCK_LOGOUT", "LOGOUT_WIPED", 1, "passed"),
     ("COMPROMISE_ROTATE", "REVOKE_DEVICE", 1, "passed"),
     ("COMPROMISE_ROTATE", "BUMP_GENERATION", 2, "passed"),
@@ -146,10 +147,25 @@ def validate_trace(trace: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def contains_secret(text: str, needle: str) -> bool:
+    """Search for a hex secret as hex, base64 or base64url at any alignment, or a decimal byte list."""
+    if needle.lower() in text.lower():
+        return True
+    raw = bytes.fromhex(needle)
+    if ",".join(map(str, raw)) in "".join(text.split()):
+        return True
+    normalized = text.replace("-", "+").replace("_", "/")
+    for offset in range(3):
+        encoded = base64.b64encode(bytes(offset) + raw).decode("ascii")
+        if encoded[(offset * 8 + 5) // 6 : (offset + len(raw)) * 8 // 6] in normalized:
+            return True
+    return False
+
+
 def check_report_secret_free(report: dict[str, Any], secret_needles: list[str]) -> bool:
-    """Confirm no secret hex needle appears anywhere in the serialized report."""
+    """Confirm no secret appears anywhere in the serialized report."""
     serialized = json.dumps(report, sort_keys=True)
-    return not any(needle and len(needle) >= 16 and needle in serialized for needle in secret_needles)
+    return not any(contains_secret(serialized, needle) for needle in secret_needles)
 
 
 def run(package: dict[str, bytes], chrome: str) -> dict[str, Any]:

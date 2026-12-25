@@ -3,10 +3,10 @@
 use wasm_bindgen::prelude::*;
 
 use super::{
-    aggregate_two_signature_shares, dkg_serialized, from_hex, refresh_serialized,
-    repair_device_share, round1_commit_pair, round2_sign_single, sign_single_share_must_fail,
-    sign_two_shares, tezos_digest, to_hex, verify_solana_signature, verify_tezos_signature,
-    SerializedGroup,
+    aggregate_two_signature_shares, build_signing_package, dkg_serialized, from_hex,
+    refresh_serialized, repair_device_share, round1_commit_pair, round1_commit_single,
+    round2_sign_single, sign_single_share_must_fail, sign_two_shares, tezos_digest, to_hex,
+    verify_solana_signature, verify_tezos_signature, SerializedGroup,
 };
 
 fn group_to_json(group: &SerializedGroup) -> String {
@@ -106,6 +106,30 @@ pub fn round1_commit_pair_json(
     to_hex(&r1.nonces_b),
     to_hex(&r1.signing_package),
   ))
+}
+
+#[wasm_bindgen]
+pub fn round1_commit_single_json(share_hex: &str) -> Result<String, JsValue> {
+    let share = from_hex(share_hex).map_err(to_js_err)?;
+    let (nonces, commitments) = round1_commit_single(&share).map_err(to_js_err)?;
+    Ok(format!(
+        "{{\"nonces\":\"{}\",\"commitments\":\"{}\"}}",
+        to_hex(&nonces),
+        to_hex(&commitments),
+    ))
+}
+
+#[wasm_bindgen]
+pub fn build_signing_package_hex(
+    device_commitments_hex: &str,
+    service_commitments_hex: &str,
+    message_hex: &str,
+) -> Result<String, JsValue> {
+    let device = from_hex(device_commitments_hex).map_err(to_js_err)?;
+    let service = from_hex(service_commitments_hex).map_err(to_js_err)?;
+    let message = from_hex(message_hex).map_err(to_js_err)?;
+    let package = build_signing_package(&device, &service, &message).map_err(to_js_err)?;
+    Ok(to_hex(&package))
 }
 
 #[wasm_bindgen]

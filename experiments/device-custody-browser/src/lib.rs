@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use blake2::{digest::consts::U32, Blake2b, Digest};
 use frost::keys::{KeyPackage, PublicKeyPackage};
-use frost::round1::SigningNonces;
+use frost::round1::{SigningCommitments, SigningNonces};
 use frost::round2::SignatureShare;
 use frost::{Identifier, SigningPackage};
 use frost_ed25519 as frost;
@@ -296,6 +296,38 @@ pub fn round1_commit_pair(
             .serialize()
             .map_err(|err| format!("serialize signing package: {err}"))?,
     })
+}
+
+/// One participant's Round-1 output as `(nonces, commitments)`. The nonces stay with that participant.
+pub fn round1_commit_single(share_bytes: &[u8]) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let share = KeyPackage::deserialize(share_bytes).map_err(|err| format!("share: {err}"))?;
+    let (nonces, commitments) = frost::round1::commit(share.signing_share(), &mut OsRng);
+    Ok((
+        nonces
+            .serialize()
+            .map_err(|err| format!("serialize nonces: {err}"))?,
+        commitments
+            .serialize()
+            .map_err(|err| format!("serialize commitments: {err}"))?,
+    ))
+}
+
+/// Build the Device + Service signing package for `message`.
+pub fn build_signing_package(
+    device_commitments: &[u8],
+    service_commitments: &[u8],
+    message: &[u8],
+) -> Result<Vec<u8>, String> {
+    let device = SigningCommitments::deserialize(device_commitments)
+        .map_err(|err| format!("device commitments: {err}"))?;
+    let service = SigningCommitments::deserialize(service_commitments)
+        .map_err(|err| format!("service commitments: {err}"))?;
+    SigningPackage::new(
+        BTreeMap::from([(id(DEVICE)?, device), (id(SERVICE)?, service)]),
+        message,
+    )
+    .serialize()
+    .map_err(|err| format!("serialize signing package: {err}"))
 }
 
 fn identifier_to_u16(identifier: Identifier) -> Result<u16, String> {

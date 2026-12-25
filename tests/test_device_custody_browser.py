@@ -1,4 +1,6 @@
+import base64
 import copy
+import hashlib
 import importlib.util
 import json
 import unittest
@@ -26,8 +28,31 @@ class DeviceCustodyBrowserTests(unittest.TestCase):
         self.assertFalse(self.evidence["phase1"]["webcrypto_extractable"])
         self.assertEqual(self.evidence["phase1"]["webcrypto_export_error"], "InvalidAccessError")
         self.assertEqual(self.evidence["cases"]["secret_leakage_audit"]["leaked_count"], 0)
-        self.assertEqual(self.evidence["cases"]["secret_leakage_audit"]["secret_needles_checked"], 19)
-        self.assertEqual(self.evidence["report_secret_needles_checked"], 19)
+        self.assertGreater(self.evidence["cases"]["secret_leakage_audit"]["planted_leaks_detected"], 0)
+        self.assertEqual(
+            self.evidence["cases"]["secret_leakage_audit"]["secret_needles_checked"],
+            self.evidence["report_secret_needles_checked"],
+        )
+        self.assertEqual(
+            set(self.evidence["cases"]),
+            {
+                "reload_unwrap_and_sign",
+                "lock_logout_tamper_and_replacement_passkey",
+                "single_device_compromise_and_rotation",
+                "revocation_cutoff_race_and_concurrency",
+                "recovery_quorum_reenrollment_and_restore",
+                "adversarial_malicious_web_and_compromised_service",
+                "secret_leakage_audit",
+            },
+        )
+        for name, case in self.evidence["cases"].items():
+            for field, value in case.items():
+                self.assertIsNot(value, False, f"{name}.{field}")
+        self.assertEqual(
+            self.evidence["harness_sha256"],
+            hashlib.sha256(runner.HARNESS.read_bytes()).hexdigest(),
+            "Record the evidence again after a harness change",
+        )
 
         validation = runner.validate_trace(self.evidence["trace"])
         self.assertTrue(validation["passed"], validation["errors"])
@@ -85,3 +110,12 @@ class DeviceCustodyBrowserTests(unittest.TestCase):
         leaked = copy.deepcopy(self.evidence)
         leaked["phase1"]["verifying_key_prefix"] = needle
         self.assertFalse(runner.check_report_secret_free(leaked, [needle]))
+        raw = bytes.fromhex(needle)
+        for encoded in (
+            needle.upper(),
+            *(base64.b64encode(b"x" * pad + raw).decode() for pad in range(3)),
+            base64.urlsafe_b64encode(raw).decode(),
+            list(raw),
+        ):
+            leaked["phase1"]["verifying_key_prefix"] = encoded
+            self.assertFalse(runner.check_report_secret_free(leaked, [needle]), encoded)

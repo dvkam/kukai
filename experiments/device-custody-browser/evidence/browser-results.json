@@ -1,14 +1,14 @@
 {
-  "chromium": "156.0.8078.47",
-  "python": "3.12.16",
+  "chromium": "160.0.8195.19",
+  "python": "3.14.4",
   "playwright": "1.62.0",
-  "platform": "Linux-6.8.0-1060-aws-x86_64-with-glibc2.35",
+  "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
   "arch": "x86_64",
   "package_sha256": {
-    "custody.js": "79977066b4416e4ff4a245ca5ff34cfe9c6f699bd499a4a85a76526fba80a644",
-    "custody_bg.wasm": "c7ecec28718d9dccc40f0c4c5ed2c1137e40a181e01541f3377e91bb4bb6b898"
+    "custody.js": "e5eded97f2eb7ffbd6a2ec0e06ff2bbceab5fc6dbd8da60ac141ace1b2dc75c8",
+    "custody_bg.wasm": "4efc6335e6a5763c5099aaa22e0ae91ef663eff223f3355906b98bd99093bd8e"
   },
-  "harness_sha256": "5c3e85417ea3b7da34e0cc71a615e112ff7e70250549c22c772335e5f04381c3",
+  "harness_sha256": "3c9a06ed393faf2566431ee408f8e39444b52adba67b61c52fa7504a74d0025d",
   "unexpected_page_requests": 0,
   "page_errors": 0,
   "phase1": {
@@ -17,7 +17,7 @@
     "webcrypto_extractable": false,
     "webcrypto_export_error": "InvalidAccessError",
     "prf_extractable": false,
-    "verifying_key_prefix": "1f8a79a9da29035f"
+    "verifying_key_prefix": "b45f92df98804459"
   },
   "cases": {
     "reload_unwrap_and_sign": {
@@ -29,18 +29,24 @@
       "tezos_tz1_verified": true,
       "tezos_missing_watermark_rejected": true
     },
-    "lock_logout_tamper_and_biometric": {
+    "lock_logout_tamper_and_replacement_passkey": {
       "passed": true,
       "lock_rejected": true,
       "tampered_ciphertext_rejected": true,
       "tampered_iv_rejected": true,
       "tampered_aad_rejected": true,
-      "biometric_passkey_change_rejected": true,
+      "replacement_passkey_rejected": true,
+      "other_prf_salt_rejected": true,
+      "residual_first_passkey_still_opens_share": true,
+      "residual_share_readable_from_indexeddb_after_lock": true,
       "logout_cleared_indexeddb": true
     },
     "single_device_compromise_and_rotation": {
       "passed": true,
       "verifying_key_preserved": true,
+      "revoked_gen1_policy_rejected": true,
+      "stolen_share_under_other_device_name_rejected": true,
+      "residual_unerased_old_quorum_still_signs": true,
       "stale_generation_policy_rejected": true,
       "stolen_gen1_with_gen2_service_rejected": true,
       "stolen_gen1_with_gen2_recovery_rejected": true,
@@ -49,14 +55,18 @@
     },
     "revocation_cutoff_race_and_concurrency": {
       "passed": true,
+      "approval_from_before_rotation_rejected": true,
+      "session_from_before_rotation_rejected": true,
       "revoked_before_cutoff_blocked": true,
       "released_before_revoke_completed_single_sig": true,
+      "second_release_rejected": true,
       "post_revoke_new_session_rejected": true,
       "cross_session_replay_rejected": true
     },
     "recovery_quorum_reenrollment_and_restore": {
       "passed": true,
       "early_recovery_rejected": true,
+      "restart_during_dispute_rejected": true,
       "dispute_deadline_after_first_objection": 4,
       "dispute_deadline_after_repeat_objection": 4,
       "missing_dispute_factor_rejected": true,
@@ -66,24 +76,24 @@
       "stolen_gen2_against_gen3_rejected": true,
       "backup_contains_no_ephemeral_nonces": true,
       "storage_persisted_at_gen5": true,
-      "double_restore_generations": [
-        3,
-        4,
-        5
-      ],
+      "double_restore_generations": [3, 4, 5],
       "gen3_and_gen4_rejected_after_gen5": true
     },
     "adversarial_malicious_web_and_compromised_service": {
       "passed": true,
-      "malicious_web_mutated_digest_rejected": true,
+      "approved_payload_signed": true,
+      "used_approval_rejected": true,
+      "malicious_web_unapproved_payload_rejected": true,
       "malicious_web_missing_ios_rejected": true,
+      "ios_confirmed_payload_signed": true,
       "compromised_service_alone_rejected": true,
       "compromised_service_msg_substitution_rejected": true,
       "combined_web_and_service_residual_r22_demonstrated": true
     },
     "secret_leakage_audit": {
       "passed": true,
-      "secret_needles_checked": 19,
+      "planted_leaks_detected": 7,
+      "secret_needles_checked": 71,
       "leaked_count": 0
     }
   },
@@ -115,7 +125,7 @@
     {
       "seq": 4,
       "case_id": "LOCK_LOGOUT",
-      "event": "TAMPER_AND_BIOMETRIC_REJECTED",
+      "event": "TAMPER_AND_REPLACEMENT_PASSKEY_REJECTED",
       "generation": 1,
       "session_id": null,
       "verdict": "passed"
@@ -257,6 +267,6 @@
     "errors": []
   },
   "report_secret_free": true,
-  "report_secret_needles_checked": 19,
+  "report_secret_needles_checked": 71,
   "passed": true
 }

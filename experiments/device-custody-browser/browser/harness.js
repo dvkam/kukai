@@ -163,21 +163,13 @@ function idbOp(db, storeName, mode, fn) {
 /** @param {string} aad @param {Uint8Array} plaintext @param {CryptoKey} key */
 async function wrapShare(aad, plaintext, key) {
   const iv = randomBytes(12);
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: utf8Bytes(aad) },
-    key,
-    plaintext
-  );
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: utf8Bytes(aad) }, key, plaintext);
   return { iv, ciphertext };
 }
 
 /** @param {string} aad @param {Uint8Array} iv @param {ArrayBuffer} ciphertext @param {CryptoKey} key */
 async function unwrapShare(aad, iv, ciphertext, key) {
-  const plain = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv, additionalData: utf8Bytes(aad) },
-    key,
-    ciphertext
-  );
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: utf8Bytes(aad) }, key, ciphertext);
   return new Uint8Array(plain);
 }
 
@@ -253,23 +245,40 @@ function createDeviceHandle(initialShareHex) {
 }
 
 /**
- * Honest service signing gate: enforces active generation, device revocation,
- * approval-digest binding, iOS confirmation, and pre-/post-cutoff Round-2 release.
+ * Honest service signing gate. Approvals are recorded per payload digest, separately from the
+ * signing request. The gate digests the bytes it is asked to sign, creates its own nonces and
+ * signing package, uses up the approval when it opens a session, and releases its Round-2 share at
+ * most once per session. Only the enrolled device of the active generation can open a session.
  * @param {number} initialGen
  * @param {string} initialServiceShareHex
+ * @param {string} initialDeviceId
+ * @param {(noncesHex: string) => void} trackNonces reports nonces so the leak audit can search for them
  */
-function createServiceGate(initialGen, initialServiceShareHex) {
+function createServiceGate(initialGen, initialServiceShareHex, initialDeviceId, trackNonces) {
   let activeGeneration = initialGen;
   let serviceShareHex = initialServiceShareHex;
-  /** @type {Set<string>} */
-  const revokedDevices = new Set();
-  /** @type {Map<string, { deviceId: string, generation: number, approvedDigest: string, requiresIos: boolean, iosConfirmedDigest: string | null, noncesB: string, signingPackage: string, released: boolean }>} */
+  /** @type {string | null} */
+  let enrolledDevice = initialDeviceId;
+  /** @type {Map<string, { requiresIos: boolean, iosConfirmed: boolean }>} */
+  const approvals = new Map();
+  /** @type {Map<string, { deviceId: string, generation: number, signingPackage: string, nonces: string | null }>} */
   const sessions = new Map();
 
   return {
+    /** @param {string} digest @param {boolean} requiresIos */
+    approve(digest, requiresIos) {
+      // A later approval of the same payload must not drop the iOS requirement.
+      const iosAlreadyRequired = approvals.get(digest)?.requiresIos === true;
+      approvals.set(digest, { requiresIos: requiresIos || iosAlreadyRequired, iosConfirmed: false });
+    },
+    /** @param {string} digest */
+    confirmOnIos(digest) {
+      const approval = approvals.get(digest);
+      if (approval) approval.iosConfirmed = true;
+    },
     /** @param {string} deviceId */
     revoke(deviceId) {
-      revokedDevices.add(deviceId);
+      if (deviceId === enrolledDevice) enrolledDevice = null;
     },
     /** @param {number} newGen @param {string} newServiceShareHex @param {string} deviceId */
     advanceGeneration(newGen, newServiceShareHex, deviceId) {
@@ -278,45 +287,47 @@ function createServiceGate(initialGen, initialServiceShareHex) {
       }
       activeGeneration = newGen;
       serviceShareHex = newServiceShareHex;
-      revokedDevices.delete(deviceId);
+      enrolledDevice = deviceId;
+      approvals.clear();
     },
     /**
      * @param {{
      *   sessionId: string,
      *   deviceId: string,
      *   generation: number,
-     *   approvedDigest: string,
-     *   payloadDigest: string,
-     *   requiresIos: boolean,
-     *   iosConfirmedDigest: string | null,
-     *   noncesB: string,
-     *   signingPackage: string
+     *   messageHex: string,
+     *   deviceCommitments: string
      * }} req
      */
     openSession(req) {
-      if (revokedDevices.has(req.deviceId)) {
-        return { ok: false, error: 'DEVICE_REVOKED' };
+      if (req.deviceId !== enrolledDevice) {
+        return { ok: false, error: 'DEVICE_NOT_ENROLLED', signingPackage: null };
       }
       if (req.generation !== activeGeneration) {
-        return { ok: false, error: 'STALE_GENERATION' };
+        return { ok: false, error: 'STALE_GENERATION', signingPackage: null };
       }
-      if (req.payloadDigest !== req.approvedDigest) {
-        return { ok: false, error: 'DIGEST_MISMATCH' };
+      if (sessions.has(req.sessionId)) {
+        return { ok: false, error: 'DUPLICATE_SESSION', signingPackage: null };
       }
-      if (req.requiresIos && req.iosConfirmedDigest !== req.approvedDigest) {
-        return { ok: false, error: 'IOS_CONFIRMATION_REQUIRED' };
+      const digest = payloadDigest(req.messageHex);
+      const approval = approvals.get(digest);
+      if (!approval) {
+        return { ok: false, error: 'PAYLOAD_NOT_APPROVED', signingPackage: null };
       }
+      if (approval.requiresIos && !approval.iosConfirmed) {
+        return { ok: false, error: 'IOS_CONFIRMATION_REQUIRED', signingPackage: null };
+      }
+      const round1 = JSON.parse(wasmCore().round1_commit_single_json(serviceShareHex));
+      trackNonces(round1.nonces);
+      const signingPackage = wasmCore().build_signing_package_hex(req.deviceCommitments, round1.commitments, req.messageHex);
       sessions.set(req.sessionId, {
         deviceId: req.deviceId,
         generation: req.generation,
-        approvedDigest: req.approvedDigest,
-        requiresIos: req.requiresIos,
-        iosConfirmedDigest: req.iosConfirmedDigest,
-        noncesB: req.noncesB,
-        signingPackage: req.signingPackage,
-        released: false
+        signingPackage,
+        nonces: round1.nonces
       });
-      return { ok: true, error: null };
+      approvals.delete(digest);
+      return { ok: true, error: null, signingPackage };
     },
     /** @param {string} sessionId */
     releaseRound2(sessionId) {
@@ -324,18 +335,18 @@ function createServiceGate(initialGen, initialServiceShareHex) {
       if (!sess) {
         return { ok: false, error: 'UNKNOWN_SESSION', sigShareHex: null };
       }
-      if (revokedDevices.has(sess.deviceId)) {
+      if (sess.nonces === null) {
+        return { ok: false, error: 'ALREADY_RELEASED', sigShareHex: null };
+      }
+      if (sess.deviceId !== enrolledDevice) {
         return { ok: false, error: 'REVOKED_BEFORE_CUTOFF', sigShareHex: null };
       }
       if (sess.generation !== activeGeneration) {
         return { ok: false, error: 'STALE_GENERATION', sigShareHex: null };
       }
-      const sigShareHex = wasmCore().round2_sign_single_hex(
-        serviceShareHex,
-        sess.noncesB,
-        sess.signingPackage
-      );
-      sess.released = true;
+      const nonces = sess.nonces;
+      sess.nonces = null;
+      const sigShareHex = wasmCore().round2_sign_single_hex(serviceShareHex, nonces, sess.signingPackage);
       return { ok: true, error: null, sigShareHex };
     }
   };
@@ -355,10 +366,14 @@ function createRecoveryStateMachine(baseDelay, disputeDelay) {
   return {
     /** @param {number} now */
     initiate(now) {
+      if (active) {
+        // A restart would drop the dispute and its extra factor.
+        return { ok: false, error: 'RECOVERY_ALREADY_ACTIVE', deadline, disputed };
+      }
       active = true;
       disputed = false;
       deadline = now + baseDelay;
-      return { ok: true, deadline, disputed };
+      return { ok: true, error: null, deadline, disputed };
     },
     /** @param {number} now */
     object(now) {
@@ -406,12 +421,129 @@ function shareSecretNeedle(keyPkgHex) {
 }
 
 /**
- * Extract 32 bytes (64 hex chars) of secret hiding nonce scalar from serialized SigningNonces.
+ * Both 32-byte secret scalars (hiding and binding) of serialized SigningNonces, after a 5B header.
  * @param {string} noncesHex
- * @returns {string}
+ * @returns {string[]}
  */
-function nonceSecretNeedle(noncesHex) {
-  return noncesHex.slice(10, 74);
+function nonceSecretNeedles(noncesHex) {
+  return [noncesHex.slice(10, 74), noncesHex.slice(74, 138)];
+}
+
+/** BLAKE2b-256 over the bytes to sign. @param {string} messageHex @returns {string} */
+function payloadDigest(messageHex) {
+  return wasmCore().tezos_digest_hex(messageHex);
+}
+
+/**
+ * Run an operation that must fail and require the exact reason, so that a control cannot pass
+ * because of an unrelated error.
+ * @param {string} expected
+ * @param {() => unknown} fn
+ * @returns {boolean}
+ */
+function failsWith(expected, fn) {
+  try {
+    fn();
+  } catch (error) {
+    if (String(error) === expected) return true;
+    throw new Error(`Expected "${expected}", got "${String(error)}"`);
+  }
+  return false;
+}
+
+/** Turn stored values, including binary data, into searchable text. @param {unknown} value @returns {unknown} */
+function searchable(value) {
+  if (value instanceof CryptoKey) return `CryptoKey extractable=${value.extractable}`;
+  if (value instanceof ArrayBuffer) return bytesToHex(new Uint8Array(value));
+  if (value instanceof Uint8Array) return bytesToHex(value);
+  if (Array.isArray(value)) return value.map(searchable);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, searchable(item)]));
+  }
+  return value;
+}
+
+/**
+ * Markup, form values, cookies, Web Storage and every field of all records in the custody database.
+ * @returns {Promise<string>}
+ */
+async function dumpSurfaces() {
+  const db = await openCustodyDb();
+  /** @type {unknown[]} */
+  const idb = [];
+  for (const store of Array.from(db.objectStoreNames)) {
+    idb.push(searchable(await idbOp(db, store, 'readonly', (handle) => handle.getAll())));
+  }
+  db.close();
+  return JSON.stringify({
+    dom: document.documentElement.outerHTML,
+    fields: Array.from(document.querySelectorAll('input, textarea'), (field) =>
+      field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : ''
+    ),
+    cookie: document.cookie,
+    localStorage: Object.entries(localStorage),
+    sessionStorage: Object.entries(sessionStorage),
+    idb
+  });
+}
+
+/**
+ * Search for a secret as hex in either case, as base64 or base64url at any alignment, and as a
+ * decimal byte list.
+ * @param {string} text
+ * @param {string} needleHex
+ * @returns {boolean}
+ */
+function containsSecret(text, needleHex) {
+  if (text.toLowerCase().includes(needleHex)) return true;
+  const bytes = hexToBytes(needleHex);
+  if (text.replace(/\s/g, '').includes(Array.from(bytes).join(','))) return true;
+  const base64 = text.replace(/-/g, '+').replace(/_/g, '/');
+  return [0, 1, 2].some((offset) => {
+    const encoded = btoa('\0'.repeat(offset) + String.fromCharCode(...bytes));
+    const start = Math.ceil((offset * 8) / 6);
+    const end = Math.floor(((offset + bytes.length) * 8) / 6);
+    return base64.includes(encoded.slice(start, end));
+  });
+}
+
+/**
+ * Show that the audit can find a leak: plant a synthetic secret in several surfaces and encodings
+ * and require that each one is found.
+ * @returns {Promise<number>}
+ */
+async function auditSelfTest() {
+  const secret = randomBytes(32);
+  const hex = bytesToHex(secret);
+  const base64 = btoa(String.fromCharCode(1, 2, ...secret));
+  const element = document.createElement('div');
+  element.hidden = true;
+  document.body.append(element);
+  const db = await openCustodyDb();
+  /** @type {Array<[string, () => unknown, () => unknown]>} */
+  const plants = [
+    ['localStorage hex', () => localStorage.setItem('plant', hex), () => localStorage.removeItem('plant')],
+    ['localStorage uppercase hex', () => localStorage.setItem('plant', hex.toUpperCase()), () => localStorage.removeItem('plant')],
+    ['localStorage base64', () => localStorage.setItem('plant', base64), () => localStorage.removeItem('plant')],
+    ['sessionStorage byte list', () => sessionStorage.setItem('plant', JSON.stringify(Array.from(secret))), () => sessionStorage.removeItem('plant')],
+    ['hidden DOM text', () => (element.textContent = hex), () => (element.textContent = '')],
+    ['DOM attribute', () => element.setAttribute('data-plant', hex), () => element.removeAttribute('data-plant')],
+    [
+      'IndexedDB field',
+      () => idbOp(db, STORE_PRF, 'readwrite', (store) => store.put({ deviceId: 'plant', extra: secret })),
+      () => idbOp(db, STORE_PRF, 'readwrite', (store) => store.delete('plant'))
+    ]
+  ];
+  for (const [name, plant, remove] of plants) {
+    await plant();
+    const found = containsSecret(await dumpSurfaces(), hex);
+    await remove();
+    if (!found) throw new Error(`Leak audit missed a planted secret: ${name}`);
+  }
+  element.remove();
+  db.close();
+  if (containsSecret(await dumpSurfaces(), hex)) throw new Error('Planted secret was not removed');
+  return plants.length;
 }
 
 /**
@@ -434,11 +566,7 @@ async function runCustodyPhase1() {
   const gen1 = JSON.parse(core.dkg_group_json());
   const deviceShareBytes = hexToBytes(gen1.device);
 
-  const wrappingKey = await crypto.subtle.generateKey(
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt']
-  );
+  const wrappingKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   const exportError = await assertNonExtractable(wrappingKey);
 
   const aad = 'acct-1|dev-1|1';
@@ -507,7 +635,7 @@ async function runCustodyPhase1() {
 
 /**
  * Phase 2 (after full page.reload()): Verify durable IndexedDB persistence,
- * lock/logout/tamper/biometric controls, compromise revocation & rotation,
+ * lock/logout/tamper/replacement-passkey controls, compromise revocation & rotation,
  * cutoff race, recovery-quorum re-enrollment, adversarial cases, and zero secret leaks.
  * @param {PeerFixture} peer
  * @param {number} startSeq
@@ -524,11 +652,31 @@ async function runCustodyPhase2(peer, startSeq) {
   };
 
   /** @type {string[]} */
-  const secretNeedles = [
-    shareSecretNeedle(peer.serviceHex),
-    shareSecretNeedle(peer.recoveryHex),
-    peer.deviceShareFingerprint
-  ];
+  const secretNeedles = [shareSecretNeedle(peer.serviceHex), shareSecretNeedle(peer.recoveryHex), peer.deviceShareFingerprint];
+  /** @param {string} noncesHex */
+  const trackNonces = (noncesHex) => {
+    secretNeedles.push(...nonceSecretNeedles(noncesHex));
+  };
+  /** Round 1 for both signers in this page. @param {string} shareA @param {string} shareB @param {string} messageHex */
+  const commitPair = (shareA, shareB, messageHex) => {
+    const round1 = JSON.parse(core.round1_commit_pair_json(shareA, shareB, messageHex));
+    trackNonces(round1.nonces_a);
+    trackNonces(round1.nonces_b);
+    return round1;
+  };
+  /** Device Round 1. Only the commitments go to the service. @param {string} shareHex */
+  const commitDevice = (shareHex) => {
+    const round1 = JSON.parse(core.round1_commit_single_json(shareHex));
+    trackNonces(round1.nonces);
+    return round1;
+  };
+  const plantedLeaksDetected = await auditSelfTest();
+  let leakedCount = 0;
+  const auditSurfaces = async () => {
+    const surfaces = await dumpSurfaces();
+    leakedCount += [...new Set(secretNeedles)].filter((needle) => containsSecret(surfaces, needle)).length;
+  };
+  await auditSurfaces();
 
   // --- Case 1: Post-reload IndexedDB unwrap + chain-native Solana & Tezos tz1 sign ---
   const db = await openCustodyDb();
@@ -536,12 +684,7 @@ async function runCustodyPhase2(peer, startSeq) {
   const stored = await idbOp(db, STORE_DEVICE, 'readonly', (store) => store.get('dev-1'));
   if (!stored) throw new Error('Device share record missing from IndexedDB after reload');
   const reloadExportError = await assertNonExtractable(stored.wrappingKey);
-  const unwrappedBytes = await unwrapShare(
-    stored.aad,
-    new Uint8Array(stored.iv),
-    stored.ciphertext,
-    stored.wrappingKey
-  );
+  const unwrappedBytes = await unwrapShare(stored.aad, new Uint8Array(stored.iv), stored.ciphertext, stored.wrappingKey);
   const deviceGen1Hex = bytesToHex(unwrappedBytes);
   if (shareSecretNeedle(deviceGen1Hex) !== peer.deviceShareFingerprint) {
     throw new Error('Reloaded device share fingerprint mismatch');
@@ -552,44 +695,27 @@ async function runCustodyPhase2(peer, startSeq) {
   const prfStored = await idbOp(db, STORE_PRF, 'readonly', (store) => store.get('dev-1'));
   if (!prfStored) throw new Error('PRF share record missing from IndexedDB after reload');
   const prfKeyReload = await derivePrfWrappingKey(prfStored.credentialId, new Uint8Array(prfStored.salt));
-  const prfPlainBytes = await unwrapShare(
-    prfStored.aad,
-    new Uint8Array(prfStored.iv),
-    prfStored.ciphertext,
-    prfKeyReload
-  );
+  const prfPlainBytes = await unwrapShare(prfStored.aad, new Uint8Array(prfStored.iv), prfStored.ciphertext, prfKeyReload);
   const prfRoundtripMatched = bytesToHex(prfPlainBytes) === deviceGen1Hex;
   if (!prfRoundtripMatched) throw new Error('PRF unwrapped share mismatch');
 
   const solMsgHex = bytesToHex(utf8Bytes('P3-05 browser custody: Solana transfer'));
   const solSigHex = core.sign_two_shares_hex(deviceGen1Hex, peer.serviceHex, peer.publicPkgHex, solMsgHex);
   const solValid = core.verify_solana_hex(peer.verifyingKeyHex, solMsgHex, solSigHex);
-  const solMutatedRejected = !core.verify_solana_hex(
-    peer.verifyingKeyHex,
-    bytesToHex(utf8Bytes('P3-05 browser custody: Solana mutated')),
-    solSigHex
-  );
+  const solMutatedRejected = !core.verify_solana_hex(peer.verifyingKeyHex, bytesToHex(utf8Bytes('P3-05 browser custody: Solana mutated')), solSigHex);
 
   const tzWatermarkedHex = '03' + bytesToHex(utf8Bytes('P3-05 browser custody: Tezos tz1 op'));
   const tzDigestHex = core.tezos_digest_hex(tzWatermarkedHex);
   const tzSigHex = core.sign_two_shares_hex(deviceGen1Hex, peer.serviceHex, peer.publicPkgHex, tzDigestHex);
   const tzValid = core.verify_tezos_hex(peer.verifyingKeyHex, tzWatermarkedHex, tzSigHex);
-  const tzNoWatermarkRejected = !core.verify_tezos_hex(
-    peer.verifyingKeyHex,
-    tzWatermarkedHex.slice(2),
-    tzSigHex
-  );
+  const tzNoWatermarkRejected = !core.verify_tezos_hex(peer.verifyingKeyHex, tzWatermarkedHex.slice(2), tzSigHex);
   record('RELOAD_SIGN', 'SIGN_RELEASED', 1, 'sess-reload-1', solValid && tzValid ? 'passed' : 'failed');
 
-  // --- Case 2: Lock, tamper controls, biometric/passkey change, and logout ---
+  // --- Case 2: Lock, tamper controls, replacement passkey, and logout ---
   const deviceHandle = createDeviceHandle(deviceGen1Hex);
   deviceHandle.lock();
-  const lockRound1 = JSON.parse(core.round1_commit_pair_json(deviceGen1Hex, peer.serviceHex, solMsgHex));
-  const lockSignAttempt = deviceHandle.signRound2(
-    'sess-locked-1',
-    lockRound1.signing_package,
-    lockRound1.nonces_a
-  );
+  const lockRound1 = commitPair(deviceGen1Hex, peer.serviceHex, solMsgHex);
+  const lockSignAttempt = deviceHandle.signRound2('sess-locked-1', lockRound1.signing_package, lockRound1.nonces_a);
   const lockRejected = !lockSignAttempt.ok && lockSignAttempt.error === 'LOCKED';
   record('LOCK_LOGOUT', 'LOCK_ENFORCED', 1, null, lockRejected ? 'passed' : 'failed');
 
@@ -613,32 +739,35 @@ async function runCustodyPhase2(peer, startSeq) {
   // Tamper 2: flip an IV byte
   const badIv = new Uint8Array(stored.iv);
   badIv[0] ^= 0xff;
-  const tamperedIvRejected = await rejectsWithOperationError(() =>
-    unwrapShare(stored.aad, badIv, stored.ciphertext, stored.wrappingKey)
-  );
+  const tamperedIvRejected = await rejectsWithOperationError(() => unwrapShare(stored.aad, badIv, stored.ciphertext, stored.wrappingKey));
 
   // Tamper 3: spoof generation in AAD (generation rollback/substitution)
   const tamperedAadRejected = await rejectsWithOperationError(() =>
     unwrapShare('acct-1|dev-1|2', new Uint8Array(stored.iv), stored.ciphertext, stored.wrappingKey)
   );
 
-  // Biometric / passkey replacement: register a second passkey and try unwrapping PRF ciphertext
+  // Replacement passkey: another credential or another salt gives another PRF output. This is not a
+  // change of enrolled biometrics, which needs a physical device.
   const replacementPasskey = await registerPrfPasskey();
-  const replacementPrfKey = await derivePrfWrappingKey(
-    replacementPasskey.rawId,
-    new Uint8Array(prfStored.salt)
-  );
-  const biometricChangeRejected = await rejectsWithOperationError(() =>
+  const replacementPrfKey = await derivePrfWrappingKey(replacementPasskey.rawId, new Uint8Array(prfStored.salt));
+  const replacementPasskeyRejected = await rejectsWithOperationError(() =>
     unwrapShare(prfStored.aad, new Uint8Array(prfStored.iv), prfStored.ciphertext, replacementPrfKey)
   );
+  const otherSaltKey = await derivePrfWrappingKey(prfStored.credentialId, randomBytes(32));
+  const otherSaltRejected = await rejectsWithOperationError(() => unwrapShare(prfStored.aad, new Uint8Array(prfStored.iv), prfStored.ciphertext, otherSaltKey));
+  // Residuals: registering a replacement does not disable the first passkey, and the copy under the
+  // stored CryptoKey opens without any passkey, also after lock().
+  const firstPasskeyKey = await derivePrfWrappingKey(prfStored.credentialId, new Uint8Array(prfStored.salt));
+  const firstPasskeyShare = await unwrapShare(prfStored.aad, new Uint8Array(prfStored.iv), prfStored.ciphertext, firstPasskeyKey);
+  const firstPasskeyStillOpens = bytesToHex(firstPasskeyShare) === deviceGen1Hex;
+  const lockedShare = await unwrapShare(stored.aad, new Uint8Array(stored.iv), stored.ciphertext, stored.wrappingKey);
+  const lockedShareStillReadable = bytesToHex(lockedShare) === deviceGen1Hex;
   record(
     'LOCK_LOGOUT',
-    'TAMPER_AND_BIOMETRIC_REJECTED',
+    'TAMPER_AND_REPLACEMENT_PASSKEY_REJECTED',
     1,
     null,
-    tamperedCipherRejected && tamperedIvRejected && tamperedAadRejected && biometricChangeRejected
-      ? 'passed'
-      : 'failed'
+    tamperedCipherRejected && tamperedIvRejected && tamperedAadRejected && replacementPasskeyRejected && otherSaltRejected ? 'passed' : 'failed'
   );
 
   // Logout: wipe BOTH WebCrypto-wrapped and PRF-wrapped IndexedDB shares
@@ -651,17 +780,31 @@ async function runCustodyPhase2(peer, startSeq) {
 
   // --- Case 3: Single-device compromise -> revocation, FROST refresh (gen 2), stale-share rejection ---
   const stolenGen1DeviceHex = deviceGen1Hex;
-  record('COMPROMISE_ROTATE', 'REVOKE_DEVICE', 1, null, 'passed');
+  const serviceGate = createServiceGate(1, peer.serviceHex, 'dev-1', trackNonces);
+  serviceGate.approve(payloadDigest(solMsgHex), false);
+  serviceGate.revoke('dev-1');
+  const revokedOpenResult = serviceGate.openSession({
+    sessionId: 'sess-revoked-gen1',
+    deviceId: 'dev-1',
+    generation: 1,
+    messageHex: solMsgHex,
+    deviceCommitments: commitDevice(stolenGen1DeviceHex).commitments
+  });
+  const revokedGen1Rejected = revokedOpenResult.error === 'DEVICE_NOT_ENROLLED';
+  // The stolen share must not get in under another device name either.
+  const otherDeviceNameRejected =
+    serviceGate.openSession({
+      sessionId: 'sess-other-device',
+      deviceId: 'dev-other',
+      generation: 1,
+      messageHex: solMsgHex,
+      deviceCommitments: commitDevice(stolenGen1DeviceHex).commitments
+    }).error === 'DEVICE_NOT_ENROLLED';
+  record('COMPROMISE_ROTATE', 'REVOKE_DEVICE', 1, null, revokedGen1Rejected && otherDeviceNameRejected ? 'passed' : 'failed');
 
   /** @type {GroupJson} */
-  const gen2 = JSON.parse(
-    core.refresh_group_json(deviceGen1Hex, peer.serviceHex, peer.recoveryHex, peer.publicPkgHex, false)
-  );
-  secretNeedles.push(
-    shareSecretNeedle(gen2.device),
-    shareSecretNeedle(gen2.service),
-    shareSecretNeedle(gen2.recovery)
-  );
+  const gen2 = JSON.parse(core.refresh_group_json(deviceGen1Hex, peer.serviceHex, peer.recoveryHex, peer.publicPkgHex, false));
+  secretNeedles.push(shareSecretNeedle(gen2.device), shareSecretNeedle(gen2.service), shareSecretNeedle(gen2.recovery));
   const sameKeyAfterRotate = gen2.verifying_key === peer.verifyingKeyHex;
 
   // Store gen-2 encrypted device share in IndexedDB with fresh non-extractable wrapping key
@@ -683,198 +826,144 @@ async function runCustodyPhase2(peer, startSeq) {
   );
   record('COMPROMISE_ROTATE', 'BUMP_GENERATION', 2, null, sameKeyAfterRotate ? 'passed' : 'failed');
 
-  // Policy + cryptographic stale-share rejection via real ServiceSigningGate
-  const serviceGate = createServiceGate(1, peer.serviceHex);
-  serviceGate.revoke('dev-1');
+  // Policy + cryptographic stale-share rejection
   serviceGate.advanceGeneration(2, gen2.service, 'dev-1');
   let activeGeneration = 2;
-  const solDigestHex = bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', utf8Bytes('P3-05 browser custody: Solana transfer'))));
-  const staleR1 = JSON.parse(core.round1_commit_pair_json(stolenGen1DeviceHex, gen2.service, solMsgHex));
   const staleOpenResult = serviceGate.openSession({
     sessionId: 'sess-stale-1',
     deviceId: 'dev-1',
     generation: 1,
-    approvedDigest: solDigestHex,
-    payloadDigest: solDigestHex,
-    requiresIos: false,
-    iosConfirmedDigest: null,
-    noncesB: staleR1.nonces_b,
-    signingPackage: staleR1.signing_package
+    messageHex: solMsgHex,
+    deviceCommitments: commitDevice(stolenGen1DeviceHex).commitments
   });
   const stalePolicyRejected = !staleOpenResult.ok && staleOpenResult.error === 'STALE_GENERATION';
-  let stolenWithGen2ServiceFailed = false;
-  try {
-    core.sign_two_shares_hex(stolenGen1DeviceHex, gen2.service, gen2.public_key_package, solMsgHex);
-  } catch {
-    stolenWithGen2ServiceFailed = true;
-  }
-  let stolenWithGen2RecoveryFailed = false;
-  try {
-    core.sign_two_shares_hex(stolenGen1DeviceHex, gen2.recovery, gen2.public_key_package, solMsgHex);
-  } catch {
-    stolenWithGen2RecoveryFailed = true;
-  }
+  const stolenWithGen2ServiceFailed = failsWith('aggregate: Invalid signature share.', () =>
+    core.sign_two_shares_hex(stolenGen1DeviceHex, gen2.service, gen2.public_key_package, solMsgHex)
+  );
+  const stolenWithGen2RecoveryFailed = failsWith('aggregate: Invalid signature share.', () =>
+    core.sign_two_shares_hex(stolenGen1DeviceHex, gen2.recovery, gen2.public_key_package, solMsgHex)
+  );
   record(
     'COMPROMISE_ROTATE',
     'STALE_SHARE_REJECTED',
     2,
     'sess-stale-1',
-    stalePolicyRejected && stolenWithGen2ServiceFailed && stolenWithGen2RecoveryFailed
-      ? 'passed'
-      : 'failed'
+    stalePolicyRejected && stolenWithGen2ServiceFailed && stolenWithGen2RecoveryFailed ? 'passed' : 'failed'
   );
 
   // Interrupted refresh must abort cleanly without breaking gen-2
-  let interruptedRefreshFailed = false;
-  try {
-    core.refresh_group_json(gen2.device, gen2.service, gen2.recovery, gen2.public_key_package, true);
-  } catch {
-    interruptedRefreshFailed = true;
-  }
+  const interruptedRefreshFailed = failsWith('round3 failed: Incorrect number of packages.', () =>
+    core.refresh_group_json(gen2.device, gen2.service, gen2.recovery, gen2.public_key_package, true)
+  );
+  // Residual: the complete old quorum still signs. Rotation protects only if one old share is erased.
+  const oldQuorumSigHex = core.sign_two_shares_hex(stolenGen1DeviceHex, peer.serviceHex, peer.publicPkgHex, solMsgHex);
+  const oldQuorumStillSigns = core.verify_solana_hex(gen2.verifying_key, solMsgHex, oldQuorumSigHex);
   const gen2SigHex = core.sign_two_shares_hex(gen2.device, gen2.service, gen2.public_key_package, solMsgHex);
   const gen2SignValid = core.verify_solana_hex(gen2.verifying_key, solMsgHex, gen2SigHex);
-  record(
-    'COMPROMISE_ROTATE',
-    'INTERRUPTED_REFRESH_PRESERVED_GEN2',
-    2,
-    'sess-gen2-1',
-    interruptedRefreshFailed && gen2SignValid ? 'passed' : 'failed'
-  );
+  record('COMPROMISE_ROTATE', 'INTERRUPTED_REFRESH_PRESERVED_GEN2', 2, 'sess-gen2-1', interruptedRefreshFailed && gen2SignValid ? 'passed' : 'failed');
 
   // --- Case 4: Revocation vs irreversible release race & concurrent sessions (Obligation 5) ---
+  // The approval from before the revocation and rotation must be gone.
+  const oldApprovalRejected =
+    serviceGate.openSession({
+      sessionId: 'sess-old-approval',
+      deviceId: 'dev-1',
+      generation: 2,
+      messageHex: solMsgHex,
+      deviceCommitments: commitDevice(gen2.device).commitments
+    }).error === 'PAYLOAD_NOT_APPROVED';
+  serviceGate.approve(payloadDigest(solMsgHex), false);
   // 4a: Revocation BEFORE service releases Round-2 share (submitted through ServiceSigningGate)
-  const raceBefore = JSON.parse(core.round1_commit_pair_json(gen2.device, gen2.service, solMsgHex));
-  secretNeedles.push(nonceSecretNeedle(raceBefore.nonces_a), nonceSecretNeedle(raceBefore.nonces_b));
   const openBefore = serviceGate.openSession({
     sessionId: 'sess-race-before',
     deviceId: 'dev-1',
     generation: 2,
-    approvedDigest: solDigestHex,
-    payloadDigest: solDigestHex,
-    requiresIos: false,
-    iosConfirmedDigest: null,
-    noncesB: raceBefore.nonces_b,
-    signingPackage: raceBefore.signing_package
+    messageHex: solMsgHex,
+    deviceCommitments: commitDevice(gen2.device).commitments
   });
   if (!openBefore.ok) throw new Error('Expected pre-revocation session to open');
   serviceGate.revoke('dev-1');
   const releaseBeforeRes = serviceGate.releaseRound2('sess-race-before');
-  const beforeCutoffBlocked =
-    !releaseBeforeRes.ok && releaseBeforeRes.error === 'REVOKED_BEFORE_CUTOFF' && releaseBeforeRes.sigShareHex === null;
-  record(
-    'CUTOFF_RACE',
-    'REVOKED_BEFORE_CUTOFF',
-    2,
-    'sess-race-before',
-    beforeCutoffBlocked ? 'passed' : 'failed'
-  );
+  const beforeCutoffBlocked = !releaseBeforeRes.ok && releaseBeforeRes.error === 'REVOKED_BEFORE_CUTOFF' && releaseBeforeRes.sigShareHex === null;
+  record('CUTOFF_RACE', 'REVOKED_BEFORE_CUTOFF', 2, 'sess-race-before', beforeCutoffBlocked ? 'passed' : 'failed');
 
   // 4b: Revocation AFTER service already released Round-2 share (expected post-cutoff completion)
-  const raceAfter = JSON.parse(core.round1_commit_pair_json(gen2.device, gen2.service, solMsgHex));
-  secretNeedles.push(nonceSecretNeedle(raceAfter.nonces_a), nonceSecretNeedle(raceAfter.nonces_b));
-  const serviceGateAfter = createServiceGate(2, gen2.service);
+  const raceAfter = commitDevice(gen2.device);
+  const serviceGateAfter = createServiceGate(2, gen2.service, 'dev-1', trackNonces);
+  serviceGateAfter.approve(payloadDigest(solMsgHex), false);
   const openAfter = serviceGateAfter.openSession({
     sessionId: 'sess-race-after',
     deviceId: 'dev-1',
     generation: 2,
-    approvedDigest: solDigestHex,
-    payloadDigest: solDigestHex,
-    requiresIos: false,
-    iosConfirmedDigest: null,
-    noncesB: raceAfter.nonces_b,
-    signingPackage: raceAfter.signing_package
+    messageHex: solMsgHex,
+    deviceCommitments: raceAfter.commitments
   });
-  if (!openAfter.ok) throw new Error('Expected sess-race-after to open');
+  if (!openAfter.ok || openAfter.signingPackage === null) throw new Error('Expected sess-race-after to open');
   const releaseAfterRes = serviceGateAfter.releaseRound2('sess-race-after');
   if (!releaseAfterRes.ok || !releaseAfterRes.sigShareHex) {
     throw new Error('Expected Round-2 share release before revocation');
   }
+  const secondReleaseRejected = serviceGateAfter.releaseRound2('sess-race-after').error === 'ALREADY_RELEASED';
   // Revocation arrives AFTER service's irreversible Round-2 share release
   serviceGateAfter.revoke('dev-1');
-  const devShareAfter = core.round2_sign_single_hex(
-    gen2.device,
-    raceAfter.nonces_a,
-    raceAfter.signing_package
-  );
-  const postCutoffSig = core.aggregate_two_shares_hex(
-    raceAfter.id_a,
-    devShareAfter,
-    raceAfter.id_b,
-    releaseAfterRes.sigShareHex,
-    raceAfter.signing_package,
-    gen2.public_key_package
-  );
+  const devShareAfter = core.round2_sign_single_hex(gen2.device, raceAfter.nonces, openAfter.signingPackage);
+  const postCutoffSig = core.aggregate_two_shares_hex(1, devShareAfter, 2, releaseAfterRes.sigShareHex, openAfter.signingPackage, gen2.public_key_package);
   const postCutoffValid = core.verify_solana_hex(gen2.verifying_key, solMsgHex, postCutoffSig);
   // Attempt a brand-new signing session after revocation through ServiceSigningGate
   const postRevokeOpenRes = serviceGateAfter.openSession({
     sessionId: 'sess-post-revoke',
     deviceId: 'dev-1',
     generation: 2,
-    approvedDigest: solDigestHex,
-    payloadDigest: solDigestHex,
-    requiresIos: false,
-    iosConfirmedDigest: null,
-    noncesB: raceAfter.nonces_b,
-    signingPackage: raceAfter.signing_package
+    messageHex: solMsgHex,
+    deviceCommitments: commitDevice(gen2.device).commitments
   });
-  const postRevokeNewSessionRejected = !postRevokeOpenRes.ok && postRevokeOpenRes.error === 'DEVICE_REVOKED';
+  const postRevokeNewSessionRejected = !postRevokeOpenRes.ok && postRevokeOpenRes.error === 'DEVICE_NOT_ENROLLED';
   record(
     'CUTOFF_RACE',
     'POST_CUTOFF_COMPLETION_AND_SUBSEQUENT_REJECT',
     2,
     'sess-race-after',
-    postCutoffValid && postRevokeNewSessionRejected ? 'passed' : 'failed'
+    postCutoffValid && secondReleaseRejected && postRevokeNewSessionRejected ? 'passed' : 'failed'
   );
 
+  // A session opened before a rotation must not be released after it, even for the re-enrolled device.
+  const rotationGate = createServiceGate(1, peer.serviceHex, 'dev-1', trackNonces);
+  rotationGate.approve(payloadDigest(solMsgHex), false);
+  const openBeforeRotation = rotationGate.openSession({
+    sessionId: 'sess-before-rotation',
+    deviceId: 'dev-1',
+    generation: 1,
+    messageHex: solMsgHex,
+    deviceCommitments: commitDevice(gen2.device).commitments
+  });
+  rotationGate.advanceGeneration(2, gen2.service, 'dev-1');
+  const sessionFromBeforeRotationRejected = openBeforeRotation.ok && rotationGate.releaseRound2('sess-before-rotation').error === 'STALE_GENERATION';
+
   // 4c: Concurrent sessions + cross-session signature share replay
-  const conc1 = JSON.parse(core.round1_commit_pair_json(gen2.device, gen2.service, solMsgHex));
-  const conc2 = JSON.parse(core.round1_commit_pair_json(gen2.device, gen2.service, solMsgHex));
+  const conc1 = commitPair(gen2.device, gen2.service, solMsgHex);
+  const conc2 = commitPair(gen2.device, gen2.service, solMsgHex);
   const c1DevSig = core.round2_sign_single_hex(gen2.device, conc1.nonces_a, conc1.signing_package);
   const c2SvcSig = core.round2_sign_single_hex(gen2.service, conc2.nonces_b, conc2.signing_package);
-  let crossSessionReplayFailed = false;
-  try {
-    core.aggregate_two_shares_hex(
-      conc2.id_a,
-      c1DevSig,
-      conc2.id_b,
-      c2SvcSig,
-      conc2.signing_package,
-      gen2.public_key_package
-    );
-  } catch {
-    crossSessionReplayFailed = true;
-  }
-  record(
-    'CUTOFF_RACE',
-    'CROSS_SESSION_REPLAY_REJECTED',
-    2,
-    'sess-conc-2',
-    crossSessionReplayFailed ? 'passed' : 'failed'
+  const crossSessionReplayFailed = failsWith('aggregate: Invalid signature share.', () =>
+    core.aggregate_two_shares_hex(conc2.id_a, c1DevSig, conc2.id_b, c2SvcSig, conc2.signing_package, gen2.public_key_package)
   );
+  record('CUTOFF_RACE', 'CROSS_SESSION_REPLAY_REJECTED', 2, 'sess-conc-2', crossSessionReplayFailed ? 'passed' : 'failed');
 
   // --- Case 5: Recovery delay, repeated objections, recovery-quorum re-enrollment, restore without nonces ---
   const recoverySm = createRecoveryStateMachine(2, 3);
   recoverySm.initiate(0);
   const performGen3Repair = () => {
-    const repaired = core.repair_device_share_hex(
-      gen2.service,
-      gen2.recovery,
-      gen2.public_key_package
-    );
-    return /** @type {GroupJson} */ (
-      JSON.parse(
-        core.refresh_group_json(repaired, gen2.service, gen2.recovery, gen2.public_key_package, false)
-      )
-    );
+    const repaired = core.repair_device_share_hex(gen2.service, gen2.recovery, gen2.public_key_package);
+    return /** @type {GroupJson} */ (JSON.parse(core.refresh_group_json(repaired, gen2.service, gen2.recovery, gen2.public_key_package, false)));
   };
 
   const earlyRes = recoverySm.complete(1, false, performGen3Repair);
-  const earlyAttemptAtT1Rejected =
-    !earlyRes.ok && earlyRes.error === 'RECOVERY_DELAY_ACTIVE' && earlyRes.group === null;
+  const earlyAttemptAtT1Rejected = !earlyRes.ok && earlyRes.error === 'RECOVERY_DELAY_ACTIVE' && earlyRes.group === null;
 
   // First objection at t=1 extends deadline to max(2, 1 + 3) = 4
   const firstObj = recoverySm.object(1);
   const deadlineAfterFirstObjection = firstObj.deadline;
+  const restartRejected = recoverySm.initiate(1).error === 'RECOVERY_ALREADY_ACTIVE';
 
   // Second objection at t=3 submitted to RecoveryStateMachine must NOT move deadline
   const secondObj = recoverySm.object(3);
@@ -882,14 +971,10 @@ async function runCustodyPhase2(peer, startSeq) {
   const deadlineAfterSecondObjection = secondObj.deadline;
 
   const preDisputeRes = recoverySm.complete(3, true, performGen3Repair);
-  const preDisputeDeadlineRejected =
-    !preDisputeRes.ok && preDisputeRes.error === 'RECOVERY_DELAY_ACTIVE' && preDisputeRes.group === null;
+  const preDisputeDeadlineRejected = !preDisputeRes.ok && preDisputeRes.error === 'RECOVERY_DELAY_ACTIVE' && preDisputeRes.group === null;
 
   const missingFactorRes = recoverySm.complete(4, false, performGen3Repair);
-  const missingExtraFactorRejected =
-    !missingFactorRes.ok &&
-    missingFactorRes.error === 'MISSING_DISPUTE_FACTOR' &&
-    missingFactorRes.group === null;
+  const missingExtraFactorRejected = !missingFactorRes.ok && missingFactorRes.error === 'MISSING_DISPUTE_FACTOR' && missingFactorRes.group === null;
 
   // Lost device gen-2 wiped; recovery completion gated on RecoveryStateMachine at t=4 with extra factor
   await idbOp(db, STORE_DEVICE, 'readwrite', (store) => store.delete('dev-1'));
@@ -904,6 +989,7 @@ async function runCustodyPhase2(peer, startSeq) {
     2,
     null,
     earlyAttemptAtT1Rejected &&
+      restartRejected &&
       deadlineAfterFirstObjection === 4 &&
       deadlineAfterSecondObjection === 4 &&
       repeatedObjectionAttempted &&
@@ -915,11 +1001,7 @@ async function runCustodyPhase2(peer, startSeq) {
   );
 
   const gen3 = completeRes.group;
-  secretNeedles.push(
-    shareSecretNeedle(gen3.device),
-    shareSecretNeedle(gen3.service),
-    shareSecretNeedle(gen3.recovery)
-  );
+  secretNeedles.push(shareSecretNeedle(gen3.device), shareSecretNeedle(gen3.service), shareSecretNeedle(gen3.recovery));
   activeGeneration = 3;
 
   const gen3Key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
@@ -945,33 +1027,24 @@ async function runCustodyPhase2(peer, startSeq) {
   const gen3TzSig = core.sign_two_shares_hex(gen3.device, gen3.service, gen3.public_key_package, tzDigestHex);
   const gen3TzValid = core.verify_tezos_hex(gen3.verifying_key, tzWatermarkedHex, gen3TzSig);
 
-  let stolenGen2AgainstGen3Failed = false;
-  try {
-    core.sign_two_shares_hex(gen2.device, gen3.service, gen3.public_key_package, solMsgHex);
-  } catch {
-    stolenGen2AgainstGen3Failed = true;
-  }
+  const stolenGen2AgainstGen3Failed = failsWith('aggregate: Invalid signature share.', () =>
+    core.sign_two_shares_hex(gen2.device, gen3.service, gen3.public_key_package, solMsgHex)
+  );
   record(
     'RECOVERY_REENROLL',
     'REENROLLED_GEN3',
     3,
     'sess-gen3-1',
-    gen3KeyPreserved && gen3SolValid && gen3TzValid && stolenGen2AgainstGen3Failed
-      ? 'passed'
-      : 'failed'
+    gen3KeyPreserved && gen3SolValid && gen3TzValid && stolenGen2AgainstGen3Failed ? 'passed' : 'failed'
   );
 
   // Restore backup twice: actually decrypt saved IndexedDB backup record, rotate generation (3 -> 4 -> 5),
   // persist each new generation back to IndexedDB, and verify zero ephemeral nonce state.
   /** @type {DeviceShareRecord | undefined} */
-  const backupSnapshotGen3 = await idbOp(db, STORE_DEVICE, 'readonly', (store) =>
-    store.get('dev-replacement')
-  );
+  const backupSnapshotGen3 = await idbOp(db, STORE_DEVICE, 'readonly', (store) => store.get('dev-replacement'));
   const backupContainsNoNonces =
     backupSnapshotGen3 !== undefined &&
-    !('nonces' in backupSnapshotGen3) &&
-    !('presignature' in backupSnapshotGen3) &&
-    !('sessionId' in backupSnapshotGen3);
+    Object.keys(backupSnapshotGen3).sort().join() === 'aad,accountId,ciphertext,deviceId,generation,iv,verifyingKeyHex,wrappingKey';
   if (!backupSnapshotGen3) {
     throw new Error('Expected gen-3 IndexedDB backup record before restore');
   }
@@ -979,28 +1052,11 @@ async function runCustodyPhase2(peer, startSeq) {
   // Restore #1: wipe IndexedDB, recover device share by decrypting backupSnapshotGen3, refresh -> gen 4, persist gen 4
   await idbOp(db, STORE_DEVICE, 'readwrite', (store) => store.delete('dev-replacement'));
   const restoredGen3DeviceHex = bytesToHex(
-    await unwrapShare(
-      backupSnapshotGen3.aad,
-      new Uint8Array(backupSnapshotGen3.iv),
-      backupSnapshotGen3.ciphertext,
-      backupSnapshotGen3.wrappingKey
-    )
+    await unwrapShare(backupSnapshotGen3.aad, new Uint8Array(backupSnapshotGen3.iv), backupSnapshotGen3.ciphertext, backupSnapshotGen3.wrappingKey)
   );
   /** @type {GroupJson} */
-  const gen4 = JSON.parse(
-    core.refresh_group_json(
-      restoredGen3DeviceHex,
-      gen3.service,
-      gen3.recovery,
-      gen3.public_key_package,
-      false
-    )
-  );
-  secretNeedles.push(
-    shareSecretNeedle(gen4.device),
-    shareSecretNeedle(gen4.service),
-    shareSecretNeedle(gen4.recovery)
-  );
+  const gen4 = JSON.parse(core.refresh_group_json(restoredGen3DeviceHex, gen3.service, gen3.recovery, gen3.public_key_package, false));
+  secretNeedles.push(shareSecretNeedle(gen4.device), shareSecretNeedle(gen4.service), shareSecretNeedle(gen4.recovery));
   const gen4Key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   await assertNonExtractable(gen4Key);
   const gen4Aad = 'acct-1|dev-replacement|4';
@@ -1018,40 +1074,27 @@ async function runCustodyPhase2(peer, startSeq) {
     })
   );
   activeGeneration = 4;
-  record('RECOVERY_REENROLL', 'RESTORE_BUMP_GEN', 4, null, 'passed');
 
   // Restore #2: export gen-4 backup from IndexedDB, wipe, decrypt backup, refresh -> gen 5, persist gen 5
   /** @type {DeviceShareRecord | undefined} */
-  const backupSnapshotGen4 = await idbOp(db, STORE_DEVICE, 'readonly', (store) =>
-    store.get('dev-replacement')
-  );
+  const backupSnapshotGen4 = await idbOp(db, STORE_DEVICE, 'readonly', (store) => store.get('dev-replacement'));
   if (!backupSnapshotGen4 || backupSnapshotGen4.generation !== 4) {
     throw new Error('Expected gen-4 IndexedDB record after first restore');
   }
   await idbOp(db, STORE_DEVICE, 'readwrite', (store) => store.delete('dev-replacement'));
   const restoredGen4DeviceHex = bytesToHex(
-    await unwrapShare(
-      backupSnapshotGen4.aad,
-      new Uint8Array(backupSnapshotGen4.iv),
-      backupSnapshotGen4.ciphertext,
-      backupSnapshotGen4.wrappingKey
-    )
+    await unwrapShare(backupSnapshotGen4.aad, new Uint8Array(backupSnapshotGen4.iv), backupSnapshotGen4.ciphertext, backupSnapshotGen4.wrappingKey)
+  );
+  record(
+    'RECOVERY_REENROLL',
+    'RESTORE_BUMP_GEN',
+    4,
+    null,
+    restoredGen4DeviceHex === gen4.device && gen4.verifying_key === peer.verifyingKeyHex ? 'passed' : 'failed'
   );
   /** @type {GroupJson} */
-  const gen5 = JSON.parse(
-    core.refresh_group_json(
-      restoredGen4DeviceHex,
-      gen4.service,
-      gen4.recovery,
-      gen4.public_key_package,
-      false
-    )
-  );
-  secretNeedles.push(
-    shareSecretNeedle(gen5.device),
-    shareSecretNeedle(gen5.service),
-    shareSecretNeedle(gen5.recovery)
-  );
+  const gen5 = JSON.parse(core.refresh_group_json(restoredGen4DeviceHex, gen4.service, gen4.recovery, gen4.public_key_package, false));
+  secretNeedles.push(shareSecretNeedle(gen5.device), shareSecretNeedle(gen5.service), shareSecretNeedle(gen5.recovery));
   const gen5Key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   await assertNonExtractable(gen5Key);
   const gen5Aad = 'acct-1|dev-replacement|5';
@@ -1069,159 +1112,101 @@ async function runCustodyPhase2(peer, startSeq) {
     })
   );
   /** @type {DeviceShareRecord | undefined} */
-  const persistedGen5 = await idbOp(db, STORE_DEVICE, 'readonly', (store) =>
-    store.get('dev-replacement')
-  );
+  const persistedGen5 = await idbOp(db, STORE_DEVICE, 'readonly', (store) => store.get('dev-replacement'));
   const persistedGen5DeviceHex = persistedGen5
-    ? bytesToHex(
-        await unwrapShare(
-          persistedGen5.aad,
-          new Uint8Array(persistedGen5.iv),
-          persistedGen5.ciphertext,
-          persistedGen5.wrappingKey
-        )
-      )
+    ? bytesToHex(await unwrapShare(persistedGen5.aad, new Uint8Array(persistedGen5.iv), persistedGen5.ciphertext, persistedGen5.wrappingKey))
     : '';
-  const storagePersistedAtGen5 =
-    persistedGen5 !== undefined &&
-    persistedGen5.generation === 5 &&
-    persistedGen5DeviceHex === gen5.device;
+  const storagePersistedAtGen5 = persistedGen5 !== undefined && persistedGen5.generation === 5 && persistedGen5DeviceHex === gen5.device;
   activeGeneration = 5;
   record('RECOVERY_REENROLL', 'RESTORE_BUMP_GEN', 5, null, storagePersistedAtGen5 ? 'passed' : 'failed');
-  let gen3AgainstGen5Failed = false;
-  try {
-    core.sign_two_shares_hex(gen3.device, gen5.service, gen5.public_key_package, solMsgHex);
-  } catch {
-    gen3AgainstGen5Failed = true;
-  }
-  let gen4AgainstGen5Failed = false;
-  try {
-    core.sign_two_shares_hex(gen4.device, gen5.service, gen5.public_key_package, solMsgHex);
-  } catch {
-    gen4AgainstGen5Failed = true;
-  }
+  const gen3AgainstGen5Failed = failsWith('aggregate: Invalid signature share.', () =>
+    core.sign_two_shares_hex(gen3.device, gen5.service, gen5.public_key_package, solMsgHex)
+  );
+  const gen4AgainstGen5Failed = failsWith('aggregate: Invalid signature share.', () =>
+    core.sign_two_shares_hex(gen4.device, gen5.service, gen5.public_key_package, solMsgHex)
+  );
 
   // --- Case 6: Adversarial cases (Malicious Web, Compromised Service, Combined Residual) ---
   // 6a: Malicious Web alone (submitted to honest ServiceSigningGate at gen 5)
-  const advServiceGate = createServiceGate(5, gen5.service);
-  const approvedDigest = bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', utf8Bytes('send 1 SOL to alice'))));
-  const mutatedDigest = bytesToHex(new Uint8Array(await crypto.subtle.digest('SHA-256', utf8Bytes('send 1 SOL to mallory'))));
-  const advWebR1 = JSON.parse(core.round1_commit_pair_json(gen5.device, gen5.service, solMsgHex));
-  const mutatedOpenRes = advServiceGate.openSession({
-    sessionId: 'sess-adv-web-mutated',
-    deviceId: 'dev-replacement',
-    generation: 5,
-    approvedDigest,
-    payloadDigest: mutatedDigest,
-    requiresIos: false,
-    iosConfirmedDigest: null,
-    noncesB: advWebR1.nonces_b,
-    signingPackage: advWebR1.signing_package
-  });
-  const maliciousWebDigestRejected = !mutatedOpenRes.ok && mutatedOpenRes.error === 'DIGEST_MISMATCH';
-  const missingIosOpenRes = advServiceGate.openSession({
-    sessionId: 'sess-adv-web-no-ios',
-    deviceId: 'dev-replacement',
-    generation: 5,
-    approvedDigest,
-    payloadDigest: approvedDigest,
-    requiresIos: true,
-    iosConfirmedDigest: null,
-    noncesB: advWebR1.nonces_b,
-    signingPackage: advWebR1.signing_package
-  });
-  const highExposureWithoutIosRejected =
-    !missingIosOpenRes.ok && missingIosOpenRes.error === 'IOS_CONFIRMATION_REQUIRED';
+  const advServiceGate = createServiceGate(5, gen5.service, 'dev-replacement', trackNonces);
+  const approvedMsgHex = bytesToHex(utf8Bytes('send 1 SOL to alice'));
+  const highExposureMsgHex = bytesToHex(utf8Bytes('send 50 SOL to alice'));
+  const mutatedMsgHex = bytesToHex(utf8Bytes('send 1 SOL to mallory'));
+  advServiceGate.approve(payloadDigest(approvedMsgHex), false);
+  advServiceGate.approve(payloadDigest(highExposureMsgHex), true);
+  /** @param {string} sessionId @param {string} messageHex */
+  const requestAsWeb = (sessionId, messageHex) => {
+    const round1 = commitDevice(gen5.device);
+    const open = advServiceGate.openSession({
+      sessionId,
+      deviceId: 'dev-replacement',
+      generation: 5,
+      messageHex,
+      deviceCommitments: round1.commitments
+    });
+    if (!open.ok || open.signingPackage === null) return { error: open.error, valid: false };
+    const release = advServiceGate.releaseRound2(sessionId);
+    if (!release.ok || release.sigShareHex === null) return { error: release.error, valid: false };
+    const deviceSigShare = core.round2_sign_single_hex(gen5.device, round1.nonces, open.signingPackage);
+    const signature = core.aggregate_two_shares_hex(1, deviceSigShare, 2, release.sigShareHex, open.signingPackage, gen5.public_key_package);
+    return { error: null, valid: core.verify_solana_hex(gen5.verifying_key, messageHex, signature) };
+  };
+  const approvedPayloadSigned = requestAsWeb('sess-adv-control', approvedMsgHex).valid;
+  const usedApprovalRejected = requestAsWeb('sess-adv-reuse', approvedMsgHex).error === 'PAYLOAD_NOT_APPROVED';
+  const unapprovedPayloadRejected = requestAsWeb('sess-adv-web-mutated', mutatedMsgHex).error === 'PAYLOAD_NOT_APPROVED';
+  // Neither a second approval without the iOS requirement nor an iOS confirmation of another payload may unlock this one.
+  advServiceGate.approve(payloadDigest(highExposureMsgHex), false);
+  advServiceGate.approve(payloadDigest(approvedMsgHex), true);
+  advServiceGate.confirmOnIos(payloadDigest(approvedMsgHex));
+  const highExposureWithoutIosRejected = requestAsWeb('sess-adv-web-no-ios', highExposureMsgHex).error === 'IOS_CONFIRMATION_REQUIRED';
+  advServiceGate.confirmOnIos(payloadDigest(highExposureMsgHex));
+  const highExposureWithIosSigned = requestAsWeb('sess-adv-ios-control', highExposureMsgHex).valid;
   record(
     'ADVERSARIAL',
     'MALICIOUS_WEB_REJECTED_BY_HONEST_SERVICE',
     5,
     'sess-adv-web',
-    maliciousWebDigestRejected && highExposureWithoutIosRejected ? 'passed' : 'failed'
+    approvedPayloadSigned && usedApprovalRejected && unapprovedPayloadRejected && highExposureWithoutIosRejected && highExposureWithIosSigned
+      ? 'passed'
+      : 'failed'
   );
 
   // 6b: Compromised Service alone (honest Device)
-  let serviceAloneFailed = false;
-  try {
-    core.sign_single_share_hex(gen5.service, gen5.public_key_package, solMsgHex);
-  } catch {
-    serviceAloneFailed = true;
-  }
+  const serviceAloneFailed = failsWith('round2 sign: Incorrect number of commitments.', () =>
+    core.sign_single_share_hex(gen5.service, gen5.public_key_package, solMsgHex)
+  );
   const honestMsgHex = bytesToHex(utf8Bytes('approved transfer 1 SOL'));
   const evilMsgHex = bytesToHex(utf8Bytes('substituted transfer 99 SOL'));
-  const advR1 = JSON.parse(core.round1_commit_pair_json(gen5.device, gen5.service, honestMsgHex));
-  const advEvilR1 = JSON.parse(core.round1_commit_pair_json(gen5.device, gen5.service, evilMsgHex));
+  const advR1 = commitPair(gen5.device, gen5.service, honestMsgHex);
+  const advEvilR1 = commitPair(gen5.device, gen5.service, evilMsgHex);
   const honestDevShare = core.round2_sign_single_hex(gen5.device, advR1.nonces_a, advR1.signing_package);
   const evilSvcShare = core.round2_sign_single_hex(gen5.service, advEvilR1.nonces_b, advEvilR1.signing_package);
-  let serviceMsgSubstitutionFailed = false;
-  try {
-    core.aggregate_two_shares_hex(
-      advEvilR1.id_a,
-      honestDevShare,
-      advEvilR1.id_b,
-      evilSvcShare,
-      advEvilR1.signing_package,
-      gen5.public_key_package
-    );
-  } catch {
-    serviceMsgSubstitutionFailed = true;
-  }
-  record(
-    'ADVERSARIAL',
-    'COMPROMISED_SERVICE_ALONE_BLOCKED',
-    5,
-    'sess-adv-svc',
-    serviceAloneFailed && serviceMsgSubstitutionFailed ? 'passed' : 'failed'
+  const serviceMsgSubstitutionFailed = failsWith('aggregate: Invalid signature share.', () =>
+    core.aggregate_two_shares_hex(advEvilR1.id_a, honestDevShare, advEvilR1.id_b, evilSvcShare, advEvilR1.signing_package, gen5.public_key_package)
   );
+  record('ADVERSARIAL', 'COMPROMISED_SERVICE_ALONE_BLOCKED', 5, 'sess-adv-svc', serviceAloneFailed && serviceMsgSubstitutionFailed ? 'passed' : 'failed');
 
   // 6c: Combined Malicious Web + Compromised Service (named residual: Q-01 / Obligation 15(b) / R-22)
   const colludingSig = core.sign_two_shares_hex(gen5.device, gen5.service, gen5.public_key_package, evilMsgHex);
   const combinedResidualDemonstrated = core.verify_solana_hex(gen5.verifying_key, evilMsgHex, colludingSig);
-  record(
-    'ADVERSARIAL',
-    'COMBINED_WEB_AND_SERVICE_RESIDUAL_R22',
-    5,
-    'sess-adv-combined',
-    combinedResidualDemonstrated ? 'expected_residual' : 'failed'
-  );
+  record('ADVERSARIAL', 'COMBINED_WEB_AND_SERVICE_RESIDUAL_R22', 5, 'sess-adv-combined', combinedResidualDemonstrated ? 'expected_residual' : 'failed');
 
-  // --- Case 7: Secret-leakage audit across DOM, Web Storage, IndexedDB metadata, and trace ---
+  // --- Case 7: Secret-leakage audit across DOM, cookies, Web Storage and all IndexedDB records ---
+  // The runner searches the trace and the report. Audit once before the status text changes.
+  await auditSurfaces();
   const statusEl = document.getElementById('status');
   if (statusEl) {
     statusEl.textContent = `active account=acct-1 device=dev-replacement gen=${activeGeneration} pk=${gen5.verifying_key.slice(0, 16)}`;
   }
-  /** @type {DeviceShareRecord[]} */
-  const allIdbRecords = await idbOp(db, STORE_DEVICE, 'readonly', (store) => store.getAll());
   db.close();
-
-  const surfaceDump = JSON.stringify({
-    dom: document.body ? document.body.innerText : '',
-    localStorage: Object.entries(localStorage),
-    sessionStorage: Object.entries(sessionStorage),
-    idbMetadata: allIdbRecords.map((rec) => ({
-      deviceId: rec.deviceId,
-      accountId: rec.accountId,
-      generation: rec.generation,
-      aad: rec.aad,
-      ciphertextHex: bytesToHex(new Uint8Array(rec.ciphertext)),
-      ivHex: bytesToHex(new Uint8Array(rec.iv))
-    })),
-    trace
-  });
+  await auditSurfaces();
   const uniqueNeedles = [...new Set(secretNeedles)];
-  const leakedCount = uniqueNeedles.filter((needle) => needle.length >= 16 && surfaceDump.includes(needle)).length;
   record('SECRET_AUDIT', 'ZERO_LEAK_CHECK', 5, null, leakedCount === 0 ? 'passed' : 'failed');
 
   return {
     cases: {
       reload_unwrap_and_sign: {
-        passed:
-          reloadExportError === 'InvalidAccessError' &&
-          prfRoundtripMatched &&
-          solValid &&
-          solMutatedRejected &&
-          tzValid &&
-          tzNoWatermarkRejected,
+        passed: reloadExportError === 'InvalidAccessError' && prfRoundtripMatched && solValid && solMutatedRejected && tzValid && tzNoWatermarkRejected,
         reload_export_error: reloadExportError,
         prf_roundtrip_matched: prfRoundtripMatched,
         solana_verified: solValid,
@@ -1229,30 +1214,42 @@ async function runCustodyPhase2(peer, startSeq) {
         tezos_tz1_verified: tzValid,
         tezos_missing_watermark_rejected: tzNoWatermarkRejected
       },
-      lock_logout_tamper_and_biometric: {
+      lock_logout_tamper_and_replacement_passkey: {
         passed:
           lockRejected &&
           tamperedCipherRejected &&
           tamperedIvRejected &&
           tamperedAadRejected &&
-          biometricChangeRejected &&
+          replacementPasskeyRejected &&
+          otherSaltRejected &&
+          firstPasskeyStillOpens &&
+          lockedShareStillReadable &&
           logoutCleared,
         lock_rejected: lockRejected,
         tampered_ciphertext_rejected: tamperedCipherRejected,
         tampered_iv_rejected: tamperedIvRejected,
         tampered_aad_rejected: tamperedAadRejected,
-        biometric_passkey_change_rejected: biometricChangeRejected,
+        replacement_passkey_rejected: replacementPasskeyRejected,
+        other_prf_salt_rejected: otherSaltRejected,
+        residual_first_passkey_still_opens_share: firstPasskeyStillOpens,
+        residual_share_readable_from_indexeddb_after_lock: lockedShareStillReadable,
         logout_cleared_indexeddb: logoutCleared
       },
       single_device_compromise_and_rotation: {
         passed:
           sameKeyAfterRotate &&
+          revokedGen1Rejected &&
+          otherDeviceNameRejected &&
           stalePolicyRejected &&
           stolenWithGen2ServiceFailed &&
           stolenWithGen2RecoveryFailed &&
           interruptedRefreshFailed &&
+          oldQuorumStillSigns &&
           gen2SignValid,
         verifying_key_preserved: sameKeyAfterRotate,
+        revoked_gen1_policy_rejected: revokedGen1Rejected,
+        stolen_share_under_other_device_name_rejected: otherDeviceNameRejected,
+        residual_unerased_old_quorum_still_signs: oldQuorumStillSigns,
         stale_generation_policy_rejected: stalePolicyRejected,
         stolen_gen1_with_gen2_service_rejected: stolenWithGen2ServiceFailed,
         stolen_gen1_with_gen2_recovery_rejected: stolenWithGen2RecoveryFailed,
@@ -1261,18 +1258,25 @@ async function runCustodyPhase2(peer, startSeq) {
       },
       revocation_cutoff_race_and_concurrency: {
         passed:
+          oldApprovalRejected &&
           beforeCutoffBlocked &&
           postCutoffValid &&
+          secondReleaseRejected &&
           postRevokeNewSessionRejected &&
+          sessionFromBeforeRotationRejected &&
           crossSessionReplayFailed,
+        approval_from_before_rotation_rejected: oldApprovalRejected,
+        session_from_before_rotation_rejected: sessionFromBeforeRotationRejected,
         revoked_before_cutoff_blocked: beforeCutoffBlocked,
         released_before_revoke_completed_single_sig: postCutoffValid,
+        second_release_rejected: secondReleaseRejected,
         post_revoke_new_session_rejected: postRevokeNewSessionRejected,
         cross_session_replay_rejected: crossSessionReplayFailed
       },
       recovery_quorum_reenrollment_and_restore: {
         passed:
           earlyAttemptAtT1Rejected &&
+          restartRejected &&
           deadlineAfterFirstObjection === 4 &&
           deadlineAfterSecondObjection === 4 &&
           preDisputeDeadlineRejected &&
@@ -1287,6 +1291,7 @@ async function runCustodyPhase2(peer, startSeq) {
           gen3AgainstGen5Failed &&
           gen4AgainstGen5Failed,
         early_recovery_rejected: earlyAttemptAtT1Rejected,
+        restart_during_dispute_rejected: restartRejected,
         dispute_deadline_after_first_objection: deadlineAfterFirstObjection,
         dispute_deadline_after_repeat_objection: deadlineAfterSecondObjection,
         missing_dispute_factor_rejected: missingExtraFactorRejected,
@@ -1301,19 +1306,26 @@ async function runCustodyPhase2(peer, startSeq) {
       },
       adversarial_malicious_web_and_compromised_service: {
         passed:
-          maliciousWebDigestRejected &&
+          approvedPayloadSigned &&
+          usedApprovalRejected &&
+          unapprovedPayloadRejected &&
           highExposureWithoutIosRejected &&
+          highExposureWithIosSigned &&
           serviceAloneFailed &&
           serviceMsgSubstitutionFailed &&
           combinedResidualDemonstrated,
-        malicious_web_mutated_digest_rejected: maliciousWebDigestRejected,
+        approved_payload_signed: approvedPayloadSigned,
+        used_approval_rejected: usedApprovalRejected,
+        malicious_web_unapproved_payload_rejected: unapprovedPayloadRejected,
         malicious_web_missing_ios_rejected: highExposureWithoutIosRejected,
+        ios_confirmed_payload_signed: highExposureWithIosSigned,
         compromised_service_alone_rejected: serviceAloneFailed,
         compromised_service_msg_substitution_rejected: serviceMsgSubstitutionFailed,
         combined_web_and_service_residual_r22_demonstrated: combinedResidualDemonstrated
       },
       secret_leakage_audit: {
         passed: leakedCount === 0,
+        planted_leaks_detected: plantedLeaksDetected,
         secret_needles_checked: uniqueNeedles.length,
         leaked_count: leakedCount
       }

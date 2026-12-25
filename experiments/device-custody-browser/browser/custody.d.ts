@@ -29,6 +29,12 @@ interface CustodyWasmModule {
     share_b_hex: string,
     message_hex: string
   ) => string;
+  round1_commit_single_json: (share_hex: string) => string;
+  build_signing_package_hex: (
+    device_commitments_hex: string,
+    service_commitments_hex: string,
+    message_hex: string
+  ) => string;
   round2_sign_single_hex: (
     share_hex: string,
     nonces_hex: string,

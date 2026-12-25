@@ -75,6 +75,16 @@ fn dkg_sign_refresh_and_stale_share_rejection() {
     )
     .is_err());
 
+    // Residual: a complete quorum of old shares still signs, so rotation needs erasure
+    let old = sign_two_shares(
+        &gen1.device,
+        &gen1.service,
+        &gen1.public_key_package,
+        sol_msg,
+    )
+    .unwrap();
+    assert!(verify_solana_signature(&gen2.verifying_key, sol_msg, &old));
+
     // Gen2 device + gen2 service signs cleanly
     let sig2 = sign_two_shares(
         &gen2.device,
@@ -119,10 +129,30 @@ fn recovery_quorum_repair_and_rotation_invalidates_lost_device() {
 fn single_share_cannot_sign_and_cross_session_replay_fails() {
     let gen1 = dkg_serialized().unwrap();
     let msg = b"P3-05 single-share and replay control";
-    assert!(sign_single_share_must_fail(&gen1.service, &gen1.public_key_package, msg).is_err());
+    assert_eq!(
+        sign_single_share_must_fail(&gen1.service, &gen1.public_key_package, msg).unwrap_err(),
+        "round2 sign: Incorrect number of commitments."
+    );
+    // Lowering the threshold in the attacker's own files must not help either. The last
+    // byte of both packages is min_signers.
+    let lower = |bytes: &[u8]| {
+        let mut out = bytes.to_vec();
+        assert_eq!(out.pop(), Some(2));
+        out.push(1);
+        out
+    };
+    assert_eq!(
+        sign_single_share_must_fail(&lower(&gen1.service), &lower(&gen1.public_key_package), msg)
+            .unwrap_err(),
+        "aggregate: Invalid signature."
+    );
 
     let s1 = round1_commit_pair(&gen1.device, &gen1.service, msg).unwrap();
     let s2 = round1_commit_pair(&gen1.device, &gen1.service, msg).unwrap();
+    let nonces = [&s1.nonces_a, &s1.nonces_b, &s2.nonces_a, &s2.nonces_b];
+    for (index, nonce) in nonces.iter().enumerate() {
+        assert!(!nonces[..index].contains(nonce), "nonce reused");
+    }
     let d1 = round2_sign_single(&gen1.device, &s1.nonces_a, &s1.signing_package).unwrap();
     let svc2 = round2_sign_single(&gen1.service, &s2.nonces_b, &s2.signing_package).unwrap();
     // Cross-session signature share replay must fail aggregation
