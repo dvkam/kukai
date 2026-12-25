@@ -10,12 +10,12 @@ alloy-eips = "=2.6.1"
 alloy-primitives = { version = "=1.7.3", features = ["k256"] }
 blake2 = "=0.10.6"
 bs58 = "=0.5.1"
-cggmp24 = { version = "=0.7.0-alpha.3", default-features = false, features = ["std", "backend-num-bigint", "curve-secp256k1", "hd-wallet", "hd-slip10", "spof"] }
-cggmp24-keygen = { version = "=0.7.0-alpha.3", default-features = false, features = ["hd-wallet"] }
+cggmp24 = { version = "=0.7.0", default-features = false, features = ["std", "backend-num-bigint", "suite-secp256k1", "hd-wallet", "spof"] }
+cggmp24-keygen = { version = "=0.7.0", default-features = false, features = ["hd-wallet"] }
 ed25519-dalek = "=2.2.0"
 frost-ed25519 = "=3.0.0"
 k256 = { version = "=0.13.4", features = ["ecdsa"] }
-paillier-zk = { version = "=0.7.0-alpha.3", default-features = false, features = ["std", "backend-num-bigint"] }
+paillier-zk = { version = "=0.7.0", default-features = false, features = ["std", "backend-num-bigint"] }
 rand_core = { version = "=0.6.4", features = ["getrandom"] }
 round-based = { version = "=0.4.1", features = ["sim", "state-machine"] }
 sha2 = "=0.10.9"

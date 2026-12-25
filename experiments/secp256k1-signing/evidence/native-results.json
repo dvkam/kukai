@@ -1,15 +1,18 @@
 {
-  "recorded_at_utc": "2026-12-24T17:23:43.647515+00:00",
-  "source_commit": "4076efa8e52c7f3f08e0988693bb9dcff0cd957f",
-  "scope": "Native test-key transaction signing, reconstruction, presignature reuse exploit, and multiexponentiation measurement; not device or production-gate evidence",
-  "author": "Devin",
+  "recorded_at_utc": "2026-12-25T02:53:39.118102+00:00",
+  "base_commit": "85bc85e171c226cd2e0e3630b9055170ae16b631",
+  "tested_source": "base_commit plus the change that updates cggmp24 to 0.7.0 and adds this record",
+  "scope": "Native test-key transaction signing, reconstruction, presignature reuse exploit, malicious participant checks, and multiexponentiation measurement; not device or production-gate evidence",
+  "cggmp24": "0.7.0",
+  "author": "Claude",
   "accountable_owner": "dvkam",
   "owner_acceptance": "Not claimed",
   "os": "Linux",
   "architecture": "x86_64",
-  "kernel": "6.8.0-1060-aws",
-  "logical_cpus": 4,
-  "measurement_conditions": "Shared Linux host, three parallel prime-generation workers, release profile, single observations rather than benchmarks",
+  "kernel": "6.18.58.1-microsoft-standard-WSL2",
+  "logical_cpus": 12,
+  "cpu_model": "AMD Ryzen 5 3600 6-Core Processor",
+  "measurement_conditions": "Linux host under WSL 2 without other heavy jobs, three parallel prime-generation workers, release profile, single observations rather than benchmarks. Local directory prefixes are removed from the outputs.",
   "compiler": [
     "rustc 1.100.0 (0ef1bc386 2026-11-09)",
     "binary: rustc",
@@ -19,13 +22,13 @@
     "release: 1.100.0",
     "LLVM version: 23.1.5"
   ],
-  "lock_sha256": "679e302079fc575e1396e70af328c31775a947cd6e1866b61d163031f49c1f29",
+  "lock_sha256": "785a9c078e75e7a5f3d78f7f30d99329dd54ad16cf336a5dc1bd31b77056b1eb",
   "checks": [
     {
       "check": "format",
       "command": ["cargo", "+1.100.0", "fmt", "--manifest-path", "experiments/secp256k1-signing/Cargo.toml", "--", "--check"],
       "exit_code": 0,
-      "elapsed_seconds": 0.062,
+      "elapsed_seconds": 0.104,
       "output": "format.txt",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
@@ -45,17 +48,17 @@
         "warnings"
       ],
       "exit_code": 0,
-      "elapsed_seconds": 0.339,
+      "elapsed_seconds": 0.989,
       "output": "clippy.txt",
-      "sha256": "e13188a6e524c31340463ed42e6264bbe88666b97f4458839ee1327ad1da6833"
+      "sha256": "81737ee58111303c92d8f4cc9e00f75b41c3101c202096ad76a4ea4b005b81c6"
     },
     {
       "check": "tests",
       "command": ["cargo", "+1.100.0", "test", "--release", "--manifest-path", "experiments/secp256k1-signing/Cargo.toml", "--locked", "--", "--nocapture"],
       "exit_code": 0,
-      "elapsed_seconds": 202.529,
+      "elapsed_seconds": 355.583,
       "output": "tests.txt",
-      "sha256": "e511bd556d301fb2b8645b4b0e30c6e365e77bf806526b787d92e7be06464fc2"
+      "sha256": "9c890cbecb9e4ff8532bf0c937337ab2e18b4e8e0d94697a3ad29f24d4f9b56f"
     }
   ]
 }

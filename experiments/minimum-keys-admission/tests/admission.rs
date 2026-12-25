@@ -8,7 +8,6 @@ use cggmp24::{
   generic_ec::{Point, Scalar},
   hd_wallet::{DeriveShift, NonHardenedIndex, Slip10},
   key_share::{reconstruct_secret_key, AnyKeyShare},
-  supported_curves::Secp256k1,
   PartialSignature,
 };
 use frost_ed25519 as frost;
@@ -686,7 +685,7 @@ fn secp256k1_derivation_comparison_evm_chain_binding_and_negative_controls() {
   // the public extended key (master pubkey + chain_code), anyone can recover x_master = x_child - shift.
   let x_master = reconstruct_secret_key(&hd_shares).unwrap();
   let epub = hd_shares[0].extended_public_key().unwrap();
-  let mut shift = Scalar::<Secp256k1>::zero();
+  let mut shift = Scalar::zero();
   let mut cur = epub;
   for idx in [0u32, 0u32] {
     let nh: NonHardenedIndex = idx.try_into().unwrap();
