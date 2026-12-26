@@ -124,12 +124,11 @@ export class EstimateService {
     this.estimate(transactions, from, tokenTransfer, callback);
   }
   private async estimate(transactions: any, from: string, tokenTransfer: string = '', callback) {
-    this.queue.push({ transactions, from, callback });
+    this.queue.push({ transactions, from, tokenTransfer, callback });
     if (this.queue.length === 1) {
-      while (this.queue.length > 0) {
+      next: while (this.queue.length > 0) {
         while (this.queue.length > 1) {
-          this.queue[0].callback(null);
-          this.queue.shift();
+          this.queue.shift().callback(null);
         }
         let retry = false;
         for (let i = 0; i < 1 || (retry && i < 2); i++) {
@@ -138,13 +137,13 @@ export class EstimateService {
             if (c < 10) {
               await this.utilsService.sleep(500);
             } else {
-              this.queue[0].callback({ error: this.tooSlowPreloadError });
-              this.queue.shift();
-              return;
+              // Newer requests can have arrived in the meantime. Leaving the loop would strand them and all later ones.
+              this.queue.shift().callback({ error: { message: this.tooSlowPreloadError } });
+              continue next;
             }
             c++;
           }
-          await this._estimate(this.queue[0].transactions, this.queue[0].from, tokenTransfer)
+          await this._estimate(this.queue[0].transactions, this.queue[0].from, this.queue[0].tokenTransfer)
             .then((res) => {
               this.queue[0].callback(res);
             })
