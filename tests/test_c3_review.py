@@ -65,7 +65,7 @@ class C3ReviewVerificationTests(unittest.TestCase):
                 / "secp256k1-signing"
                 / "browser"
                 / "evidence"
-                / "latency-2026-12-24.json"
+                / "latency-2026-12-25.json"
             )
             ev = json.loads(ev_path.read_text(encoding="utf-8"))
             ev["samples"][0]["timings_ms"]["ethereum_sign_ms"] = 999999.0
@@ -80,12 +80,12 @@ class C3ReviewVerificationTests(unittest.TestCase):
             root = self._copy_workspace(Path(tmp))
             readme_path = root / "docs" / "program" / "c3-review" / "README.md"
             text = readme_path.read_text(encoding="utf-8")
-            self.assertIn("926,541.7 ms", text)
-            readme_path.write_text(text.replace("926,541.7 ms", "926,000.0 ms"), encoding="utf-8")
+            self.assertIn("582,198.0 ms", text)
+            readme_path.write_text(text.replace("582,198.0 ms", "582,000.0 ms"), encoding="utf-8")
 
             errors = check_c3_review.verify_c3_review(root)
             self.assertTrue(
-                any("926,541.7 ms" in err for err in errors),
+                any("582,198.0 ms" in err for err in errors),
                 f"Expected README drift error, got: {errors}",
             )
 
@@ -208,13 +208,13 @@ class C3ReviewVerificationTests(unittest.TestCase):
             ),
             (
                 "section 4 eth p90 edit",
-                "Ethereum p90 `22,056.7 ms`",
-                "Ethereum p90 `2,056.7 ms`",
+                "Ethereum p90 `19,193.6 ms`",
+                "Ethereum p90 `1,193.6 ms`",
             ),
             (
                 "cold base sign edit",
-                "`16,965.5 ms` cold",
-                "`165.5 ms` cold",
+                "`17,388.5 ms` cold",
+                "`173.5 ms` cold",
             ),
         ]
         for label, old, new in readme_mutations:

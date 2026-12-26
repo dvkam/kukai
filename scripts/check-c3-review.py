@@ -425,7 +425,7 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
                 f"ledger={expected_ratio} computed={computed_ratio}"
             )
         setup_row_prefix = (
-            "| secp256k1 one-time setup (`cggmp24 0.7.0-alpha.3`: "
+            "| secp256k1 one-time setup (`cggmp24 0.7.0`: "
             "`core_dkg` + `safe_primes` + `auxiliary`) |"
         )
         setup_row = find_unique_readme_row(readme_lines, setup_row_prefix)
