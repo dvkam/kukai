@@ -951,9 +951,98 @@ class DecoderBypassRegressionTests(unittest.TestCase):
         self.assertEqual(display["decoded"]["token_contract"], self.TOKEN)
         synthetic = json.loads(TEZOS_SYNTHETIC_PATH.read_text())
         tezos = decode_tezos_unsigned_op(bytes.fromhex(synthetic["destinations"]["tz1"]["expected"]))
-        self.assertEqual(dict(tezos.facts), {"fee_mutez": "500", "gas_limit": "1500", "storage_limit": "0"})
+        self.assertEqual(dict(tezos.facts), {"fee_mutez": "500", "gas_limit": "1500", "storage_limit": "0", "max_cost_mutez": "500"})
         spl = decode_solana_message(self._solana((5, [2, 1, 0], struct.pack("<BQ", 4, 5))))
         self.assertEqual(dict(spl.facts)["token_account"], b58encode(b"\x33" * 32))
+
+    def test_high_evm_network_cost_requires_ios(self) -> None:
+        at_limit = {"to": self.RECIPIENT, "value": 1, "gas_limit": 25_000, "max_fee": 8 * 10**10}
+        for name, change, expected in (
+            ("at the limit", {}, ("allow", False, ())),
+            ("one more gas", {"gas_limit": 25_001}, ("allow_with_warnings", True, ("high_network_cost",))),
+            ("fee typed in ether", {"max_fee": 10**18}, ("allow_with_warnings", True, ("high_network_cost",))),
+        ):
+            with self.subTest(name):
+                decision = self._evaluate(self._build("evm", "1", self.ACCOUNT, self._evm(**(at_limit | change))))
+                self.assertEqual((decision.verdict, decision.requires_ios, decision.warnings), expected)
+
+        # Without a configured limit every cost needs iOS.
+        ctx = ActiveContext("evm", "1", self.ACCOUNT, 1, b"\x33" * 32, 1, 1)
+        no_limits = PolicyConfig(web_native_limit_units=10_000, web_network_cost_limits={})
+        cheap = self._build("evm", "1", self.ACCOUNT, self._evm(**at_limit))
+        decision = evaluate_decoded_request(
+            cheap, ctx, no_limits, now=self.NOW, reviewed_at=self.NOW, expires_at=self.NOW + 60
+        )
+        self.assertTrue(decision.requires_ios)
+
+        # The web session alone cannot get the signature.
+        request = self._build("evm", "1", self.ACCOUNT, self._evm(**(at_limit | {"max_fee": 10**18})))
+        approval = self._evaluate(request).approval
+        assert approval is not None
+        config = PolicyConfig(web_native_limit_units=10_000)
+        self.assertEqual(
+            verify_decoded_approval(approval, request, ctx, config, now=self.NOW), (False, "ios_confirmation_required")
+        )
+
+    def test_high_tezos_network_cost_requires_ios(self) -> None:
+        def zarith(value: int) -> bytes:
+            out = bytearray()
+            while value > 0x7F:
+                out.append(value & 0x7F | 0x80)
+                value >>= 7
+            return bytes(out + bytes([value]))
+
+        synthetic = json.loads(TEZOS_SYNTHETIC_PATH.read_text())
+        source = synthetic["transaction"]["source"]
+        vector = bytes.fromhex(synthetic["destinations"]["tz1"]["expected"])
+        branch, tagged_source = vector[:32], vector[33 : 33 + 21]
+        chain_id = "NetXdQprcVkpaWU"
+        reads = (
+            TezosProtocolCapabilities("p1", chain_id, b"\xb1" * 32, "PsUshuai", tz5_account_enable=True),
+            TezosProtocolCapabilities("p2", chain_id, b"\xb1" * 32, "PsUshuai", tz5_account_enable=True),
+        )
+        transfer = (b"\x6c", b"\x01\x00\x00" + b"\x22" * 20 + b"\x00")  # 1 mutez, no parameters
+        reveal = (b"\x6b", b"\x00" + b"\x33" * 32 + b"\x00")  # no proof
+        delegation = (b"\x6e", b"\xff\x00" + b"\x22" * 20)
+        for (tag, tail), fee, storage_limit, high in (
+            (transfer, 500, 277, False),  # ordinary transfer that creates the recipient's account
+            (transfer, 10**6, 0, False),
+            (transfer, 10**6 + 1, 0, True),
+            (transfer, 0, 4_000, False),
+            (transfer, 0, 4_001, True),  # the fee is zero, the storage burn is not
+            (reveal, 0, 4_000, False),
+            (reveal, 0, 4_001, True),
+            (delegation, 0, 4_000, False),
+            (delegation, 0, 4_001, True),
+        ):
+            with self.subTest(tag=tag, fee=fee, storage_limit=storage_limit):
+                costs = b"".join(zarith(n) for n in (fee, 1, 1_500, storage_limit))
+                payload = branch + tag + tagged_source + costs + tail
+                decision = self._evaluate(self._build("tezos", chain_id, source, payload, tezos_protocol_reads=reads))
+                self.assertEqual(decision.reason, "ok")
+                self.assertEqual("high_network_cost" in decision.warnings, high)
+                self.assertEqual(decision.requires_ios, high or tag == b"\x6e")  # a delegation always needs iOS
+
+    def test_solana_priority_fee_cannot_pass_on_the_web_alone(self) -> None:
+        price = (2, [], b"\x03" + struct.pack("<Q", 10**15))  # ComputeBudget SetComputeUnitPrice
+
+        def message(*instructions: tuple[int, list[int], bytes]) -> bytes:
+            return encode_solana_v0_message(
+                account_keys=[
+                    b"\x11" * 32, b"\x22" * 32,
+                    _b58decode_32("ComputeBudget111111111111111111111111111111"), _b58decode_32(SOLANA_SYSTEM_PROGRAM),
+                ],
+                num_required_signatures=1, num_readonly_signed=0, num_readonly_unsigned=2,
+                recent_blockhash=b"\x99" * 32, instructions=list(instructions),
+            )
+
+        transfer = (3, [0, 1], struct.pack("<IQ", 2, 500))
+        for instructions in ((price, transfer), (transfer, price)):
+            with self.assertRaises(DecodeError) as caught:
+                decode_solana_message(message(*instructions))
+            self.assertEqual(caught.exception.code, "solana_multiple_action_instructions")
+        alone = self._build("solana", "mainnet-beta", b58encode(b"\x11" * 32), message(price))
+        self.assertTrue(self._evaluate(alone).requires_ios)
 
     def test_approving_token_id_zero_is_not_shown_as_a_revocation(self) -> None:
         payload = self._evm(data=encode_erc20_approve_calldata(self.UNKNOWN, 0))
