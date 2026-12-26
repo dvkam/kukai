@@ -65,7 +65,13 @@ describe('Send draft and dApp requests', () => {
         reveal: false
       })
     );
-    const message = { spinnerOn: false, startSpinner: async () => {}, stopSpinner: async () => {}, addError: jasmine.createSpy('addError') };
+    const message = {
+      spinnerOn: false,
+      startSpinner: async () => {},
+      stopSpinner: async () => {},
+      addError: jasmine.createSpy('addError'),
+      addWarning: () => {}
+    };
     await TestBed.configureTestingModule({
       declarations: [SendComponent, PrepareSendComponent, ConfirmSendComponent],
       imports: [CommonModule, FormsModule, RouterTestingModule, WalletDialogDirective, http_imports, translate_imports],
@@ -264,7 +270,7 @@ describe('Send draft and dApp requests', () => {
   });
 
   for (const [name, answer] of [
-    ['sent', (c: ConfirmSendComponent) => c.operationResponse.emit('ooOwnTransfer')],
+    ['sent', (c: ConfirmSendComponent) => (ModalComponent.currentModel.next({ name: '', data: null }), c.operationResponse.emit('ooOwnTransfer'))],
     ['cancelled', (c: ConfirmSendComponent) => c.closeModalAction()]
   ] as const) {
     it(`does not answer a waiting dApp request when the user's own transfer is ${name}`, async () => {
@@ -292,5 +298,100 @@ describe('Send draft and dApp requests', () => {
     expect(estimate.calls.mostRecent().args[4]).toBe(account);
     await requestFromDapp();
     expect(estimate.calls.mostRecent().args[4]).toBe(other);
+  });
+
+  describe('with a swap confirmation', () => {
+    const lqd = 'KT1TxqZ8QtKvLu3V3JH7Gx58n7Co8pgtpQU5';
+    const swapValue = { prim: 'Pair', args: [{ string: B }, { prim: 'Pair', args: [{ int: '1' }, { string: '2030-01-01T00:00:00Z' }] }] };
+    const swapDialog = () => fixture.debugElement.query((d) => d.name === 'app-swap-liquidity-confirm');
+    async function requestSwap() {
+      fixture.componentRef.setInput('externalRequest', {
+        selectedAccount: other,
+        operationRequest: {
+          operationDetails: [{ kind: 'transaction', destination: lqd, amount: '1', parameters: { entrypoint: 'xtzToToken', value: swapValue } }]
+        }
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+    async function swapFromDapp() {
+      await requestSwap();
+      expect(fixture.componentInstance.confirmSwapLiquidityRequest?.externalReq).toBeTrue();
+      // What the real swap confirmation does in ngOnChanges.
+      ModalComponent.currentModel.next({ name: 'swap-liquidity-confirm', data: null });
+    }
+    it('rejects a dApp swap while the own confirmation is open', async () => {
+      const response = spyOn(fixture.componentInstance.operationResponse, 'emit');
+      await draftToken();
+      preview();
+      await requestSwap();
+      expect(response).toHaveBeenCalledOnceWith(null);
+      expect(fixture.componentInstance.confirmSwapLiquidityRequest).toBeNull();
+      expect(confirmation().isOpen).toBeTrue();
+    });
+    it('answers a dApp swap after the own confirmation was closed without an answer', async () => {
+      const response = spyOn(fixture.componentInstance.operationResponse, 'emit');
+      await draftToken();
+      preview();
+      ModalComponent.currentModel.next({ name: '', data: null });
+      await swapFromDapp();
+      swapDialog().triggerEventHandler('operationResponse', 'ooDappSwap');
+      expect(response).toHaveBeenCalledOnceWith('ooDappSwap');
+    });
+    it('does not answer a dApp transfer with the own swap', async () => {
+      const response = spyOn(fixture.componentInstance.operationResponse, 'emit');
+      subject.activeAccount.next(account);
+      const swap = { kind: 'transaction', destination: lqd, amount: '1', parameters: { entrypoint: 'xtzToToken' } };
+      fixture.debugElement.query((d) => d.name === 'app-swap-liquidity').triggerEventHandler('prepareResponse', [swap]);
+      fixture.detectChanges();
+      await requestFromDapp();
+      expect(confirmation().isOpen).toBeTrue();
+      swapDialog().triggerEventHandler('operationResponse', 'ooOwnSwap');
+      fixture.detectChanges();
+      expect(response).not.toHaveBeenCalled();
+      confirmation().operationResponse.emit('ooDapp');
+      expect(response).toHaveBeenCalledOnceWith('ooDapp');
+    });
+  });
+
+  describe('with an own confirmation', () => {
+    for (const state of ['open', 'being sent'] as const) {
+      it(`keeps the own confirmation and answers the dApp while it is ${state}`, async () => {
+        const response = spyOn(fixture.componentInstance.operationResponse, 'emit');
+        await draftToken();
+        preview();
+        if (state === 'being sent') {
+          confirmation().isSubmitting = true;
+          ModalComponent.currentModel.next({ name: '', data: null });
+        }
+        await requestFromDapp();
+        expect(response).toHaveBeenCalledOnceWith(null);
+        expect(confirmation().isOpen).toBe(state === 'open');
+        expect(confirmation().activeAccount.address).toBe(A);
+        expect(confirmation().transactions[0].destination).toBe(C);
+        ModalComponent.currentModel.next({ name: '', data: null }); // inject() closes the dialog before the answer
+        confirmation().operationResponse.emit('ooOwn');
+        confirmation().reset();
+        fixture.detectChanges();
+        expect(response).toHaveBeenCalledTimes(1);
+
+        fixture.componentRef.setInput('externalRequest', null);
+        await requestFromDapp();
+        expect(confirmation().isOpen).toBeTrue();
+        expect(confirmation().transactions[0].destination).toBe(D);
+      });
+    }
+    it('shows the next dApp request after the own confirmation was force-closed without an answer', async () => {
+      const response = spyOn(fixture.componentInstance.operationResponse, 'emit');
+      await draftToken();
+      preview();
+      ModalComponent.currentModel.next({ name: '', data: null });
+      await requestFromDapp();
+      expect(confirmation().isOpen).toBeTrue();
+      expect(confirmation().transactions[0].destination).toBe(D);
+      confirmation().operationResponse.emit('ooDapp');
+      expect(response).toHaveBeenCalledOnceWith('ooDapp');
+    });
   });
 });

@@ -138,11 +138,13 @@ export class EstimateService {
             if (c < 10) {
               if (this.pkh !== account.pkh) {
                 // A dApp request has loaded another account since this draft was opened.
-                await this.preLoadData(account.pkh, account.pk).catch((e) => console.warn(e));
+                // The node may never answer, so do not wait longer than one step.
+                await Promise.race([this.preLoadData(account.pkh, account.pk).catch((e) => console.warn(e)), this.utilsService.sleep(500)]);
               } else {
                 await this.utilsService.sleep(500);
               }
             } else {
+              if (this.pkh === account.pkh) this.pkh = undefined; // so that the next request loads it again
               // Newer requests can have arrived in the meantime. Leaving the loop would strand them and all later ones.
               this.queue.shift().callback({ error: { message: this.tooSlowPreloadError } });
               continue next;
@@ -160,6 +162,7 @@ export class EstimateService {
                   await this.preLoadData(account.pkh, account.pk);
                   retry = true;
                 } catch {
+                  if (this.pkh === account.pkh) this.pkh = undefined; // so that the next request loads it again
                   this.queue[0].callback({ error });
                 }
               } else {
