@@ -84,6 +84,16 @@ async function main() {
   const tz1Address = getPkhfromPk(b58Encode(counterpartyKey, PrefixV2.Ed25519PublicKey));
 
   const payload = JSON.parse(readFileSync(0, 'utf8'));
+  // An extra field could carry the private key.
+  assert.deepEqual(
+    [payload, payload.reveal, payload.transfer].map((part) => Object.keys(part).sort()),
+    [
+      ['blpk', 'blsk_roundtrip_verified_in_memory', 'recipient_transfer_hex', 'reveal', 'transfer', 'tz4'],
+      ['proof', 'signature', 'unsigned_hex'],
+      ['signature', 'unsigned_hex']
+    ],
+    'signer output fields'
+  );
   assert.equal(payload.tz4, source, 'signer tz4 address matches Taquito derivation');
   assert.equal(payload.blpk, blpk, 'signer BLpk matches Taquito derivation');
   assert.equal(payload.blsk_roundtrip_verified_in_memory, true);

@@ -62,6 +62,8 @@ def replay(fixture: Path, signer: Path, node: Path) -> dict[str, object]:
         )
         if signed.stderr:
             raise AssertionError("signer emitted unexpected diagnostics")
+        if {path.name for path in folder.iterdir()} != set(SHARE_FILES):
+            raise AssertionError("signer left unexpected files")
 
         # Verifier receives only public keys and the signer's JSON output.
         for name in ("device", "recovery"):

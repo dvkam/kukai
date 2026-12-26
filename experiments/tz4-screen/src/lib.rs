@@ -389,6 +389,27 @@ pub fn verify_pop(pk_bytes: &[u8; 48], proof_bytes: &[u8; 96]) -> bool {
   verify_with_dst(pk_bytes, pk_bytes, POP_DST, proof_bytes)
 }
 
+/// Check the source, key and proof of possession of a reveal in the synthetic layout above, as
+/// Octez U025 does before it applies a `tz4` reveal.
+pub fn check_tz4_reveal(unsigned: &[u8]) -> Result<(), String> {
+  if unsigned.len() < 110 || unsigned[32..34] != [107, 3] || unsigned[60] != 3 {
+    return Err("not a tz4 reveal in the synthetic layout".to_string());
+  }
+  let pk: [u8; 48] = unsigned[61..109].try_into().unwrap();
+  if unsigned[34..54] != pkh_from_blpk(&pk) {
+    return Err("revealed key does not match the source".to_string());
+  }
+  let proof = match &unsigned[109..] {
+    [0x00] => return Err("missing proof of possession".to_string()),
+    [0xff, 0, 0, 0, 96, proof @ ..] => proof.try_into().map_err(|_| "wrong proof length")?,
+    _ => return Err("malformed proof field".to_string()),
+  };
+  if !verify_pop(&pk, proof) {
+    return Err("invalid proof of possession".to_string());
+  }
+  Ok(())
+}
+
 /// Generate a fresh random non-zero BLS12-381 scalar via `blst::min_pk::SecretKey::key_gen`.
 pub fn random_scalar_be(rng: &mut impl rand::RngCore) -> Result<[u8; 32], String> {
   let mut ikm = [0u8; 32];

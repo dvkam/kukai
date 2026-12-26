@@ -2,12 +2,12 @@ use blst::min_pk;
 use rand::SeedableRng;
 use threshold_crypto::SecretKeySet;
 use tz4_candidate_screen::{
-  aggregate_public_keys, blake2b_256, combine_partial_signatures, compute_rogue_public_key,
-  decode_blpk, decode_blsig, decode_blsk_to_be, decode_tz1, decode_tz4, encode_blpk, encode_blsig,
-  encode_blsk_from_be, encode_tz4, forge_tz1_to_tz4_transfer, forge_tz4_reveal_with_proof,
-  forge_tz4_reveal_without_proof, forge_tz4_transfer, partial_sign, pk_from_sk_be, pkh_from_blpk,
-  random_scalar_be, reconstruct_secret_be, sign_operation_full_key, sign_pop_full_key,
-  trusted_dealer_split, verify_operation_signature, verify_pop, verify_with_dst,
+  aggregate_public_keys, blake2b_256, check_tz4_reveal, combine_partial_signatures,
+  compute_rogue_public_key, decode_blpk, decode_blsig, decode_blsk_to_be, decode_tz1, decode_tz4,
+  encode_blpk, encode_blsig, encode_blsk_from_be, encode_tz4, forge_tz1_to_tz4_transfer,
+  forge_tz4_reveal_with_proof, forge_tz4_reveal_without_proof, forge_tz4_transfer, partial_sign,
+  pk_from_sk_be, pkh_from_blpk, random_scalar_be, reconstruct_secret_be, sign_operation_full_key,
+  sign_pop_full_key, trusted_dealer_split, verify_operation_signature, verify_pop, verify_with_dst,
   watermark_operation, TrustedDealerShare, DEVICE, GENERIC_WATERMARK, POP_DST, RECOVERY, SERVICE,
   SIGN_DST, SYNTHETIC_BRANCH,
 };
@@ -129,6 +129,7 @@ fn trusted_dealer_threshold_signing_and_pop_for_tz4_reveal_and_transfer() {
   let reveal_unsigned =
     forge_tz4_reveal_with_proof(SYNTHETIC_BRANCH, source_pkh, group_pk, expected_pop);
   assert_eq!(reveal_unsigned.len(), 210);
+  check_tz4_reveal(&reveal_unsigned).unwrap();
   let transfer_unsigned = forge_tz4_transfer(SYNTHETIC_BRANCH, source_pkh, dest_tz1_pkh);
   assert_eq!(transfer_unsigned.len(), 86);
 
@@ -199,8 +200,10 @@ fn rogue_key_attack_succeeds_without_pop_and_is_blocked_by_pop() {
     &proofless_watermarked,
     &valid_outer_sig
   ));
-  // Checking the U025 reveal proof presence flag (last byte is 0x00) rejects the proof-less reveal.
-  assert_eq!(*proofless_reveal.last().unwrap(), 0x00);
+  assert_eq!(
+    check_tz4_reveal(&proofless_reveal).unwrap_err(),
+    "missing proof of possession"
+  );
 
   // Even with a present proof field, a wrong-domain proof (SIGN_DST instead of POP_DST) fails PoP verification.
   let wrong_domain_proof = sign_operation_full_key(&honest_sk, &honest_pk).unwrap();
@@ -215,8 +218,10 @@ fn rogue_key_attack_succeeds_without_pop_and_is_blocked_by_pop() {
     &bad_proof_watermarked,
     &valid_outer_sig_bad_proof
   ));
-  let embedded_proof: [u8; 96] = reveal_bad_proof[114..210].try_into().unwrap();
-  assert!(!verify_pop(&honest_pk, &embedded_proof));
+  assert_eq!(
+    check_tz4_reveal(&reveal_bad_proof).unwrap_err(),
+    "invalid proof of possession"
+  );
 }
 
 #[test]
