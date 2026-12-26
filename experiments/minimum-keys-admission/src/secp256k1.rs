@@ -4,11 +4,11 @@ use alloy_consensus::{transaction::SignerRecoverable, SignableTransaction, TxEip
 use alloy_eips::eip2718::{Decodable2718, Encodable2718};
 use alloy_primitives::{Address, Signature, TxKind, B256, U256};
 use cggmp24::{
-  generic_ec::{Point, Scalar},
+  generic_ec::{curves::Secp256k1 as Secp256k1Curve, NonZero, Point, Scalar},
   hd_wallet::{HdWallet, NonHardenedIndex, Slip10},
   key_share::{AnyKeyShare, AuxInfo, IncompleteKeyShare},
   signing::{Presignature, PresignaturePublicData},
-  supported_curves::Secp256k1,
+  suite::{Secp256k1, SecurityLevel128},
   DataToSign, KeyShare, PregeneratedPrimes,
 };
 use rand_core::{OsRng, RngCore};
@@ -16,8 +16,7 @@ use round_based::{
   state_machine::{ProceedResult, StateMachine},
   Incoming, MessageDestination, MessageType, PartyIndex,
 };
-use sha2::Sha256;
-use sha3::Keccak256;
+use sha3::{Digest, Keccak256};
 
 pub const DEVICE: u16 = 0;
 pub const SERVICE: u16 = 1;
@@ -33,7 +32,7 @@ pub fn execution_id() -> [u8; 32] {
   id
 }
 
-pub fn dkg(hd_enabled: bool) -> Vec<IncompleteKeyShare<Secp256k1>> {
+pub fn dkg(hd_enabled: bool) -> Vec<IncompleteKeyShare<Secp256k1Curve>> {
   let id = execution_id();
   let shares = round_based::sim::run(PARTICIPANTS, |i, party| async move {
     cggmp24::keygen::<Secp256k1>(cggmp24::ExecutionId::new(&id), i, PARTICIPANTS)
@@ -52,7 +51,7 @@ pub fn dkg(hd_enabled: bool) -> Vec<IncompleteKeyShare<Secp256k1>> {
   shares
 }
 
-pub fn generate_aux_info() -> (Vec<AuxInfo>, u128, u128) {
+pub fn generate_aux_info() -> (Vec<AuxInfo<SecurityLevel128>>, u128, u128) {
   let primes_started = std::time::Instant::now();
   let primes: Vec<_> = std::thread::scope(|scope| {
     let handles: Vec<_> = (0..PARTICIPANTS)
@@ -80,8 +79,8 @@ pub fn generate_aux_info() -> (Vec<AuxInfo>, u128, u128) {
 }
 
 pub fn combine_key_shares(
-  cores: Vec<IncompleteKeyShare<Secp256k1>>,
-  aux: Vec<AuxInfo>,
+  cores: Vec<IncompleteKeyShare<Secp256k1Curve>>,
+  aux: Vec<AuxInfo<SecurityLevel128>>,
 ) -> Vec<KeyShare<Secp256k1>> {
   cores
     .into_iter()
@@ -91,17 +90,20 @@ pub fn combine_key_shares(
 }
 
 /// Derive a 20-byte Ethereum/Base address directly from a participant's local DKG share.
-pub fn evm_address_from_public_key(public: &Point<Secp256k1>) -> Address {
+pub fn evm_address_from_public_key(public: &Point<Secp256k1Curve>) -> Address {
   let uncompressed = public.to_bytes(false);
   Address::from_raw_public_key(&uncompressed[1..])
 }
 
-pub fn derive_hd_public_key(share: &KeyShare<Secp256k1>, path: &[u32]) -> Point<Secp256k1> {
+pub fn derive_hd_public_key(
+  share: &KeyShare<Secp256k1>,
+  path: &[u32],
+) -> NonZero<Point<Secp256k1Curve>> {
   let epub = share
     .extended_public_key()
     .expect("HD wallet must be enabled on this share");
   let indices: Vec<NonHardenedIndex> = path.iter().map(|&idx| idx.try_into().unwrap()).collect();
-  Slip10::derive_child_public_key_with_path(&epub, indices).public_key
+  NonZero::from_point(Slip10::derive_child_public_key_with_path(&epub, indices).public_key).unwrap()
 }
 
 pub fn transfer(chain_id: u64, nonce: u64) -> TxEip1559 {
@@ -120,7 +122,7 @@ pub fn transfer(chain_id: u64, nonce: u64) -> TxEip1559 {
 pub fn data_to_sign(tx: &TxEip1559) -> DataToSign<Secp256k1> {
   let mut preimage = Vec::new();
   tx.encode_for_signing(&mut preimage);
-  DataToSign::digest::<Keccak256>(&preimage)
+  DataToSign::from_different_digest(Keccak256::new_with_prefix(&preimage))
 }
 
 pub fn threshold_sign_cggmp(
@@ -144,7 +146,7 @@ pub fn threshold_sign_cggmp(
   .expect_eq();
   let expected_pk = match derivation_path {
     Some(path) => derive_hd_public_key(&shares[0], path),
-    None => *shares[0].shared_public_key(),
+    None => shares[0].shared_public_key(),
   };
   signature.verify(&expected_pk, &data).unwrap();
   signature
@@ -155,7 +157,7 @@ pub fn generate_presignatures(
   derivation_path: Option<&[u32]>,
 ) -> (
   Vec<Presignature<Secp256k1>>,
-  PresignaturePublicData<Secp256k1>,
+  PresignaturePublicData<Secp256k1Curve>,
 ) {
   let id = execution_id();
   let indices: Vec<_> = shares.iter().map(|share| share.i).collect();
@@ -200,7 +202,7 @@ pub fn verify_eip1559_envelope(
   tx: &TxEip1559,
   signature: Signature,
   expected_account: Address,
-  expected_public: &Point<Secp256k1>,
+  expected_public: &Point<Secp256k1Curve>,
 ) -> Vec<u8> {
   let envelope: TxEnvelope = tx.clone().into_signed(signature).into();
   let encoded = envelope.encoded_2718();
@@ -233,14 +235,13 @@ pub enum CggmpKeygenAttack {
   TamperRound2UnicastShare,
 }
 
-type KeygenMsg =
-  cggmp24_keygen::msg::threshold::Msg<Secp256k1, cggmp24::security_level::SecurityLevel128, Sha256>;
+type KeygenMsg = cggmp24_keygen::msg::threshold::Msg<Secp256k1>;
 
 /// Drive CGGMP24 threshold keygen through an explicit malicious-coordinator message router
 /// using `round_based::state_machine::wrap_protocol`. Returns each party's outcome.
 pub fn run_keygen_under_malicious_coordinator(
   attack: CggmpKeygenAttack,
-) -> Vec<Option<Result<IncompleteKeyShare<Secp256k1>, cggmp24::keygen::KeygenError>>> {
+) -> Vec<Option<Result<IncompleteKeyShare<Secp256k1Curve>, cggmp24::keygen::KeygenError>>> {
   let id = execution_id();
   let enforce_rb = match attack {
     CggmpKeygenAttack::EquivocateRound1Broadcast {
@@ -264,7 +265,7 @@ pub fn run_keygen_under_malicious_coordinator(
   let mut inboxes: Vec<VecDeque<Incoming<KeygenMsg>>> =
     (0..PARTICIPANTS).map(|_| VecDeque::new()).collect();
   let mut outputs: Vec<
-    Option<Result<IncompleteKeyShare<Secp256k1>, cggmp24::keygen::KeygenError>>,
+    Option<Result<IncompleteKeyShare<Secp256k1Curve>, cggmp24::keygen::KeygenError>>,
   > = (0..PARTICIPANTS).map(|_| None).collect();
   let mut next_msg_id: u64 = 1;
   let mut equivocated = false;

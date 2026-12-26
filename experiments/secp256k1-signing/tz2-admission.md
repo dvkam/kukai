@@ -4,9 +4,9 @@ This experiment supplies incremental compatibility, negative-control, recovery a
 
 ## What was tested
 
-The experiment pins `cggmp24` 0.7.0-alpha.3 (without the unsafe raw-hash feature or HD derivation), `blake2` 0.10.6, `k256` 0.13.4, `tezos_crypto_rs` 0.6.0, and Taquito 25.1.1 (`@taquito/local-forging` and `@taquito/utils`, source revision `1cc2663cf397066ce46065a2595aaeaf41c42552`). Lockfile SHA-256: `ae90157a3204258ab28160f5bcbe81acd35b816de2acc82428a6cc853cb738ea`.
+The experiment pins `cggmp24` 0.7.0 (without the unsafe raw-hash feature or HD derivation), `blake2` 0.10.6, `k256` 0.13.4, `tezos_crypto_rs` 0.6.0, and Taquito 25.1.1 (`@taquito/local-forging` and `@taquito/utils`, source revision `1cc2663cf397066ce46065a2595aaeaf41c42552`). Lockfile SHA-256: `785a9c078e75e7a5f3d78f7f30d99329dd54ad16cf336a5dc1bd31b77056b1eb`.
 
-Every test uses a dedicated 2-of-3 Tezos `tz2` secp256k1 key generated independently from a separate 2-of-3 EVM secp256k1 key. Threshold signing hashes the full watermarked operation through `DataToSign::digest::<Blake2b<U32>>(&[0x03 || unsigned_bytes])`.
+Every test uses a dedicated 2-of-3 Tezos `tz2` secp256k1 key generated independently from a separate 2-of-3 EVM secp256k1 key. Threshold signing hashes the full watermarked operation through `DataToSign::from_different_digest` with `Blake2b<U32>` over `0x03 || unsigned_bytes`.
 
 | Area | Cases verified | Status |
 | --- | --- | --- |

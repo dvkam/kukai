@@ -1,18 +1,26 @@
-   Compiling wallet-secp256k1-signing-experiment v0.1.0 (/home/ubuntu/repos/kukai/experiments/secp256k1-signing)
-    Finished `release` profile [optimized] target(s) in 9.91s
-     Running unittests src/lib.rs (experiments/secp256k1-signing/target/release/build/wallet-secp256k1-signing-experiment/045461b2e62746ec/out/wallet_secp256k1_signing_experiment-045461b2e62746ec)
-     Running tests/approval_binding.rs (experiments/secp256k1-signing/target/release/build/wallet-secp256k1-signing-experiment/2c069d7646633d27/out/approval_binding-2c069d7646633d27)
-     Running tests/quorum.rs (experiments/secp256k1-signing/target/release/build/wallet-secp256k1-signing-experiment/a19f72835d5912fd/out/quorum-a19f72835d5912fd)
-phase=dkg elapsed_ms=7
-phase=safe_primes elapsed_ms=109973
-phase=auxiliary elapsed_ms=38630
-phase=sign chain_id=1 elapsed_ms=2255
-phase=sign chain_id=8453 elapsed_ms=2050
-phase=precompute_multiexp_tables elapsed_ms=30328 serialized_bytes_before=28048 serialized_bytes_after=3710628 multiexp_table_bytes_per_share=911472
-phase=precomputed_sign chain_id=1 elapsed_ms=1720
-phase=precomputed_sign chain_id=1 elapsed_ms=1587
-phase=precomputed_sign chain_id=1 elapsed_ms=1758
-phase=sign chain_id=8453 elapsed_ms=2278
+    Finished `release` profile [optimized] target(s) in 0.54s
+warning: the following packages contain code that will be rejected by a future version of Rust: parse-display-derive v0.4.1
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src/lib.rs (target/release/build/wallet-secp256k1-signing-experiment/de8633a02edf0d2e/out/wallet_secp256k1_signing_experiment-de8633a02edf0d2e)
+     Running tests/approval_binding.rs (target/release/build/wallet-secp256k1-signing-experiment/dddeb37ec1453bcc/out/approval_binding-dddeb37ec1453bcc)
+     Running tests/quorum.rs (target/release/build/wallet-secp256k1-signing-experiment/c0ac885fb2ff1556/out/quorum-c0ac885fb2ff1556)
+phase=dkg elapsed_ms=4
+phase=safe_primes elapsed_ms=98428
+phase=auxiliary elapsed_ms=43589
+phase=sign chain_id=1 elapsed_ms=3381
+phase=sign chain_id=8453 elapsed_ms=3142
+phase=precompute_multiexp_tables elapsed_ms=1959 serialized_bytes_before=28047 serialized_bytes_after=3710699 multiexp_table_bytes_per_share=911472
+phase=precomputed_sign chain_id=1 elapsed_ms=3695
+phase=precomputed_sign chain_id=1 elapsed_ms=3730
+phase=precomputed_sign chain_id=1 elapsed_ms=3949
+phase=sign chain_id=8453 elapsed_ms=5185
+     Running tests/tz2_admission.rs (target/release/build/wallet-secp256k1-signing-experiment/a025e091f0d4d1bc/out/tz2_admission-a025e091f0d4d1bc)
+phase=tz2_dkg elapsed_ms=7
+phase=tz2_safe_primes elapsed_ms=131824
+phase=tz2_auxiliary elapsed_ms=42527
+phase=tz2_threshold_sign op=reveal elapsed_ms=2859
+phase=tz2_threshold_sign op=transfer elapsed_ms=2860
+phase=tz2_restored_sign op=transfer elapsed_ms=2862
    Doc-tests wallet_secp256k1_signing_experiment
 
 running 0 tests
@@ -24,10 +32,10 @@ running 7 tests
 test checks_session_and_review_lifetime ... ok
 test prepares_and_verifies_review_from_native_transfer_bytes ... ok
 test refuses_unsupported_transfer_fields_and_chain ... ok
-test rejects_signed_trailing_noncanonical_and_other_envelopes ... ok
 test rejects_each_changed_approval_input_even_with_matching_simulation_subject ... ok
-test reproduces_independent_base_digest_vector ... ok
+test rejects_signed_trailing_noncanonical_and_other_envelopes ... ok
 test requires_a_successful_simulation_for_this_chain_account_and_payload ... ok
+test reproduces_independent_base_digest_vector ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
@@ -38,7 +46,16 @@ test duplicate_and_mixed_key_shares_cannot_reconstruct ... ok
 test user_quorum_signs_ethereum_and_base_transactions_without_service has been running for over 60 seconds
 test user_quorum_signs_ethereum_and_base_transactions_without_service ... ok
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 192.53s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 171.44s
+
+
+running 3 tests
+test low_s_bound_is_exactly_half_the_group_order ... ok
+test tz2_key_separation_encoding_and_independent_exit_reconstruction ... ok
+test user_quorum_threshold_signs_tz2_reveal_transfer_and_survives_backup_restore has been running for over 60 seconds
+test user_quorum_threshold_signs_tz2_reveal_transfer_and_survives_backup_restore ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 182.95s
 
 
 running 0 tests
