@@ -209,10 +209,10 @@
         "counter": "1",
         "gas_limit": "1500",
         "storage_limit": "0",
-        "public_key": "sppk7ZS9oPMHxyK8jVu42niRaPubwmHppgeLp9fF2axWf43iSZ5kVSu",
+        "public_key": "sppk7aEFdrScsCDxdaQ7Ev1JxpWZESrEK6UsWRhr79JfGKkPYGTsudN",
         "proof": null
       },
-      "expected_hex": "42424242424242424242424242424242424242424242424242424242424242426b012222222222222222222222222222222222222222f40301dc0b000102111111111111111111111111111111111111111111111111111111111111111100"
+      "expected_hex": "42424242424242424242424242424242424242424242424242424242424242426b012222222222222222222222222222222222222222f40301dc0b00010279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f8179800"
     },
     {
       "name": "synthetic_tz2_to_tz1_transfer",
@@ -231,20 +231,68 @@
       "expected_hex": "42424242424242424242424242424242424242424242424242424242424242426c012222222222222222222222222222222222222222f40302dc0b00c0843d0000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a500"
     },
     {
-      "name": "synthetic_tz4_reveal_with_proof",
-      "source_oracle": "Taquito 25.1.1 U025 (210-byte reveal with 96-byte BLS proof)",
+      "name": "octez_tz4_reveal_with_proof",
+      "source_oracle": "Octez U025 regression row reveal-with-proof at 8a624bed (experiments/tezos-encoding/references.json) + Taquito 25.1.1",
+      "operation": {
+        "branch": "BL8ct3tLE4fqU7dJVxBWTTXvi6iXzU8ZEoFkBGecYc8LBLaSVjY",
+        "kind": "reveal",
+        "source": "tz4MvCEiLgK6vYRSkug9Nz64UNTbT4McNq8m",
+        "fee": "734",
+        "counter": "11",
+        "gas_limit": "3252",
+        "storage_limit": "0",
+        "public_key": "BLpk1oMu38Jfc6nAvxqudMyqr5BHWAaQXzAJkJqh6aPwn1vcRenuceokhfUC4v3oWq4TaXymK8V7",
+        "proof": "BLsigB1UxGiXYQv6XHKw2torEoyvoAJ2dnkGMWSLLCMC4Yds5Db2oFVKVkSV3cuuvb8hjPdAHp8adWWnvyXFQpCbc7mQLo5b3v6FtwqgU2jZojEDjgpSB7Uo1F2fjhgZCz6H6zjpuoxCoo"
+      },
+      "expected_hex": "374296a79e69dc5c1f0c36da9d5229f8ce48412baa12799c1d17e7ee8e5e92036b038da4c2c8975ce0aac74c7168b52ee994993e56fede050bb41900038b51bf866c75b94acd428773fcddb1e9f008547590471a547cd5e30411a34040138350f32088eefcd34d136a6983e29dff00000060a6ac135bd4c0d9bfa24a3c94f2a77d0fd7188988ea207d89f6f3bf6959dadbeb28622a2fe2377635e9c7f84f116e524508d3c37720cbf3230abd0c7db9e7559bd250b062e65d6b854967176b4ebc715e8b506dc262a8aa554eb407b3ae9a6fc7"
+    },
+    {
+      "name": "octez_tz1_reveal",
+      "source_oracle": "Octez U025 regression row reveal at 8a624bed (experiments/tezos-encoding/references.json) + Taquito 25.1.1",
+      "operation": {
+        "branch": "BKpbfCvh777DQHnXjU2sqHvVUNZ7dBAdqEfKkdw8EGSkD9LSYXb",
+        "kind": "reveal",
+        "source": "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
+        "fee": "33",
+        "counter": "732",
+        "gas_limit": "9451117",
+        "storage_limit": "57024931117",
+        "public_key": "edpkuBknW28nW72KG6RoHtYW7p12T6GKc7nAbwYX5m8Wd9sDVC9yav",
+        "proof": null
+      },
+      "expected_hex": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a86b0002298c03ed7d454a101eb7022bc95f7e5f41ac7821dc05edecc004adcacdb7d401004798d2cc98473d7e250c898885718afd2e4efbcb1a1595ab9730761ed830de0f00"
+    },
+    {
+      "name": "synthetic_tz3_reveal",
+      "source_oracle": "Taquito 25.1.1 U025",
       "operation": {
         "branch": "BLDTpzk6Gx6PN6at6gBtGREQFqHMKZ6TDCeJadj1XDBNaZHf9v2",
         "kind": "reveal",
-        "source": "tz4DfyP6p6Lt5nnjJ9tLfFL1PW2dyCE5VeGs",
+        "source": "tz3PSXUovu1WTaZmUWSCuTPkMorvqWdNEYHV",
         "fee": "500",
         "counter": "1",
         "gas_limit": "1500",
         "storage_limit": "0",
-        "public_key": "BLpk1WJh3wn2NdXaxnsYfErnYCH1smaSJrJc9Ece8xVP2T1NxBk2Zcwsw61bsnNQa8fExcwVL2zt",
-        "proof": "BLsig7r8niG5Z42WgV6wTLozajupEChdWrCPAUAsoKypaLTkjBct3Td1pAHyR3cCYd9fcGMawxSXVRXR7PFFn9CRZdGzRUGMuZn2wkoJatTSXukQKHiVFQjuedvrYcauzEKcJursC2ur9M"
+        "public_key": "p2pk67L57Q7vcgLkMrKXctFRKs5JSLR6qjiw1riJaFyakWpTv9QSkRf",
+        "proof": null
       },
-      "expected_hex": "42424242424242424242424242424242424242424242424242424242424242426b033333333333333333333333333333333333333333f40301dc0b0003444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444ff00000060555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555"
+      "expected_hex": "42424242424242424242424242424242424242424242424242424242424242426b022222222222222222222222222222222222222222f40301dc0b0002036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c29600"
+    },
+    {
+      "name": "synthetic_tz3_to_kt1_transfer",
+      "source_oracle": "Taquito 25.1.1 U025",
+      "operation": {
+        "branch": "BLDTpzk6Gx6PN6at6gBtGREQFqHMKZ6TDCeJadj1XDBNaZHf9v2",
+        "kind": "transaction",
+        "source": "tz3PSXUovu1WTaZmUWSCuTPkMorvqWdNEYHV",
+        "fee": "500",
+        "counter": "1",
+        "gas_limit": "1500",
+        "storage_limit": "0",
+        "amount": "1000000",
+        "destination": "KT1PgdVn1ZNeV5T5CuqCNpdSDeMBdJXfBHfq"
+      },
+      "expected_hex": "42424242424242424242424242424242424242424242424242424242424242426c022222222222222222222222222222222222222222f40301dc0b00c0843d01a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a50000"
     }
   ]
 }

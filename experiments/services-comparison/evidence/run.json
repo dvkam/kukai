@@ -7,6 +7,13 @@
     "verified": 26,
     "errors": 0
   },
+  "executable_file": "rust/src/state_machine.rs",
+  "executable_sha256": "95f60a7bbd8324db85d966dc32789126dffd454f3df3f67dc2529242dfc360ed",
+  "contracts_sha256": "6f003687d2ca5c45cd00490a62772c4f7b5e1df7a786dc17b6cdb31c6912131c",
+  "executable_baseline": {
+    "verified": 26,
+    "errors": 0
+  },
   "mutations": [
     {
       "name": "skip_payload_binding",
@@ -59,6 +66,76 @@
     },
     {
       "name": "restart_dispute_deadline",
+      "obligation": "REC6COnce",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "executable_allow_replay",
+      "obligation": "OBL4",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "executable_skip_payload_binding",
+      "obligation": "OBL7 / OBL15A",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "executable_ignore_stale_generation",
+      "obligation": "OBL1 / OBL5 / OBL17",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "executable_revoke_web_is_a_no_op",
+      "obligation": "OBL5 / OBL12A",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "executable_skip_recovery_deadline",
+      "obligation": "REC6BTime",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "executable_skip_dispute_factor",
+      "obligation": "REC6CFactor",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "executable_restart_dispute_deadline",
+      "obligation": "REC6COnce",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "executable_ios_digest_compares_payload_only",
+      "obligation": "OBL15B",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "executable_tick_clears_web_revocation",
+      "obligation": "OBL5",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "executable_objection_ignores_base_delay",
       "obligation": "REC6COnce",
       "verified": 25,
       "errors": 1,

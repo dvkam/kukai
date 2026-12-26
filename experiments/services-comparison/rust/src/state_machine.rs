@@ -464,7 +464,10 @@ impl RecoveryState {
       .now
       .checked_add(self.dispute_delay)
       .ok_or(TransitionError::Overflow)?;
-    let next_first = self.first_objection.or(Some(self.now));
+    let next_first = match self.first_objection {
+      None => Some(self.now),
+      first => first,
+    };
     let next_deadline = if !self.disputed {
       extended.max(self.base_delay)
     } else {

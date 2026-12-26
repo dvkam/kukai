@@ -26,6 +26,13 @@ const P2PK_PREFIX: [u8; 4] = [3, 178, 139, 127];
 const BLPK_PREFIX: [u8; 4] = [6, 149, 135, 204];
 const BLSIG_PREFIX: [u8; 4] = [40, 171, 64, 207];
 
+/// Octez wraps every manager-operation natural in `check_size 10` (operation_repr.ml, tez_repr.ml).
+const MAX_ZARITH_BYTES: u32 = 10;
+/// Octez stores mutez as int64.
+const MAX_MUTEZ: u128 = i64::MAX as u128;
+/// Octez stores gas in thousandths in a saturating 62-bit integer (gas_limit_repr.ml).
+const MAX_GAS: u128 = ((1 << 62) - 2) / 1000;
+
 const OP_TAG_REVEAL: u8 = 107;
 const OP_TAG_TRANSACTION: u8 = 108;
 
@@ -349,14 +356,10 @@ pub fn decode_zarith_nat(data: &[u8], pos: &mut usize) -> Result<u128, CodecErro
     if shift > 0 && byte == 0 {
       return Err(CodecError::NonCanonicalZarith);
     }
-    if shift >= 128 {
+    if shift >= 7 * MAX_ZARITH_BYTES {
       return Err(CodecError::ZarithOverflow);
     }
-    let part = u128::from(byte & 0x7f);
-    if shift == 126 && part > 3 {
-      return Err(CodecError::ZarithOverflow);
-    }
-    value |= part << shift;
+    value |= u128::from(byte & 0x7f) << shift;
     if (byte & 0x80) == 0 {
       return Ok(value);
     }
@@ -431,11 +434,11 @@ pub fn decode_unsigned_op_strict(bytes: &[u8]) -> Result<UnsignedManagerOp, Code
   let op = match op_tag {
     OP_TAG_TRANSACTION => {
       let source = read_implicit(bytes, &mut pos)?;
-      let fee = decode_zarith_nat(bytes, &mut pos)?;
+      let fee = read_bounded_nat(bytes, &mut pos, MAX_MUTEZ)?;
       let counter = decode_zarith_nat(bytes, &mut pos)?;
-      let gas_limit = decode_zarith_nat(bytes, &mut pos)?;
+      let gas_limit = read_bounded_nat(bytes, &mut pos, MAX_GAS)?;
       let storage_limit = decode_zarith_nat(bytes, &mut pos)?;
-      let amount = decode_zarith_nat(bytes, &mut pos)?;
+      let amount = read_bounded_nat(bytes, &mut pos, MAX_MUTEZ)?;
       let destination = read_contract(bytes, &mut pos)?;
       let params_flag = read_u8(bytes, &mut pos)?;
       match params_flag {
@@ -462,9 +465,9 @@ pub fn decode_unsigned_op_strict(bytes: &[u8]) -> Result<UnsignedManagerOp, Code
     }
     OP_TAG_REVEAL => {
       let source = read_implicit(bytes, &mut pos)?;
-      let fee = decode_zarith_nat(bytes, &mut pos)?;
+      let fee = read_bounded_nat(bytes, &mut pos, MAX_MUTEZ)?;
       let counter = decode_zarith_nat(bytes, &mut pos)?;
-      let gas_limit = decode_zarith_nat(bytes, &mut pos)?;
+      let gas_limit = read_bounded_nat(bytes, &mut pos, MAX_GAS)?;
       let storage_limit = decode_zarith_nat(bytes, &mut pos)?;
       let public_key = read_public_key(bytes, &mut pos)?;
       let proof_flag = read_u8(bytes, &mut pos)?;
@@ -519,6 +522,14 @@ pub fn tezos_generic_digest(unsigned: &[u8]) -> [u8; 32] {
   let mut out = [0u8; 32];
   out.copy_from_slice(&digest);
   out
+}
+
+fn read_bounded_nat(bytes: &[u8], pos: &mut usize, max: u128) -> Result<u128, CodecError> {
+  let value = decode_zarith_nat(bytes, pos)?;
+  if value > max {
+    return Err(CodecError::ZarithOverflow);
+  }
+  Ok(value)
 }
 
 fn read_u8(bytes: &[u8], pos: &mut usize) -> Result<u8, CodecError> {

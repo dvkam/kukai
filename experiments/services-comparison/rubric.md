@@ -1,6 +1,6 @@
 # DEC-023 Services-Language Scoring Rubric (P3-07)
 
-Published before final cross-language measurement under [P3-07](../../docs/program/tickets/p3-07.md) (decision targets `Q-08`, `Q-09`) and [DEC-023](../../docs/program/program-plan-v0.5.1.md#2-decision-log).
+Published before any OCaml measurement and before final scoring, but in the same commit (`a672603b`) as the first Rust proof and codec results, under [P3-07](../../docs/program/tickets/p3-07.md) (decision targets `Q-08`, `Q-09`) and [DEC-023](../../docs/program/program-plan-v0.5.1.md#2-decision-log).
 
 ## 1. Mandatory safety gate (pass / fail)
 
@@ -30,5 +30,5 @@ If both candidates pass the mandatory safety gate and their weighted totals are 
 
 | Candidate | Safety gate | Proof effort (30%) | Library support (25%) | Defects found (15%) | Tooling friction (15%) | Cross-language sync (15%) | Weighted total |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Rust (Verus `0.2026.11.02.8bf68ee`) | **Passed in CI** (26 verified, 0 errors; 8/8 mutations rejected) | Measured (raw notes in [README.md](README.md)) | Partial: Tezos U025 codec verified; OIDC, WebAuthn, PostgreSQL spikes **Open** | Measured on state machine + Tezos codec | Measured (pinned release zip + Rust 1.99.1; glibc 2.38/2.39 Z3 note) | 5 (per DEC-023) | **Pending remaining library spikes** |
-| OCaml (Gospel + Cameleer + Why3) | **Unrun / Blocked** (toolchain conflict) | **Open** | **Open** (OIDC, WebAuthn, PostgreSQL, Octez lib integration) | **Open** | Blocked at P0-03 pin (`ocaml 5.5.2` vs `gospel 0.3.1 <= 5.3.0`; Cameleer absent from opam-repository `ee6d1bde`) | **Open** | **Pending OCaml proof & spikes** |
+| Rust (Verus `0.2026.11.02.8bf68ee`) | **Passed locally** on the model and on `state_machine.rs` (26 verified, 0 errors each; 18/18 mutations rejected) | Measured (raw notes in [README.md](README.md)) | Partial: Tezos U025 codec verified; OIDC, WebAuthn, PostgreSQL spikes **Open** | Measured on state machine + Tezos codec | Measured (pinned release zip + Rust 1.99.1; glibc 2.38/2.39 Z3 note) | 5 (per DEC-023) | **Pending remaining library spikes** |
+| OCaml (Gospel + Cameleer + Why3) | **Unrun** (7 of 12 signing functions missing; no toolchain combination tried) | **Open** | **Open** (OIDC, WebAuthn, PostgreSQL, Octez lib integration) | **Open** | P0-03 pin conflicts (`ocaml 5.5.2` vs `gospel 0.3.1 <= 5.3.0`; Cameleer absent from opam-repository `ee6d1bde`) | **Open** | **Pending OCaml proof & spikes** |

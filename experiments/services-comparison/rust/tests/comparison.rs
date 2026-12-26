@@ -181,7 +181,7 @@ fn tezos_codec_matches_frozen_octez_and_taquito_vectors() {
   let vectors = doc["tezos_encoding_vectors"]
     .as_array()
     .expect("tezos_encoding_vectors");
-  assert_eq!(vectors.len(), 5);
+  assert_eq!(vectors.len(), 8);
 
   for case in vectors {
     let name = case["name"].as_str().unwrap();
@@ -313,7 +313,32 @@ fn tezos_codec_rejects_malformed_and_non_canonical_inputs() {
     Err(CodecError::NonCanonicalZarith)
   );
 
-  // 5. Unknown implicit source tag (0x05).
+  // 5. Naturals beyond the Octez limits: fee and amount are int64 mutez, all naturals fit 10 bytes.
+  let decoded = decode_unsigned_op_strict(&transfer_bytes).unwrap();
+  let UnsignedManagerOp::Transaction(tx) = decoded else {
+    panic!("transfer expected")
+  };
+  let with = |fee, counter, amount| {
+    decode_unsigned_op_strict(&encode_unsigned_op(&UnsignedManagerOp::Transaction(
+      TransactionOp {
+        fee,
+        counter,
+        amount,
+        ..tx.clone()
+      },
+    )))
+  };
+  let max_mutez = i64::MAX as u128;
+  assert!(with(max_mutez, (1 << 70) - 1, max_mutez).is_ok());
+  for (fee, counter, amount) in [
+    (max_mutez + 1, 1, 1),
+    (1, 1 << 70, 1),
+    (1, 1, max_mutez + 1),
+  ] {
+    assert_eq!(with(fee, counter, amount), Err(CodecError::ZarithOverflow));
+  }
+
+  // 6. Unknown implicit source tag (0x05).
   let mut bad_tag = transfer_bytes.clone();
   bad_tag[33] = 0x05;
   assert_eq!(
