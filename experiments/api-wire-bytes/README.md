@@ -70,6 +70,18 @@ Changed-event measurements are workload-dependent. The implementation advances q
 - Ordinary delta queries intentionally omit `lastLevel.le`: if a row is rewritten in a block that lands between the account and balance responses, an upper bound would make that live row indistinguishable from a reorg deletion.
 - Full scans use keyset pagination when the account can exceed one page. Quiet finalized cursor advancement prevents the first mutation after a long idle period from becoming an unbounded historical scan.
 
+## Tezos Domains lookup snapshot
+
+`measure_lookup.py` sends the inherited and candidate Tezos Domains reverse-record queries and records exact JSON request-body bytes plus compressed response-body bytes. Run it with:
+
+```bash
+python3 experiments/api-wire-bytes/measure_lookup.py --output experiments/api-wire-bytes/lookup-wire-bytes.json
+```
+
+The 2026-12-24 snapshot in `lookup-wire-bytes.json` measured ten live domain-owning addresses. For a one-hour five-minute polling session, candidate wallet refresh TTL/in-flight dedupe reduced modeled body traffic by 91.73% for one address and 91.98% for ten addresses (12 legacy polls to 1 candidate poll). A batch of ten activity rows for the same counterparty was reduced by 56.90% after request-address deduplication and removing the unused domain `id` field. Two overlapping logical lookups for one address were reduced by 50.35% because the legacy `pendingLookups` increment evaluated to `NaN` and never deduplicated the second request. A separate 15-address probe returned 13 named rows with `first: 50`; without pagination the live API returned only its default first ten rows.
+
+These are endpoint body measurements and deterministic client-side request-count models, not complete transport wire bytes: headers, TLS/TCP framing, cache behavior and unrelated application traffic are excluded.
+
 ## Next measurement layer
 
 Before claiming a release-level total-wire-byte reduction, add a Chromium/CDP or proxy harness that measures complete cold, warm, idle and media flows, including headers, cache hits, static assets and WebSockets. Endpoint-level evidence is appropriate for this PR because the measured JSON body reduction is large and the parser behavior is directly regression-tested.
