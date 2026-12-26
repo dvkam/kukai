@@ -1,0 +1,256 @@
+{
+  "schema": "g3-review-packet-v1",
+  "gate": "G3",
+  "ticket": "P3-09",
+  "issue": 32,
+  "decision_target": "Q-27",
+  "recorded_at": "2026-12-26",
+  "accountable_owner": "dvkam",
+  "owner_signoff": "pending",
+  "verdict": "blocked",
+  "g5_audit_required": true,
+  "phase4_custody_tickets_unblocked": false,
+  "default_tezos_account_recommendation": "tz1",
+  "default_tezos_account_status": "recommended_pending_owner_decision",
+  "artifacts": {
+    "docs/program/program-plan-v0.5.1.md": "8d3c20806b3dc566811d6f464c6c6bcd76fc8d38bb4aea8fd0a3d0b471c1ddf6",
+    "docs/program/poc-scope.md": "ef707538dc0a53d94be7d9a0c9ab4a49c8af3724c8b3e591e8c1dd2f0f5641c3",
+    "docs/program/owners.md": "1a5ba3d994ac8f116a1674f724a554c873394dab3748993061b21f8faf16b714",
+    "docs/program/v1-done.md": "8fa6a69719e18e5987fbf100474d424351e843606486ff7515a5f856309d827b",
+    "docs/program/capabilities/README.md": "1780ade5101e7d01470c25258b8150147db280c14ed200c3fdc4e9c72cc99693",
+    "docs/program/verification/freeze.json": "01358a4394101eb910224456e17d6b20c6ebad383e9912ebd35ab2e681d826b2",
+    "docs/program/verification/initial-obligations-v0.1.json": "c2f4d98f048f07d46a23c1f9667b75cca0b5c25ff2f91131f2509b3714f55d4a",
+    "experiments/minimum-keys-admission/Cargo.lock": "f0b2b0354bfb7233d9c9e1cdc3480ad43dcb1d50b9e830af7af82d38bda203ac",
+    "experiments/minimum-keys-admission/evidence/native-results.json": "1dd0d28c9059d854dcf73f8c77a3a393f8609b63af68bc66ff20c6ee5f2b87f0",
+    "experiments/ed25519-signing/Cargo.lock": "2666415109b8cefd65ccd804c5922ff2479b1411f866b5d88c8a5e9f7c01f6bd",
+    "experiments/ed25519-signing/evidence/native-results.json": "90029e2b9346097dbbfcabb385acfe30e7e0888863da499d983663ffe43d2392",
+    "experiments/ed25519-signing/browser/evidence/latency-2026-11-25.json": "44ea40c099e04d5be109e7075660f4ffd1151b1b29e31af4994073cb6ef2c2ad",
+    "experiments/ed25519-signing/exit/evidence/run.json": "69e0a5c49d3e0725a4f3abde61030ab722b906502007a6ed701fca40359f9bb1",
+    "experiments/secp256k1-signing/Cargo.lock": "ae90157a3204258ab28160f5bcbe81acd35b816de2acc82428a6cc853cb738ea",
+    "experiments/secp256k1-signing/evidence/native-results.json": "d11b7c34659a02e562b3f25a69e408ad66b5b5960d47c74f6d1d3b5fea89eaeb",
+    "experiments/secp256k1-signing/browser/evidence/latency-2026-12-24.json": "4f45c7dafa0dd38b9914e805637ffad903788cde2d23005d462325c05ff5744b",
+    "experiments/secp256k1-signing/exit/evidence/run.json": "dde39260d43708da50f795e9c801fe7e203f32b6594268040ca9cd7b0fec545d",
+    "experiments/secp256k1_presignatures/evidence/run.json": "801cf823cb7b880171719a7ca2a942b8a8ad0d7f05afb1860528f206e45cf56c",
+    "experiments/p256-signing/Cargo.lock": "bf1423a681df6dc54e86a4ec32a66b06bf8870bf492b38dc9b87c9ddc7f2a375",
+    "experiments/tz4-screen/Cargo.lock": "8dff65be923fde9ee6e247373d84896038acad2fad7dff0dacfbebccd83139b6",
+    "experiments/tz4-screen/evidence/run.json": "a7febcfa07e9fc79a951529c12465ec86aafcb69b7eb0259ae650013fca36d1e",
+    "experiments/device-custody-browser/Cargo.lock": "cfc7970557e75c6b7dee9d1cb7b8311aacb73d5332318fec8bb6446a2d35d637",
+    "experiments/device-custody-browser/evidence/browser-results.json": "7d4918736a4e62b07e8c7fcb22f13ff275695c744b35720b6498ca42719bbc5a",
+    "experiments/services-comparison/rust/Cargo.lock": "8e852b2b78cea55526445fae6419e9aa24ea5ca1224628d747c0dbf595854cdf",
+    "experiments/services-comparison/evidence/run.json": "7ec73517a07aefad31f60c247f279bf21a06e6e534b199f74a67868bf0ed3e4f",
+    "experiments/services-comparison/vectors.json": "a544759d3c7c939041ac8b4f9182e9ab97b3d63bfa8eabcb57b6dc73d88a2d18",
+    "experiments/recovery-model/evidence/run.json": "e1063c313d9062001eb9f7d76f473ceb417baecb426164aa5b9ce0257359c69d",
+    "experiments/signing-approval-model/evidence/run.json": "5ef7b1e37d6fe60a8a65ca9bd395c37d698219b4425acf8af9e34f1893605467"
+  },
+  "key_types": {
+    "ed25519_floor": {
+      "tier": "floor",
+      "chains": ["Solana", "Tezos tz1"],
+      "pinned_implementation": "frost-ed25519 3.0.0",
+      "lockfile": "experiments/minimum-keys-admission/Cargo.lock",
+      "recommendation": "candidate_for_admission_after_hardware_and_audit_gates",
+      "production_gate_status": "blocked",
+      "l2_refresh_status": "verified_poc",
+      "independent_review_booked": false,
+      "iphone_measured": false,
+      "browser_wasm_measured": true,
+      "offline_exit_verified": true,
+      "critical_advisories": [],
+      "open_blockers": [
+        "External specialist assumption review of frost-ed25519 3.0.0 refresh, repair, and transport/broadcast requirements",
+        "Physical reference iPhone latency and Secure Enclave / Keychain measurements",
+        "Funded and booked independent cryptographic review (and subsequent G5 audit)",
+        "Live public-RPC exit drill and DEC-025 exception UI"
+      ]
+    },
+    "secp256k1_floor": {
+      "tier": "floor",
+      "chains": ["Ethereum", "Base"],
+      "pinned_implementation": "cggmp24 0.7.0-alpha.3",
+      "lockfile": "experiments/secp256k1-signing/Cargo.lock",
+      "recommendation": "blocked_until_cggmp24_0_7_0_upgrade_latency_and_audit_gates",
+      "production_gate_status": "blocked",
+      "l2_refresh_status": "unavailable",
+      "independent_review_booked": false,
+      "iphone_measured": false,
+      "browser_wasm_measured": true,
+      "offline_exit_verified": true,
+      "critical_advisories": [
+        "GHSA-8rvc-c42h-gjmq",
+        "GHSA-4rfx-jcfc-7v4p"
+      ],
+      "open_blockers": [
+        "Upgrade pinned cggmp24 0.7.0-alpha.3 to >= 0.7.0 to resolve GHSA-8rvc-c42h-gjmq and GHSA-4rfx-jcfc-7v4p and re-run suite",
+        "Browser WASM setup (926,541.7 ms) and interactive signing (p50 ~17.9 s) exceed 60 s onboarding and 3 s returning targets; conditional presignature policy or DKLs23 comparison required",
+        "L2 share refresh is unavailable; owner decision required on L3 on-chain migration-only compromise response",
+        "External specialist review of general-threshold (t < n) departure and shared AuxInfo reuse",
+        "Physical reference iPhone latency and Secure Enclave measurements",
+        "Funded and booked independent cryptographic review (and subsequent G5 audit)"
+      ]
+    },
+    "tezos_tz2": {
+      "tier": "optional",
+      "chains": ["Tezos tz2"],
+      "pinned_implementation": "cggmp24 0.7.0-alpha.3",
+      "lockfile": "experiments/secp256k1-signing/Cargo.lock",
+      "recommendation": "defer",
+      "production_gate_status": "blocked",
+      "l2_refresh_status": "unavailable",
+      "independent_review_booked": false,
+      "iphone_measured": false,
+      "browser_wasm_measured": false,
+      "offline_exit_verified": true,
+      "critical_advisories": [
+        "GHSA-8rvc-c42h-gjmq",
+        "GHSA-4rfx-jcfc-7v4p"
+      ],
+      "open_blockers": [
+        "Upgrade pinned cggmp24 0.7.0-alpha.3 to >= 0.7.0 and re-run tz2 admission and offline threshold exit",
+        "Dedicated browser WASM and physical iPhone tz2 latency measurements",
+        "L2 share refresh is unavailable; owner acceptance of L3 migration-only compromise recovery required",
+        "Live Tezos U025 node reveal/transfer verification and funded independent review"
+      ]
+    },
+    "tezos_tz3": {
+      "tier": "optional",
+      "chains": ["Tezos tz3"],
+      "pinned_implementation": "cggmp24 0.7.0-alpha.3 (Secp256r1)",
+      "lockfile": "experiments/p256-signing/Cargo.lock",
+      "recommendation": "defer",
+      "production_gate_status": "blocked",
+      "l2_refresh_status": "unavailable",
+      "independent_review_booked": false,
+      "iphone_measured": false,
+      "browser_wasm_measured": false,
+      "offline_exit_verified": true,
+      "critical_advisories": [
+        "GHSA-8rvc-c42h-gjmq",
+        "GHSA-4rfx-jcfc-7v4p"
+      ],
+      "open_blockers": [
+        "Upgrade pinned cggmp24 0.7.0-alpha.3 to >= 0.7.0 and re-run tz3 admission and exit",
+        "Browser WASM runtime benchmark and physical reference iPhone measurements",
+        "L2 share refresh is unavailable; L1 service revocation and L3 migration tests remain unrun",
+        "Live Tezos U025 node reveal/transfer verification and funded independent review"
+      ]
+    },
+    "tezos_tz4": {
+      "tier": "optional",
+      "chains": ["Tezos tz4"],
+      "pinned_implementation": "none_selected (blst 0.3.17 trusted-dealer reference only)",
+      "lockfile": "experiments/tz4-screen/Cargo.lock",
+      "recommendation": "defer",
+      "production_gate_status": "blocked",
+      "l2_refresh_status": "unavailable",
+      "independent_review_booked": false,
+      "iphone_measured": false,
+      "browser_wasm_measured": false,
+      "offline_exit_verified": true,
+      "critical_advisories": [],
+      "open_blockers": [
+        "No vetted, license-clear, Octez-MinPk-compatible dealerless threshold BLS DKG selected in P2-05 (issue #16)",
+        "L2 share refresh, complaint handling, and lost-share repair are unavailable",
+        "Physical iPhone and browser WASM measurements, live Octez sandbox reveal-with-proof, and funded specialist review"
+      ]
+    },
+    "tezos_tz5": {
+      "tier": "deferred_post_v1",
+      "chains": ["Tezos tz5"],
+      "pinned_implementation": "none (address recognition only per DEC-019)",
+      "lockfile": null,
+      "recommendation": "defer_post_v1",
+      "production_gate_status": "deferred",
+      "l2_refresh_status": "unavailable",
+      "independent_review_booked": false,
+      "iphone_measured": false,
+      "browser_wasm_measured": false,
+      "offline_exit_verified": false,
+      "critical_advisories": [],
+      "open_blockers": [
+        "Protocol activation of tz5_account_enable on Tezos mainnet and a reviewed threshold ML-DSA scheme (R-16)"
+      ]
+    }
+  },
+  "architecture_decisions": {
+    "Q-06": {
+      "topic": "Key separation and derivation",
+      "ticket": "P3-01",
+      "issue": 24,
+      "status": "open",
+      "recommendation": "Separate keys across chain families; one DKG per key for Ed25519 (Solana, tz1); one shared secp256k1 key for Ethereum and Base (EIP-1559 chain binding) plus one-DKG-per-key reusing shared AuxInfo for additional secp256k1 accounts pending external AuxInfo review and Q-02 backup model."
+    },
+    "Q-08": {
+      "topic": "Services language (DEC-015, DEC-023)",
+      "ticket": "P3-07",
+      "issue": 30,
+      "status": "open",
+      "recommendation": "Rust with Verus 0.2026.11.02.8bf68ee passed the mandatory safety gate (26 verified, 0 errors on both model and executable state_machine.rs; 18/18 mutations rejected). OCaml (Gospel/Cameleer/Why3) is unrun (7/12 signing functions missing; toolchain pin conflict). Final decision awaits OCaml resolution/disqualification and OIDC, WebAuthn, and PostgreSQL library spikes."
+    },
+    "Q-09": {
+      "topic": "Tezos encoding library",
+      "ticket": "P3-07",
+      "issue": 30,
+      "status": "open",
+      "recommendation": "Single #![forbid(unsafe_code)] Rust U025 unsigned op codec compiling to native and wasm32-unknown-unknown with Octez U025 and Taquito 25.1.1 differential oracles; expand to full Micheline/FA2/delegation/batch operations before Q-09 closure."
+    },
+    "Q-27": {
+      "topic": "Default Tezos account type for new users",
+      "ticket": "P3-09",
+      "issue": 32,
+      "status": "open",
+      "recommendation": "tz1 (Ed25519 / FROST 3.0.0)"
+    },
+    "Q-28": {
+      "topic": "Threshold BLS scheme for owned tz4 accounts",
+      "ticket": "P2-05",
+      "issue": 16,
+      "status": "open",
+      "recommendation": "Defer owned tz4 accounts while keeping tz4 address recognition, recipient transfers, and protocol capability checks in Release 1."
+    }
+  },
+  "prerequisite_gates": {
+    "G1": "open",
+    "G2": "open",
+    "C2": "open",
+    "C3": "open"
+  },
+  "empirical_counts": {
+    "obligations_frozen": 17,
+    "p3_01_tests_total": 6,
+    "p3_01_tests_passed": 6,
+    "p3_01_ed25519_dkg_samples": 10,
+    "p3_01_ed25519_dkg_median_us": 3431,
+    "p3_01_secp256k1_core_no_hd_bytes": 649,
+    "p3_01_secp256k1_aux_bytes": 13357,
+    "ed25519_browser_samples": 200,
+    "ed25519_browser_solana_dkg_p50_ms": 6.8,
+    "ed25519_browser_solana_sign_p50_ms": 1.6,
+    "ed25519_browser_tezos_dkg_p50_ms": 6.8,
+    "ed25519_browser_tezos_sign_p50_ms": 1.6,
+    "secp256k1_browser_samples": 10,
+    "secp256k1_browser_setup_total_ms": 926541.7,
+    "secp256k1_browser_ethereum_sign_p50_ms": 17953.6,
+    "secp256k1_browser_base_sign_p50_ms": 17916.4,
+    "secp256k1_browser_presig_gen_p50_ms": 17345.3,
+    "secp256k1_browser_presig_issue_p50_ms": 0.6,
+    "secp256k1_presignature_unit_tests": 11,
+    "p3_05_browser_cases": 7,
+    "p3_05_trace_events": 20,
+    "p3_05_sessions": 10,
+    "p3_05_max_generation": 5,
+    "p3_05_secret_needles_checked": 71,
+    "p3_07_verus_model_verified": 26,
+    "p3_07_verus_model_errors": 0,
+    "p3_07_verus_executable_verified": 26,
+    "p3_07_verus_executable_errors": 0,
+    "p3_07_verus_mutations_total": 18,
+    "p3_07_verus_mutations_detected": 18,
+    "p3_07_signing_vectors": 15,
+    "p3_07_recovery_vectors": 7,
+    "p3_07_tezos_encoding_vectors": 8,
+    "recovery_tlc_distinct_states": 143,
+    "recovery_tlc_case_files": 7,
+    "signing_approval_tlc_distinct_states": 36705,
+    "signing_approval_tlc_case_files": 16
+  }
+}

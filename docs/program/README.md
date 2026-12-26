@@ -17,6 +17,7 @@ These records define the program and its execution status.
 - [Ed25519 signing experiment](../../experiments/ed25519-signing/README.md) checks native user-quorum signing through Solana and Tezos verifier libraries.
 - [Browser device-share custody experiment](../../experiments/device-custody-browser/README.md) exercises non-extractable WebCrypto/IndexedDB share storage, revocation/rotation, cutoff races, recovery re-enrollment, and adversarial controls in Chromium WASM.
 - [secp256k1 signing experiment](../../experiments/secp256k1-signing/README.md) checks native user-quorum signing and reconstruction with Ethereum and Base transaction formats.
+- [G3 key admission and architecture review packet](g3-review/README.md) compiles the empirical Phase 3 evidence, per-key admission vs deferral recommendations, and open blockers for issue #32 (`Q-27`).
 - [Phase 0 to 3 tickets](tickets/README.md) record the decision and feasibility backlog.
 - [GitHub issue index](tickets/github-issues.md) links the 32 published tickets.
 
