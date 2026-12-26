@@ -70,6 +70,18 @@ Changed-event measurements are workload-dependent. The implementation advances q
 - Ordinary delta queries intentionally omit `lastLevel.le`: if a row is rewritten in a block that lands between the account and balance responses, an upper bound would make that live row indistinguishable from a reorg deletion.
 - Full scans use keyset pagination when the account can exceed one page. Quiet finalized cursor advancement prevents the first mutation after a long idle period from becoming an unbounded historical scan.
 
+## TzKT activity synchronization snapshot
+
+`measure_activity.py` compares the current `origin/production` full activity refresh (native operations, projected token transfers and projected duplicate transaction hash lookups after PR #95) with the cached incremental implementation. Run it with:
+
+```bash
+python3 experiments/api-wire-bytes/measure_activity.py --output experiments/api-wire-bytes/activity-latest.json
+```
+
+The checked-in `activity-wire-bytes.json` live snapshot measured compressed response bodies on 2026-12-26. Because PR #95 already projected transfer and lookup responses, this branch's cold full-sync change is small: 2.62–3.32% savings for small/medium benchmark accounts and a 0.52% cost for the large account (adding transfer `id`/`level` cursors can outweigh lookup deduplication there). The optimization is repeated synchronization. Incremental scans use `level.gt` finality watermarks. A scan catching up to the latest live native row cost 559–893 B versus 2,592–5,452 B for a production full refresh (69.75–88.78% reduction). A worst-case combined native+token event, including one projected single-transaction hash/block lookup, cost 880–1,213 B (57.37–82.34% reduction). Amortizing one cold full sync plus twenty such worst-case combined-event scans over the 21-sync full-resync cycle cost 1,076.7–1,406.2 B per sync (54.76–78.40% reduction). Quiet settled scans contained only empty array bodies (4 B total for the nonempty benchmark accounts at measurement time; those particular small responses were not gzip-encoded). Empty-account event reductions are reported as not applicable rather than fabricated from missing rows.
+
+These measurements are endpoint response-body snapshots, not total transport wire bytes: headers, TLS/TCP framing, cache behavior and unrelated traffic are excluded. Event-response sizes are workload-dependent; the harness measures the latest visible live row as a concrete proxy rather than claiming a universal event size. Kukai's activity service usually skips quiet account polls before calling the indexer, so the 4 B settled-scan cost is a lower-level endpoint bound rather than the common application-level case.
+
 ## Tezos Domains lookup snapshot
 
 `measure_lookup.py` sends the inherited and candidate Tezos Domains reverse-record queries and records exact JSON request-body bytes plus compressed response-body bytes. Run it with:

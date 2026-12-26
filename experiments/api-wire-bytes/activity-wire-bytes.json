@@ -1,0 +1,781 @@
+{
+  "measured_at": "2026-12-26T13:37:27.541534+00:00",
+  "base_url": "https://kukai.api.tzkt.io/v1",
+  "git_commit": "5c13655767863e71d7bc7422ce14a2e0694ae7b7",
+  "metric": "compressed response body bytes; excludes headers, TLS/TCP overhead, static assets and media",
+  "methodology": {
+    "window": 20,
+    "finality_depth": 5,
+    "full_resync_polls": 20,
+    "tail_scan": "incremental level.gt scan from the finality watermark immediately after a full sync",
+    "settled_scan": "empty scan from the observed head, modeling quiet finalized cursor advancement",
+    "baseline": "origin/production after PR #95: projected token transfers plus projected duplicate transaction lookups",
+    "amortization": "one cold full sync plus 20 incremental scans across the 21-sync periodic full-resync cycle"
+  },
+  "accounts": [
+    {
+      "label": "empty",
+      "address": "tz1aUxrUek1tSCP4pTPLrSNhYGSMdwyzuYTb",
+      "cursors": {
+        "operation_head": 16409167,
+        "operation_incremental_gt": 16409162,
+        "transfer_head": 16409167,
+        "transfer_incremental_gt": 16409162
+      },
+      "transaction_lookup_ids": {
+        "legacy_count_including_duplicates": 0,
+        "candidate_unique_missing_count": 0,
+        "candidate_directly_reused_count": 0
+      },
+      "endpoints": {
+        "operations_full": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 702.4,
+          "tzkt_level": 16409167,
+          "rows": 0
+        },
+        "transfers_legacy_full": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 692.4,
+          "tzkt_level": 16409167,
+          "rows": 0
+        },
+        "transfers_production_full": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 676.6,
+          "tzkt_level": 16409167,
+          "rows": 0
+        },
+        "transfers_candidate_full": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 672.6,
+          "tzkt_level": 16409167,
+          "rows": 0
+        },
+        "lookup_legacy_full": {
+          "status": null,
+          "compressed_body_bytes": 0,
+          "raw_bytes": 0,
+          "encoding": null,
+          "elapsed_ms": 0,
+          "tzkt_level": null,
+          "rows": 0
+        },
+        "lookup_production_full": {
+          "status": null,
+          "compressed_body_bytes": 0,
+          "raw_bytes": 0,
+          "encoding": null,
+          "elapsed_ms": 0,
+          "tzkt_level": null,
+          "rows": 0
+        },
+        "lookup_candidate_full": {
+          "status": null,
+          "compressed_body_bytes": 0,
+          "raw_bytes": 0,
+          "encoding": null,
+          "elapsed_ms": 0,
+          "tzkt_level": null,
+          "rows": 0
+        },
+        "operations_incremental_tail": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 678.9,
+          "tzkt_level": 16409167,
+          "rows": 0
+        },
+        "transfers_incremental_tail": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 693.4,
+          "tzkt_level": 16409167,
+          "rows": 0
+        },
+        "operations_incremental_settled": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 679.4,
+          "tzkt_level": 16409167,
+          "rows": 0
+        },
+        "transfers_incremental_settled": {
+          "status": 200,
+          "compressed_body_bytes": 22,
+          "raw_bytes": 2,
+          "encoding": "gzip",
+          "elapsed_ms": 775.9,
+          "tzkt_level": 16409167,
+          "rows": 0
+        },
+        "operations_incremental_latest_event": {
+          "status": null,
+          "compressed_body_bytes": 0,
+          "raw_bytes": 0,
+          "encoding": null,
+          "elapsed_ms": 0,
+          "tzkt_level": null,
+          "rows": 0
+        },
+        "transfers_incremental_latest_event": {
+          "status": null,
+          "compressed_body_bytes": 0,
+          "raw_bytes": 0,
+          "encoding": null,
+          "elapsed_ms": 0,
+          "tzkt_level": null,
+          "rows": 0
+        },
+        "lookup_candidate_single_transfer": {
+          "status": null,
+          "compressed_body_bytes": 0,
+          "raw_bytes": 0,
+          "encoding": null,
+          "elapsed_ms": 0,
+          "tzkt_level": null,
+          "rows": 0
+        }
+      },
+      "groups": {
+        "cold_full_sync": {
+          "baseline_compressed_body_bytes": 24,
+          "candidate_compressed_body_bytes": 24,
+          "reduction_percent": 0.0
+        },
+        "incremental_tail_scan": {
+          "baseline_compressed_body_bytes": 24,
+          "candidate_compressed_body_bytes": 24,
+          "reduction_percent": 0.0
+        },
+        "settled_incremental_scan": {
+          "baseline_compressed_body_bytes": 24,
+          "candidate_compressed_body_bytes": 24,
+          "reduction_percent": 0.0
+        },
+        "amortized_tail_scan_over_21_syncs": {
+          "baseline_compressed_body_bytes": 24,
+          "candidate_compressed_body_bytes": 24.0,
+          "reduction_percent": 0.0
+        },
+        "amortized_settled_scan_over_21_syncs": {
+          "baseline_compressed_body_bytes": 24,
+          "candidate_compressed_body_bytes": 24.0,
+          "reduction_percent": 0.0
+        },
+        "latest_native_event_scan": {
+          "baseline_compressed_body_bytes": 24,
+          "candidate_compressed_body_bytes": null,
+          "reduction_percent": null
+        },
+        "latest_token_event_scan_worst_case": {
+          "baseline_compressed_body_bytes": 24,
+          "candidate_compressed_body_bytes": null,
+          "reduction_percent": null
+        },
+        "latest_combined_event_scan_worst_case": {
+          "baseline_compressed_body_bytes": 24,
+          "candidate_compressed_body_bytes": null,
+          "reduction_percent": null
+        },
+        "amortized_combined_event_over_21_syncs_worst_case": {
+          "baseline_compressed_body_bytes": 24,
+          "candidate_compressed_body_bytes": null,
+          "reduction_percent": null
+        }
+      },
+      "pre_pr95_inherited_compressed_body_bytes": 24
+    },
+    {
+      "label": "small",
+      "address": "tz2UGCaWcno2p8KnneQEuaVYQwynPGu4kDSu",
+      "cursors": {
+        "operation_head": 16409168,
+        "operation_incremental_gt": 16409163,
+        "transfer_head": 16409168,
+        "transfer_incremental_gt": 16409163
+      },
+      "transaction_lookup_ids": {
+        "legacy_count_including_duplicates": 20,
+        "candidate_unique_missing_count": 16,
+        "candidate_directly_reused_count": 4
+      },
+      "endpoints": {
+        "operations_full": {
+          "status": 200,
+          "compressed_body_bytes": 2196,
+          "raw_bytes": 14140,
+          "encoding": "gzip",
+          "elapsed_ms": 698.2,
+          "tzkt_level": 16409168,
+          "rows": 20
+        },
+        "transfers_legacy_full": {
+          "status": 200,
+          "compressed_body_bytes": 11762,
+          "raw_bytes": 39660,
+          "encoding": "gzip",
+          "elapsed_ms": 709.4,
+          "tzkt_level": 16409168,
+          "rows": 20
+        },
+        "transfers_production_full": {
+          "status": 200,
+          "compressed_body_bytes": 1410,
+          "raw_bytes": 3329,
+          "encoding": "gzip",
+          "elapsed_ms": 691.9,
+          "tzkt_level": 16409168,
+          "rows": 20
+        },
+        "transfers_candidate_full": {
+          "status": 200,
+          "compressed_body_bytes": 1607,
+          "raw_bytes": 3849,
+          "encoding": "gzip",
+          "elapsed_ms": 692.3,
+          "tzkt_level": 16409168,
+          "rows": 20
+        },
+        "lookup_legacy_full": {
+          "status": 200,
+          "compressed_body_bytes": 4189,
+          "raw_bytes": 16042,
+          "encoding": "gzip",
+          "elapsed_ms": 690.4,
+          "tzkt_level": 16409168,
+          "rows": 20
+        },
+        "lookup_production_full": {
+          "status": 200,
+          "compressed_body_bytes": 1846,
+          "raw_bytes": 2541,
+          "encoding": "gzip",
+          "elapsed_ms": 675.6,
+          "tzkt_level": 16409168,
+          "rows": 20
+        },
+        "lookup_candidate_full": {
+          "status": 200,
+          "compressed_body_bytes": 1468,
+          "raw_bytes": 2033,
+          "encoding": "gzip",
+          "elapsed_ms": 691.9,
+          "tzkt_level": 16409168,
+          "rows": 16
+        },
+        "operations_incremental_tail": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 690.7,
+          "tzkt_level": 16409168,
+          "rows": 0
+        },
+        "transfers_incremental_tail": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 690.7,
+          "tzkt_level": 16409168,
+          "rows": 0
+        },
+        "operations_incremental_settled": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 691.3,
+          "tzkt_level": 16409169,
+          "rows": 0
+        },
+        "transfers_incremental_settled": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 706.0,
+          "tzkt_level": 16409169,
+          "rows": 0
+        },
+        "operations_incremental_latest_event": {
+          "status": 200,
+          "compressed_body_bytes": 891,
+          "raw_bytes": 3454,
+          "encoding": "gzip",
+          "elapsed_ms": 685.0,
+          "tzkt_level": 16409169,
+          "rows": 5
+        },
+        "transfers_incremental_latest_event": {
+          "status": 200,
+          "compressed_body_bytes": 194,
+          "raw_bytes": 194,
+          "encoding": null,
+          "elapsed_ms": 689.8,
+          "tzkt_level": 16409169,
+          "rows": 1
+        },
+        "lookup_candidate_single_transfer": {
+          "status": 200,
+          "compressed_body_bytes": 128,
+          "raw_bytes": 128,
+          "encoding": null,
+          "elapsed_ms": 687.9,
+          "tzkt_level": 16409169,
+          "rows": 1
+        }
+      },
+      "groups": {
+        "cold_full_sync": {
+          "baseline_compressed_body_bytes": 5452,
+          "candidate_compressed_body_bytes": 5271,
+          "reduction_percent": 3.32
+        },
+        "incremental_tail_scan": {
+          "baseline_compressed_body_bytes": 5452,
+          "candidate_compressed_body_bytes": 4,
+          "reduction_percent": 99.93
+        },
+        "settled_incremental_scan": {
+          "baseline_compressed_body_bytes": 5452,
+          "candidate_compressed_body_bytes": 4,
+          "reduction_percent": 99.93
+        },
+        "amortized_tail_scan_over_21_syncs": {
+          "baseline_compressed_body_bytes": 5452,
+          "candidate_compressed_body_bytes": 254.8,
+          "reduction_percent": 95.33
+        },
+        "amortized_settled_scan_over_21_syncs": {
+          "baseline_compressed_body_bytes": 5452,
+          "candidate_compressed_body_bytes": 254.8,
+          "reduction_percent": 95.33
+        },
+        "latest_native_event_scan": {
+          "baseline_compressed_body_bytes": 5452,
+          "candidate_compressed_body_bytes": 893,
+          "reduction_percent": 83.62
+        },
+        "latest_token_event_scan_worst_case": {
+          "baseline_compressed_body_bytes": 5452,
+          "candidate_compressed_body_bytes": 324,
+          "reduction_percent": 94.06
+        },
+        "latest_combined_event_scan_worst_case": {
+          "baseline_compressed_body_bytes": 5452,
+          "candidate_compressed_body_bytes": 1213,
+          "reduction_percent": 77.75
+        },
+        "amortized_combined_event_over_21_syncs_worst_case": {
+          "baseline_compressed_body_bytes": 5452,
+          "candidate_compressed_body_bytes": 1406.2,
+          "reduction_percent": 74.21
+        }
+      },
+      "pre_pr95_inherited_compressed_body_bytes": 18147
+    },
+    {
+      "label": "medium",
+      "address": "tz1N9VWmcoARa9uzDdKqGx62r7gwujhNsgB3",
+      "cursors": {
+        "operation_head": 16409169,
+        "operation_incremental_gt": 16409164,
+        "transfer_head": 16409170,
+        "transfer_incremental_gt": 16409165
+      },
+      "transaction_lookup_ids": {
+        "legacy_count_including_duplicates": 20,
+        "candidate_unique_missing_count": 3,
+        "candidate_directly_reused_count": 17
+      },
+      "endpoints": {
+        "operations_full": {
+          "status": 200,
+          "compressed_body_bytes": 1436,
+          "raw_bytes": 15605,
+          "encoding": "gzip",
+          "elapsed_ms": 707.9,
+          "tzkt_level": 16409169,
+          "rows": 20
+        },
+        "transfers_legacy_full": {
+          "status": 200,
+          "compressed_body_bytes": 5714,
+          "raw_bytes": 24108,
+          "encoding": "gzip",
+          "elapsed_ms": 700.1,
+          "tzkt_level": 16409169,
+          "rows": 20
+        },
+        "transfers_production_full": {
+          "status": 200,
+          "compressed_body_bytes": 596,
+          "raw_bytes": 3431,
+          "encoding": "gzip",
+          "elapsed_ms": 702.4,
+          "tzkt_level": 16409169,
+          "rows": 20
+        },
+        "transfers_candidate_full": {
+          "status": 200,
+          "compressed_body_bytes": 706,
+          "raw_bytes": 3951,
+          "encoding": "gzip",
+          "elapsed_ms": 706.0,
+          "tzkt_level": 16409170,
+          "rows": 20
+        },
+        "lookup_legacy_full": {
+          "status": 200,
+          "compressed_body_bytes": 1779,
+          "raw_bytes": 15632,
+          "encoding": "gzip",
+          "elapsed_ms": 678.3,
+          "tzkt_level": 16409170,
+          "rows": 20
+        },
+        "lookup_production_full": {
+          "status": 200,
+          "compressed_body_bytes": 560,
+          "raw_bytes": 2541,
+          "encoding": "gzip",
+          "elapsed_ms": 694.4,
+          "tzkt_level": 16409170,
+          "rows": 20
+        },
+        "lookup_candidate_full": {
+          "status": 200,
+          "compressed_body_bytes": 382,
+          "raw_bytes": 382,
+          "encoding": null,
+          "elapsed_ms": 674.9,
+          "tzkt_level": 16409170,
+          "rows": 3
+        },
+        "operations_incremental_tail": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 692.6,
+          "tzkt_level": 16409170,
+          "rows": 0
+        },
+        "transfers_incremental_tail": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 676.0,
+          "tzkt_level": 16409170,
+          "rows": 0
+        },
+        "operations_incremental_settled": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 693.0,
+          "tzkt_level": 16409170,
+          "rows": 0
+        },
+        "transfers_incremental_settled": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 681.3,
+          "tzkt_level": 16409170,
+          "rows": 0
+        },
+        "operations_incremental_latest_event": {
+          "status": 200,
+          "compressed_body_bytes": 782,
+          "raw_bytes": 782,
+          "encoding": null,
+          "elapsed_ms": 679.4,
+          "tzkt_level": 16409170,
+          "rows": 1
+        },
+        "transfers_incremental_latest_event": {
+          "status": 200,
+          "compressed_body_bytes": 195,
+          "raw_bytes": 195,
+          "encoding": null,
+          "elapsed_ms": 675.5,
+          "tzkt_level": 16409171,
+          "rows": 1
+        },
+        "lookup_candidate_single_transfer": {
+          "status": 200,
+          "compressed_body_bytes": 128,
+          "raw_bytes": 128,
+          "encoding": null,
+          "elapsed_ms": 686.5,
+          "tzkt_level": 16409171,
+          "rows": 1
+        }
+      },
+      "groups": {
+        "cold_full_sync": {
+          "baseline_compressed_body_bytes": 2592,
+          "candidate_compressed_body_bytes": 2524,
+          "reduction_percent": 2.62
+        },
+        "incremental_tail_scan": {
+          "baseline_compressed_body_bytes": 2592,
+          "candidate_compressed_body_bytes": 4,
+          "reduction_percent": 99.85
+        },
+        "settled_incremental_scan": {
+          "baseline_compressed_body_bytes": 2592,
+          "candidate_compressed_body_bytes": 4,
+          "reduction_percent": 99.85
+        },
+        "amortized_tail_scan_over_21_syncs": {
+          "baseline_compressed_body_bytes": 2592,
+          "candidate_compressed_body_bytes": 124.0,
+          "reduction_percent": 95.22
+        },
+        "amortized_settled_scan_over_21_syncs": {
+          "baseline_compressed_body_bytes": 2592,
+          "candidate_compressed_body_bytes": 124.0,
+          "reduction_percent": 95.22
+        },
+        "latest_native_event_scan": {
+          "baseline_compressed_body_bytes": 2592,
+          "candidate_compressed_body_bytes": 784,
+          "reduction_percent": 69.75
+        },
+        "latest_token_event_scan_worst_case": {
+          "baseline_compressed_body_bytes": 2592,
+          "candidate_compressed_body_bytes": 325,
+          "reduction_percent": 87.46
+        },
+        "latest_combined_event_scan_worst_case": {
+          "baseline_compressed_body_bytes": 2592,
+          "candidate_compressed_body_bytes": 1105,
+          "reduction_percent": 57.37
+        },
+        "amortized_combined_event_over_21_syncs_worst_case": {
+          "baseline_compressed_body_bytes": 2592,
+          "candidate_compressed_body_bytes": 1172.6,
+          "reduction_percent": 54.76
+        }
+      },
+      "pre_pr95_inherited_compressed_body_bytes": 8929
+    },
+    {
+      "label": "large",
+      "address": "tz1ZQNJ2jb7WcoYjFaSsboAC6YUs1T577A95",
+      "cursors": {
+        "operation_head": 16409171,
+        "operation_incremental_gt": 16409166,
+        "transfer_head": 16409172,
+        "transfer_incremental_gt": 16409167
+      },
+      "transaction_lookup_ids": {
+        "legacy_count_including_duplicates": 20,
+        "candidate_unique_missing_count": 17,
+        "candidate_directly_reused_count": 3
+      },
+      "endpoints": {
+        "operations_full": {
+          "status": 200,
+          "compressed_body_bytes": 3562,
+          "raw_bytes": 15108,
+          "encoding": "gzip",
+          "elapsed_ms": 2421.2,
+          "tzkt_level": 16409171,
+          "rows": 20
+        },
+        "transfers_legacy_full": {
+          "status": 200,
+          "compressed_body_bytes": 5132,
+          "raw_bytes": 18859,
+          "encoding": "gzip",
+          "elapsed_ms": 1988.5,
+          "tzkt_level": 16409171,
+          "rows": 20
+        },
+        "transfers_production_full": {
+          "status": 200,
+          "compressed_body_bytes": 779,
+          "raw_bytes": 3433,
+          "encoding": "gzip",
+          "elapsed_ms": 2015.4,
+          "tzkt_level": 16409172,
+          "rows": 20
+        },
+        "transfers_candidate_full": {
+          "status": 200,
+          "compressed_body_bytes": 913,
+          "raw_bytes": 3953,
+          "encoding": "gzip",
+          "elapsed_ms": 1991.4,
+          "tzkt_level": 16409172,
+          "rows": 20
+        },
+        "lookup_legacy_full": {
+          "status": 200,
+          "compressed_body_bytes": 2215,
+          "raw_bytes": 16396,
+          "encoding": "gzip",
+          "elapsed_ms": 707.2,
+          "tzkt_level": 16409172,
+          "rows": 20
+        },
+        "lookup_production_full": {
+          "status": 200,
+          "compressed_body_bytes": 643,
+          "raw_bytes": 2541,
+          "encoding": "gzip",
+          "elapsed_ms": 698.3,
+          "tzkt_level": 16409172,
+          "rows": 20
+        },
+        "lookup_candidate_full": {
+          "status": 200,
+          "compressed_body_bytes": 535,
+          "raw_bytes": 2160,
+          "encoding": "gzip",
+          "elapsed_ms": 691.4,
+          "tzkt_level": 16409172,
+          "rows": 17
+        },
+        "operations_incremental_tail": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 680.7,
+          "tzkt_level": 16409173,
+          "rows": 0
+        },
+        "transfers_incremental_tail": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 678.8,
+          "tzkt_level": 16409173,
+          "rows": 0
+        },
+        "operations_incremental_settled": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 693.4,
+          "tzkt_level": 16409173,
+          "rows": 0
+        },
+        "transfers_incremental_settled": {
+          "status": 200,
+          "compressed_body_bytes": 2,
+          "raw_bytes": 2,
+          "encoding": null,
+          "elapsed_ms": 680.3,
+          "tzkt_level": 16409173,
+          "rows": 0
+        },
+        "operations_incremental_latest_event": {
+          "status": 200,
+          "compressed_body_bytes": 557,
+          "raw_bytes": 557,
+          "encoding": null,
+          "elapsed_ms": 689.8,
+          "tzkt_level": 16409173,
+          "rows": 1
+        },
+        "transfers_incremental_latest_event": {
+          "status": 200,
+          "compressed_body_bytes": 195,
+          "raw_bytes": 195,
+          "encoding": null,
+          "elapsed_ms": 691.0,
+          "tzkt_level": 16409173,
+          "rows": 1
+        },
+        "lookup_candidate_single_transfer": {
+          "status": 200,
+          "compressed_body_bytes": 128,
+          "raw_bytes": 128,
+          "encoding": null,
+          "elapsed_ms": 682.0,
+          "tzkt_level": 16409173,
+          "rows": 1
+        }
+      },
+      "groups": {
+        "cold_full_sync": {
+          "baseline_compressed_body_bytes": 4984,
+          "candidate_compressed_body_bytes": 5010,
+          "reduction_percent": -0.52
+        },
+        "incremental_tail_scan": {
+          "baseline_compressed_body_bytes": 4984,
+          "candidate_compressed_body_bytes": 4,
+          "reduction_percent": 99.92
+        },
+        "settled_incremental_scan": {
+          "baseline_compressed_body_bytes": 4984,
+          "candidate_compressed_body_bytes": 4,
+          "reduction_percent": 99.92
+        },
+        "amortized_tail_scan_over_21_syncs": {
+          "baseline_compressed_body_bytes": 4984,
+          "candidate_compressed_body_bytes": 242.4,
+          "reduction_percent": 95.14
+        },
+        "amortized_settled_scan_over_21_syncs": {
+          "baseline_compressed_body_bytes": 4984,
+          "candidate_compressed_body_bytes": 242.4,
+          "reduction_percent": 95.14
+        },
+        "latest_native_event_scan": {
+          "baseline_compressed_body_bytes": 4984,
+          "candidate_compressed_body_bytes": 559,
+          "reduction_percent": 88.78
+        },
+        "latest_token_event_scan_worst_case": {
+          "baseline_compressed_body_bytes": 4984,
+          "candidate_compressed_body_bytes": 325,
+          "reduction_percent": 93.48
+        },
+        "latest_combined_event_scan_worst_case": {
+          "baseline_compressed_body_bytes": 4984,
+          "candidate_compressed_body_bytes": 880,
+          "reduction_percent": 82.34
+        },
+        "amortized_combined_event_over_21_syncs_worst_case": {
+          "baseline_compressed_body_bytes": 4984,
+          "candidate_compressed_body_bytes": 1076.7,
+          "reduction_percent": 78.4
+        }
+      },
+      "pre_pr95_inherited_compressed_body_bytes": 10909
+    }
+  ]
+}
