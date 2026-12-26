@@ -35,6 +35,8 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   accounts: Account[];
   delegateName = '';
   readonly CONSTANTS = _CONSTANTS;
+  private delegateNameVersion = 0;
+  private delegateNameAddress?: string;
   private subscriptions: Subscription = new Subscription();
   constructor(
     public router: Router,
@@ -51,9 +53,9 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnInit(): void {
     this.subscriptions.add(
-      this.subjectService.walletUpdated.subscribe(async () => {
+      this.subjectService.walletUpdated.subscribe(() => {
         this.accounts = this.walletService.wallet?.getAccounts();
-        this.delegateName = await this.getDelegateName(this.activeAccount?.delegate);
+        void this.updateDelegateName(this.activeAccount?.delegate);
       })
     );
     this.accounts = this.walletService.wallet?.getAccounts();
@@ -80,20 +82,33 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
             this.activeAccount = this.walletService.wallet?.getAccount(accountAddress);
             this.subjectService.activeAccount.next(this.activeAccount);
           }
-          this.delegateName = await this.getDelegateName(this.activeAccount?.delegate);
+          void this.updateDelegateName(this.activeAccount?.delegate);
         }
       })
     );
   }
 
-  async ngOnChanges(changes: SimpleChanges): Promise<void> {
+  ngOnChanges(changes: SimpleChanges): void {
     if (changes?.activeAccount?.currentValue) {
-      this.delegateName = await this.getDelegateName(changes?.activeAccount?.currentValue.delegate);
+      void this.updateDelegateName(changes?.activeAccount?.currentValue.delegate);
     }
   }
 
   ngOnDestroy(): void {
+    this.delegateNameVersion++;
     this.subscriptions.unsubscribe();
+  }
+
+  private async updateDelegateName(address?: string): Promise<void> {
+    const version = ++this.delegateNameVersion;
+    if (this.delegateNameAddress !== address) {
+      this.delegateName = this.shortAddress(address);
+    }
+    this.delegateNameAddress = address;
+    const name = await this.getDelegateName(address);
+    if (version === this.delegateNameVersion) {
+      this.delegateName = name ?? '';
+    }
   }
 
   logout(): void {
@@ -151,9 +166,10 @@ export class HeaderComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   async getDelegateName(address: string): Promise<string> {
-    return address
-      ? (await this.delegateService.resolveDelegateByAddress(address))?.name ??
-          address.substring(0, 7) + '...' + address.substring(address.length - 4, address.length)
-      : address;
+    return address ? (await this.delegateService.resolveDelegateByAddress(address))?.name ?? this.shortAddress(address) : address;
+  }
+
+  private shortAddress(address?: string): string {
+    return address ? address.substring(0, 7) + '...' + address.substring(address.length - 4) : '';
   }
 }

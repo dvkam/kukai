@@ -82,6 +82,16 @@ The 2026-12-24 snapshot in `lookup-wire-bytes.json` measured ten live domain-own
 
 These are endpoint body measurements and deterministic client-side request-count models, not complete transport wire bytes: headers, TLS/TCP framing, cache behavior and unrelated application traffic are excluded.
 
+## Baking Bad delegate traffic
+
+`measure_delegate.py` compares the inherited eager `/v3/bakers` startup response with the candidate single-baker lookup used for a delegated account header:
+
+```bash
+python3 experiments/api-wire-bytes/measure_delegate.py --output experiments/api-wire-bytes/delegate-latest.json
+```
+
+The checked-in `delegate-wire-bytes.json` live snapshot measured 19,351 compressed response-body bytes for the full baker list and 322 B for one active baker. The inherited header constructed `DelegateService` on non-embedded startup, so candidate startup cost is 0 B for logged-out or undelegated sessions (100% reduction) and 322 B for a delegated account (98.34% reduction). Opening the stakers/delegate view still pays the full-list cost once; that cost is deferred, not removed.
+
 ## Next measurement layer
 
 Before claiming a release-level total-wire-byte reduction, add a Chromium/CDP or proxy harness that measures complete cold, warm, idle and media flows, including headers, cache hits, static assets and WebSockets. Endpoint-level evidence is appropriate for this PR because the measured JSON body reduction is large and the parser behavior is directly regression-tested.
