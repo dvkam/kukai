@@ -155,7 +155,8 @@
         "p95": 15.3,
         "p99": 24.5,
         "max": 28.9
-      }
+      },
+      "readme_row_prefix": "| Ed25519 Solana DKG (2-of-3) |"
     },
     {
       "id": "ed25519_solana_sign_ms",
@@ -169,7 +170,8 @@
         "p95": 3.1,
         "p99": 6.7,
         "max": 10.2
-      }
+      },
+      "readme_row_prefix": "| Ed25519 Solana sign (2-of-3) |"
     },
     {
       "id": "ed25519_tezos_dkg_ms",
@@ -183,7 +185,8 @@
         "p95": 15.9,
         "p99": 32.3,
         "max": 77.6
-      }
+      },
+      "readme_row_prefix": "| Ed25519 Tezos `tz1` DKG (2-of-3) |"
     },
     {
       "id": "ed25519_tezos_sign_ms",
@@ -197,7 +200,8 @@
         "p95": 2.9,
         "p99": 6.4,
         "max": 7.2
-      }
+      },
+      "readme_row_prefix": "| Ed25519 Tezos `tz1` sign (2-of-3) |"
     },
     {
       "id": "secp256k1_ethereum_sign_ms",
@@ -211,7 +215,8 @@
         "p95": 22822.3,
         "p99": 22822.3,
         "max": 22822.3
-      }
+      },
+      "readme_row_prefix": "| secp256k1 Ethereum interactive sign |"
     },
     {
       "id": "secp256k1_base_sign_ms",
@@ -225,7 +230,8 @@
         "p95": 20199.4,
         "p99": 20199.4,
         "max": 20199.4
-      }
+      },
+      "readme_row_prefix": "| secp256k1 Base interactive sign |"
     },
     {
       "id": "secp256k1_presig_gen_ms",
@@ -239,7 +245,8 @@
         "p95": 23728.7,
         "p99": 23728.7,
         "max": 23728.7
-      }
+      },
+      "readme_row_prefix": "| secp256k1 presignature generation |"
     },
     {
       "id": "secp256k1_presig_issue_ms",
@@ -253,211 +260,329 @@
         "p95": 0.8,
         "p99": 0.8,
         "max": 0.8
-      }
+      },
+      "readme_row_prefix": "| secp256k1 presignature issue & combine |"
     }
   ],
   "verified_claims": [
     {
       "id": "ed25519_wasm_init_ms",
       "source_id": "ed25519_browser_wasm",
-      "json_path": ["module_load_and_init_ms"],
+      "json_path": [
+        "module_load_and_init_ms"
+      ],
       "expected": 151.30000000074506,
       "unit": "ms",
-      "markdown_token": "151.3 ms"
+      "markdown_token": "151.3 ms",
+      "readme_row_prefix": "| Ed25519 FROST WASM init |"
     },
     {
       "id": "ed25519_wasm_cold_solana_dkg_ms",
       "source_id": "ed25519_browser_wasm",
-      "json_path": ["cold_first", "timings_ms", "solana_dkg_ms"],
+      "json_path": [
+        "cold_first",
+        "timings_ms",
+        "solana_dkg_ms"
+      ],
       "expected": 59,
       "unit": "ms",
-      "markdown_token": "59.0 ms"
+      "markdown_token": "59.0 ms",
+      "readme_row_prefix": "| Ed25519 Solana DKG (2-of-3) |"
     },
     {
       "id": "ed25519_wasm_cold_tezos_dkg_ms",
       "source_id": "ed25519_browser_wasm",
-      "json_path": ["cold_first", "timings_ms", "tezos_dkg_ms"],
+      "json_path": [
+        "cold_first",
+        "timings_ms",
+        "tezos_dkg_ms"
+      ],
       "expected": 14.200000001117587,
       "unit": "ms",
-      "markdown_token": "14.2 ms"
+      "markdown_token": "14.2 ms",
+      "readme_row_prefix": "| Ed25519 Tezos `tz1` DKG (2-of-3) |"
     },
     {
       "id": "ed25519_wasm_passed",
       "source_id": "ed25519_browser_wasm",
-      "json_path": ["passed"],
+      "json_path": [
+        "passed"
+      ],
       "expected": true,
       "unit": "bool"
     },
     {
       "id": "secp256k1_wasm_init_ms",
       "source_id": "secp256k1_browser_wasm",
-      "json_path": ["module_load_and_init_ms"],
+      "json_path": [
+        "module_load_and_init_ms"
+      ],
       "expected": 175.1000000005588,
       "unit": "ms",
-      "markdown_token": "175.1 ms"
+      "markdown_token": "175.1 ms",
+      "readme_row_prefix": "| secp256k1 CGGMP24 WASM init |"
     },
     {
       "id": "secp256k1_wasm_core_dkg_ms",
       "source_id": "secp256k1_browser_wasm",
-      "json_path": ["setup", "timings_ms", "core_dkg_ms"],
+      "json_path": [
+        "setup",
+        "timings_ms",
+        "core_dkg_ms"
+      ],
       "expected": 24,
       "unit": "ms",
-      "markdown_token": "24.0 ms"
+      "markdown_token": "24.0 ms",
+      "readme_row_prefix": "| secp256k1 one-time setup (`core_dkg` + `safe_primes` + `auxiliary`) |"
     },
     {
       "id": "secp256k1_wasm_safe_primes_ms",
       "source_id": "secp256k1_browser_wasm",
-      "json_path": ["setup", "timings_ms", "safe_primes_ms"],
+      "json_path": [
+        "setup",
+        "timings_ms",
+        "safe_primes_ms"
+      ],
       "expected": 591398.1999999993,
       "unit": "ms",
-      "markdown_token": "591,398.2 ms"
+      "markdown_token": "591,398.2 ms",
+      "readme_row_prefix": "| secp256k1 one-time setup (`core_dkg` + `safe_primes` + `auxiliary`) |"
     },
     {
       "id": "secp256k1_wasm_auxiliary_ms",
       "source_id": "secp256k1_browser_wasm",
-      "json_path": ["setup", "timings_ms", "auxiliary_ms"],
+      "json_path": [
+        "setup",
+        "timings_ms",
+        "auxiliary_ms"
+      ],
       "expected": 335119.5,
       "unit": "ms",
-      "markdown_token": "335,119.5 ms"
+      "markdown_token": "335,119.5 ms",
+      "readme_row_prefix": "| secp256k1 one-time setup (`core_dkg` + `safe_primes` + `auxiliary`) |"
     },
     {
       "id": "secp256k1_wasm_reconstruction_ms",
       "source_id": "secp256k1_browser_wasm",
-      "json_path": ["setup", "timings_ms", "reconstruction_ms"],
+      "json_path": [
+        "setup",
+        "timings_ms",
+        "reconstruction_ms"
+      ],
       "expected": 0.30000000074505806,
       "unit": "ms",
-      "markdown_token": "0.3 ms"
+      "markdown_token": "0.3 ms",
+      "readme_row_prefix": "| secp256k1 user-quorum reconstruction |"
     },
     {
       "id": "secp256k1_wasm_cold_eth_sign_ms",
       "source_id": "secp256k1_browser_wasm",
-      "json_path": ["cold_first", "timings_ms", "ethereum_sign_ms"],
+      "json_path": [
+        "cold_first",
+        "timings_ms",
+        "ethereum_sign_ms"
+      ],
       "expected": 23492.700000000186,
       "unit": "ms",
-      "markdown_token": "23,492.7 ms"
+      "markdown_token": "23,492.7 ms",
+      "readme_row_prefix": "| secp256k1 Ethereum interactive sign |"
     },
     {
       "id": "secp256k1_wasm_passed",
       "source_id": "secp256k1_browser_wasm",
-      "json_path": ["passed"],
+      "json_path": [
+        "passed"
+      ],
       "expected": true,
       "unit": "bool"
     },
     {
       "id": "native_ed25519_dkg_median_us",
       "source_id": "minimum_keys_native",
-      "json_path": ["measurements", "ed25519_dkg", "median_us"],
+      "json_path": [
+        "measurements",
+        "ed25519_dkg",
+        "median_us"
+      ],
       "expected": 3431,
       "unit": "us",
-      "markdown_token": "3.43 ms"
+      "markdown_token": "3.43 ms",
+      "readme_row_prefix": "| Ed25519 native DKG (`n=10`) |"
     },
     {
       "id": "native_ed25519_dkg_max_us",
       "source_id": "minimum_keys_native",
-      "json_path": ["measurements", "ed25519_dkg", "max_us"],
+      "json_path": [
+        "measurements",
+        "ed25519_dkg",
+        "max_us"
+      ],
       "expected": 10839,
       "unit": "us",
-      "markdown_token": "10.84 ms"
+      "markdown_token": "10.84 ms",
+      "readme_row_prefix": "| Ed25519 native DKG (`n=10`) |"
     },
     {
       "id": "native_ed25519_key_package_bytes",
       "source_id": "minimum_keys_native",
-      "json_path": ["measurements", "ed25519_dkg", "key_package_bytes"],
+      "json_path": [
+        "measurements",
+        "ed25519_dkg",
+        "key_package_bytes"
+      ],
       "expected": 134,
       "unit": "bytes",
-      "markdown_token": "134 B"
+      "markdown_token": "134 B",
+      "readme_row_prefix": "| Ed25519 native DKG (`n=10`) |"
     },
     {
       "id": "native_secp256k1_primes_ms",
       "source_id": "minimum_keys_native",
-      "json_path": ["measurements", "secp256k1_derivation", "primes_ms"],
+      "json_path": [
+        "measurements",
+        "secp256k1_derivation",
+        "primes_ms"
+      ],
       "expected": 183307,
       "unit": "ms",
-      "markdown_token": "183,307 ms"
+      "markdown_token": "183,307 ms",
+      "readme_row_prefix": "| secp256k1 native setup & sizes |"
     },
     {
       "id": "native_secp256k1_aux_ms",
       "source_id": "minimum_keys_native",
-      "json_path": ["measurements", "secp256k1_derivation", "aux_ms"],
+      "json_path": [
+        "measurements",
+        "secp256k1_derivation",
+        "aux_ms"
+      ],
       "expected": 48207,
       "unit": "ms",
-      "markdown_token": "48,207 ms"
+      "markdown_token": "48,207 ms",
+      "readme_row_prefix": "| secp256k1 native setup & sizes |"
     },
     {
       "id": "native_secp256k1_aux_bytes",
       "source_id": "minimum_keys_native",
-      "json_path": ["measurements", "secp256k1_derivation", "aux_bytes"],
+      "json_path": [
+        "measurements",
+        "secp256k1_derivation",
+        "aux_bytes"
+      ],
       "expected": 13357,
       "unit": "bytes",
-      "markdown_token": "13,357 B"
+      "markdown_token": "13,357 B",
+      "readme_row_prefix": "| secp256k1 native setup & sizes |"
     },
     {
       "id": "native_secp256k1_full_share_bytes",
       "source_id": "minimum_keys_native",
-      "json_path": ["measurements", "secp256k1_derivation", "full_key_share_bytes"],
+      "json_path": [
+        "measurements",
+        "secp256k1_derivation",
+        "full_key_share_bytes"
+      ],
       "expected": 14022,
       "unit": "bytes",
-      "markdown_token": "14,022 B"
+      "markdown_token": "14,022 B",
+      "readme_row_prefix": "| secp256k1 native setup & sizes |"
     },
     {
       "id": "native_secp256k1_primary_sign_eth_ms",
       "source_id": "minimum_keys_native",
-      "json_path": ["measurements", "secp256k1_derivation", "primary_sign_ms", 0],
+      "json_path": [
+        "measurements",
+        "secp256k1_derivation",
+        "primary_sign_ms",
+        0
+      ],
       "expected": 2467,
       "unit": "ms",
-      "markdown_token": "2,467 ms"
+      "markdown_token": "2,467 ms",
+      "readme_row_prefix": "| secp256k1 native sign & HD derive |"
     },
     {
       "id": "native_secp256k1_primary_sign_base_ms",
       "source_id": "minimum_keys_native",
-      "json_path": ["measurements", "secp256k1_derivation", "primary_sign_ms", 1],
+      "json_path": [
+        "measurements",
+        "secp256k1_derivation",
+        "primary_sign_ms",
+        1
+      ],
       "expected": 2369,
       "unit": "ms",
-      "markdown_token": "2,369 ms"
+      "markdown_token": "2,369 ms",
+      "readme_row_prefix": "| secp256k1 native sign & HD derive |"
     },
     {
       "id": "native_secp256k1_hd_derive_two_us",
       "source_id": "minimum_keys_native",
-      "json_path": ["measurements", "secp256k1_derivation", "hd_derive_two_us"],
+      "json_path": [
+        "measurements",
+        "secp256k1_derivation",
+        "hd_derive_two_us"
+      ],
       "expected": 207,
       "unit": "us",
-      "markdown_token": "0.21 ms"
+      "markdown_token": "0.21 ms",
+      "readme_row_prefix": "| secp256k1 native sign & HD derive |"
     },
     {
       "id": "native_secp256k1_hd_presig_ms",
       "source_id": "minimum_keys_native",
-      "json_path": ["measurements", "secp256k1_derivation", "hd_presig_ms"],
+      "json_path": [
+        "measurements",
+        "secp256k1_derivation",
+        "hd_presig_ms"
+      ],
       "expected": 2523,
       "unit": "ms",
-      "markdown_token": "2,523 ms"
+      "markdown_token": "2,523 ms",
+      "readme_row_prefix": "| secp256k1 native sign & HD derive |"
     },
     {
       "id": "custody_browser_passed",
       "source_id": "device_custody_browser",
-      "json_path": ["passed"],
+      "json_path": [
+        "passed"
+      ],
       "expected": true,
       "unit": "bool"
     },
     {
       "id": "custody_browser_trace_events",
       "source_id": "device_custody_browser",
-      "json_path": ["trace_validation", "event_count"],
+      "json_path": [
+        "trace_validation",
+        "event_count"
+      ],
       "expected": 20,
       "unit": "count",
-      "markdown_token": "20-event trace"
+      "markdown_token": "20-event trace",
+      "readme_row_prefix": "| **Recovery** |"
     },
     {
       "id": "custody_browser_secret_needles",
       "source_id": "device_custody_browser",
-      "json_path": ["cases", "secret_leakage_audit", "secret_needles_checked"],
+      "json_path": [
+        "cases",
+        "secret_leakage_audit",
+        "secret_needles_checked"
+      ],
       "expected": 71,
       "unit": "count",
-      "markdown_token": "0/71 secret leaks"
+      "markdown_token": "0/71 secret leaks",
+      "readme_row_prefix": "| **Recovery** |"
     },
     {
       "id": "custody_browser_leaked_count",
       "source_id": "device_custody_browser",
-      "json_path": ["cases", "secret_leakage_audit", "leaked_count"],
+      "json_path": [
+        "cases",
+        "secret_leakage_audit",
+        "leaked_count"
+      ],
       "expected": 0,
       "unit": "count"
     },
@@ -486,169 +611,275 @@
     {
       "id": "secp256k1_exit_threshold_setup_ms",
       "source_id": "secp256k1_exit_threshold",
-      "json_path": ["timings_ms", "setup_total_ms"],
+      "json_path": [
+        "timings_ms",
+        "setup_total_ms"
+      ],
       "expected": 68775,
       "unit": "ms",
-      "markdown_token": "68,775 ms"
+      "markdown_token": "68,775 ms",
+      "readme_row_prefix": "| **Unilateral exit** |"
     },
     {
       "id": "secp256k1_exit_threshold_challenge_ms",
       "source_id": "secp256k1_exit_threshold",
-      "json_path": ["timings_ms", "sign_challenge_ms"],
+      "json_path": [
+        "timings_ms",
+        "sign_challenge_ms"
+      ],
       "expected": 1999,
       "unit": "ms",
-      "markdown_token": "1,999 ms"
+      "markdown_token": "1,999 ms",
+      "readme_row_prefix": "| **Unilateral exit** |"
     },
     {
       "id": "secp256k1_exit_threshold_eth_ms",
       "source_id": "secp256k1_exit_threshold",
-      "json_path": ["timings_ms", "sign_chain_1_ms"],
+      "json_path": [
+        "timings_ms",
+        "sign_chain_1_ms"
+      ],
       "expected": 1952,
       "unit": "ms",
-      "markdown_token": "1,952 ms"
+      "markdown_token": "1,952 ms",
+      "readme_row_prefix": "| **Unilateral exit** |"
     },
     {
       "id": "secp256k1_exit_threshold_base_ms",
       "source_id": "secp256k1_exit_threshold",
-      "json_path": ["timings_ms", "sign_chain_8453_ms"],
+      "json_path": [
+        "timings_ms",
+        "sign_chain_8453_ms"
+      ],
       "expected": 2057,
       "unit": "ms",
-      "markdown_token": "2,057 ms"
+      "markdown_token": "2,057 ms",
+      "readme_row_prefix": "| **Unilateral exit** |"
     },
     {
       "id": "secp256k1_exit_tz2_verified",
       "source_id": "secp256k1_exit_tz2",
-      "json_path": ["tz2", "taquito_verified"],
+      "json_path": [
+        "tz2",
+        "taquito_verified"
+      ],
       "expected": true,
       "unit": "bool"
     },
     {
       "id": "ed25519_exit_tz1_verified",
       "source_id": "ed25519_exit_tz1",
-      "json_path": ["transfer", "taquito_verified"],
+      "json_path": [
+        "transfer",
+        "taquito_verified"
+      ],
       "expected": true,
       "unit": "bool"
     },
     {
       "id": "ed25519_exit_namespace_distinct",
       "source_id": "ed25519_exit_namespace",
-      "json_path": ["distinct_namespace"],
+      "json_path": [
+        "distinct_namespace"
+      ],
       "expected": true,
       "unit": "bool"
     },
     {
       "id": "web_mobile_nav_baseline_failed",
       "source_id": "web_mobile_nav",
-      "json_path": ["builds", "baseline", "summary", "workflows", "warm_import_ms", "failed"],
+      "json_path": [
+        "builds",
+        "baseline",
+        "summary",
+        "workflows",
+        "warm_import_ms",
+        "failed"
+      ],
       "expected": 120,
       "unit": "count",
-      "markdown_token": "120/120 failed"
+      "markdown_token": "120/120 failed",
+      "readme_row_prefix": "| **Onboarding** |"
     },
     {
       "id": "web_mobile_nav_candidate_import_p50",
       "source_id": "web_mobile_nav",
-      "json_path": ["builds", "candidate", "summary", "workflows", "warm_import_ms", "p50"],
+      "json_path": [
+        "builds",
+        "candidate",
+        "summary",
+        "workflows",
+        "warm_import_ms",
+        "p50"
+      ],
       "expected": 241.1,
       "unit": "ms",
-      "markdown_token": "241.1 ms"
+      "markdown_token": "241.1 ms",
+      "readme_row_prefix": "| **Onboarding** |"
     },
     {
       "id": "web_mobile_nav_candidate_import_p90",
       "source_id": "web_mobile_nav",
-      "json_path": ["builds", "candidate", "summary", "workflows", "warm_import_ms", "p90"],
+      "json_path": [
+        "builds",
+        "candidate",
+        "summary",
+        "workflows",
+        "warm_import_ms",
+        "p90"
+      ],
       "expected": 313.3,
       "unit": "ms",
-      "markdown_token": "313.3 ms"
+      "markdown_token": "313.3 ms",
+      "readme_row_prefix": "| **Onboarding** |"
     },
     {
       "id": "web_mobile_nav_candidate_cold_home_p90",
       "source_id": "web_mobile_nav",
-      "json_path": ["builds", "candidate", "summary", "workflows", "cold_home_ms", "p90"],
+      "json_path": [
+        "builds",
+        "candidate",
+        "summary",
+        "workflows",
+        "cold_home_ms",
+        "p90"
+      ],
       "expected": 4106.7,
       "unit": "ms",
-      "markdown_token": "4,106.7 ms"
+      "markdown_token": "4,106.7 ms",
+      "readme_row_prefix": "| **Onboarding** |"
     },
     {
       "id": "web_account_picker_pointer_open_p90",
       "source_id": "web_account_picker",
-      "json_path": ["summary", "pointer", "workflows", "open_first_ms", "p90"],
+      "json_path": [
+        "summary",
+        "pointer",
+        "workflows",
+        "open_first_ms",
+        "p90"
+      ],
       "expected": 317.3,
       "unit": "ms",
-      "markdown_token": "317.3 ms"
+      "markdown_token": "317.3 ms",
+      "readme_row_prefix": "| **Returning login** |"
     },
     {
       "id": "web_account_picker_keyboard_return_p90",
       "source_id": "web_account_picker",
-      "json_path": ["summary", "keyboard", "workflows", "return_first_ms", "p90"],
+      "json_path": [
+        "summary",
+        "keyboard",
+        "workflows",
+        "return_first_ms",
+        "p90"
+      ],
       "expected": 345.1,
       "unit": "ms",
-      "markdown_token": "345.1 ms"
+      "markdown_token": "345.1 ms",
+      "readme_row_prefix": "| **Returning login** |"
     },
     {
       "id": "web_viewer_eager_bytes",
       "source_id": "web_viewer",
-      "json_path": ["warmup", 0, "viewer_bytes"],
+      "json_path": [
+        "warmup",
+        0,
+        "viewer_bytes"
+      ],
       "expected": 935194,
       "unit": "bytes",
-      "markdown_token": "935,194 B"
+      "markdown_token": "935,194 B",
+      "readme_row_prefix": "| **Onboarding** |"
     },
     {
       "id": "web_viewer_ondemand_p50",
       "source_id": "web_viewer",
-      "json_path": ["summary", "on_demand", "p50"],
+      "json_path": [
+        "summary",
+        "on_demand",
+        "p50"
+      ],
       "expected": 8774.300000000745,
       "unit": "ms",
-      "markdown_token": "8,774.3 ms"
+      "markdown_token": "8,774.3 ms",
+      "readme_row_prefix": "| **Onboarding** |"
     },
     {
       "id": "tezos_refresh_returning_2000_base_p50",
       "source_id": "tezos_balance_refresh",
-      "json_path": ["summaries", 14, "summaryMs", "p50"],
+      "json_path": [
+        "summaries",
+        14,
+        "summaryMs",
+        "p50"
+      ],
       "expected": 231.6,
       "unit": "ms",
-      "markdown_token": "231.6 ms"
+      "markdown_token": "231.6 ms",
+      "readme_row_prefix": "| **Returning login** |"
     },
     {
       "id": "tezos_refresh_returning_2000_candidate_p50",
       "source_id": "tezos_balance_refresh",
-      "json_path": ["summaries", 15, "summaryMs", "p50"],
+      "json_path": [
+        "summaries",
+        15,
+        "summaryMs",
+        "p50"
+      ],
       "expected": 108.5,
       "unit": "ms",
-      "markdown_token": "108.5 ms"
+      "markdown_token": "108.5 ms",
+      "readme_row_prefix": "| **Returning login** |"
     },
     {
       "id": "tezos_refresh_returning_2000_candidate_p90",
       "source_id": "tezos_balance_refresh",
-      "json_path": ["summaries", 15, "summaryMs", "p90"],
+      "json_path": [
+        "summaries",
+        15,
+        "summaryMs",
+        "p90"
+      ],
       "expected": 242,
       "unit": "ms",
-      "markdown_token": "242.0 ms"
+      "markdown_token": "242.0 ms",
+      "readme_row_prefix": "| **Returning login** |"
     },
     {
       "id": "presignature_store_exit_code",
       "source_id": "secp256k1_presignatures",
-      "json_path": ["exit_code"],
+      "json_path": [
+        "exit_code"
+      ],
       "expected": 0,
       "unit": "exit_code"
     },
     {
       "id": "recovery_model_exit_code",
       "source_id": "recovery_model",
-      "json_path": ["exit_code"],
+      "json_path": [
+        "exit_code"
+      ],
       "expected": 0,
       "unit": "exit_code"
     },
     {
       "id": "signing_approval_model_exit_code",
       "source_id": "signing_approval_model",
-      "json_path": ["exit_code"],
+      "json_path": [
+        "exit_code"
+      ],
       "expected": 0,
       "unit": "exit_code"
     },
     {
       "id": "web_limits_exit_code",
       "source_id": "web_limits",
-      "json_path": ["exit_code"],
+      "json_path": [
+        "exit_code"
+      ],
       "expected": 0,
       "unit": "exit_code"
     }
@@ -668,7 +899,10 @@
       "original_target": "p90 < 60 s, excluding provider delays",
       "threshold_revised": false,
       "verdict": "PASS_COMPONENT_ONLY",
-      "evidence_ids": ["ed25519_solana_dkg_ms", "ed25519_tezos_dkg_ms"]
+      "evidence_ids": [
+        "ed25519_solana_dkg_ms",
+        "ed25519_tezos_dkg_ms"
+      ]
     },
     {
       "id": "onboarding_secp256k1_wasm_component",
@@ -676,7 +910,11 @@
       "original_target": "p90 < 60 s, excluding provider delays",
       "threshold_revised": false,
       "verdict": "FAIL",
-      "evidence_ids": ["secp256k1_wasm_core_dkg_ms", "secp256k1_wasm_safe_primes_ms", "secp256k1_wasm_auxiliary_ms"]
+      "evidence_ids": [
+        "secp256k1_wasm_core_dkg_ms",
+        "secp256k1_wasm_safe_primes_ms",
+        "secp256k1_wasm_auxiliary_ms"
+      ]
     },
     {
       "id": "onboarding_complete_journey",
@@ -692,7 +930,10 @@
       "original_target": "p90 < 3 s on reference devices",
       "threshold_revised": false,
       "verdict": "UNRUN",
-      "evidence_ids": ["web_account_picker_pointer_open_p90", "web_account_picker_keyboard_return_p90"]
+      "evidence_ids": [
+        "web_account_picker_pointer_open_p90",
+        "web_account_picker_keyboard_return_p90"
+      ]
     },
     {
       "id": "signing_ed25519_wasm_component",
@@ -700,7 +941,10 @@
       "original_target": "R-15 interactive usability budget (final threshold set at G1)",
       "threshold_revised": false,
       "verdict": "PASS_COMPONENT_ONLY",
-      "evidence_ids": ["ed25519_solana_sign_ms", "ed25519_tezos_sign_ms"]
+      "evidence_ids": [
+        "ed25519_solana_sign_ms",
+        "ed25519_tezos_sign_ms"
+      ]
     },
     {
       "id": "signing_secp256k1_wasm_interactive",
@@ -708,7 +952,10 @@
       "original_target": "R-15 interactive usability budget (final threshold set at G1)",
       "threshold_revised": false,
       "verdict": "FAIL",
-      "evidence_ids": ["secp256k1_ethereum_sign_ms", "secp256k1_base_sign_ms"]
+      "evidence_ids": [
+        "secp256k1_ethereum_sign_ms",
+        "secp256k1_base_sign_ms"
+      ]
     },
     {
       "id": "signing_secp256k1_wasm_presig_issue",
@@ -716,7 +963,11 @@
       "original_target": "R-15 interactive usability budget (requires Q-19 approval & pre-generation)",
       "threshold_revised": false,
       "verdict": "PASS_COMPONENT_ONLY",
-      "evidence_ids": ["secp256k1_presig_issue_ms", "secp256k1_presig_gen_ms", "presignature_store_exit_code"]
+      "evidence_ids": [
+        "secp256k1_presig_issue_ms",
+        "secp256k1_presig_gen_ms",
+        "presignature_store_exit_code"
+      ]
     },
     {
       "id": "primary_interactions_fps",
@@ -748,7 +999,10 @@
       "original_target": "Unaided participant completion share fixed at G1 (validated at C2)",
       "threshold_revised": false,
       "verdict": "UNRUN",
-      "evidence_ids": ["custody_browser_passed", "recovery_model_exit_code"]
+      "evidence_ids": [
+        "custody_browser_passed",
+        "recovery_model_exit_code"
+      ]
     },
     {
       "id": "web_performance_appendix_w",
@@ -819,31 +1073,59 @@
     {
       "id": "LB-01",
       "owner": "dvkam",
-      "targets": ["Q-01", "Q-19", "R-15", "P2-04 (#15)", "P3-09 (#32)"],
+      "targets": [
+        "Q-01",
+        "Q-19",
+        "R-15",
+        "P2-04 (#15)",
+        "P3-09 (#32)"
+      ],
       "finding": "secp256k1 CGGMP24 setup took 926,541.7 ms in Chromium WASM (15.4x the 60 s onboarding target) and 231,517 ms native (3.9x target); interactive WASM signing took 20,082.4-22,056.7 ms at p90."
     },
     {
       "id": "LB-02",
       "owner": "dvkam",
-      "targets": ["Q-19", "P2-04 (#15)", "P3-05 (#28)"],
+      "targets": [
+        "Q-19",
+        "P2-04 (#15)",
+        "P3-05 (#28)"
+      ],
       "finding": "Precomputed presignatures reduce WASM signing issue+combine to 0.6 ms p50 / 0.8 ms p90, but generation still costs 19,938.3 ms p90 and requires strict single-use persistence and revocation/restore destruction."
     },
     {
       "id": "LB-03",
       "owner": "dvkam",
-      "targets": ["Q-01", "Q-26", "Q-30", "R-22", "P2-06 (#17)"],
+      "targets": [
+        "Q-01",
+        "Q-26",
+        "Q-30",
+        "R-22",
+        "P2-06 (#17)"
+      ],
       "finding": "Under the web_limits reservation model, zero-value permissions and above-budget transfers require enrolled iOS confirmation (blocking web-only users), while browser custody confirmed the combined web + service collusion residual (R-22)."
     },
     {
       "id": "LB-04",
       "owner": "dvkam",
-      "targets": ["Q-07", "Q-29", "P2-02 (#13)", "P3-05 (#28)"],
+      "targets": [
+        "Q-07",
+        "Q-29",
+        "P2-02 (#13)",
+        "P3-05 (#28)"
+      ],
       "finding": "WebAuthn PRF is outside Baseline 2025 browsers and unsupported authenticators must be refused; Chromium IndexedDB stores non-extractable WebCrypto keys alongside ciphertext on disk."
     },
     {
       "id": "LB-05",
       "owner": "dvkam",
-      "targets": ["Q-27", "Q-28", "P3-02 (#25)", "P3-03 (#26)", "P3-04 (#27)", "P3-09 (#32)"],
+      "targets": [
+        "Q-27",
+        "Q-28",
+        "P3-02 (#25)",
+        "P3-03 (#26)",
+        "P3-04 (#27)",
+        "P3-09 (#32)"
+      ],
       "finding": "Optional Tezos curves: tz2 inherits secp256k1 setup/signing cost and exposed a high-S acceptance bug in tezos_crypto_rs 0.6.0; tz3 has no committed evidence on production; tz4 is recommended deferred."
     }
   ]

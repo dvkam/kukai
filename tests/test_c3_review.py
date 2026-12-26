@@ -156,6 +156,27 @@ class C3ReviewVerificationTests(unittest.TestCase):
             self.assertTrue(any("returning_auth_target_ms" in err for err in errors), errors)
             self.assertTrue(any("original_target drifted" in err for err in errors), errors)
 
+    def test_detects_single_cell_edit_even_when_value_appears_in_another_row(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._copy_workspace(Path(tmp))
+            readme_path = root / "docs" / "program" / "c3-review" / "README.md"
+            lines = readme_path.read_text(encoding="utf-8").splitlines()
+            replaced = False
+            for idx, line in enumerate(lines):
+                if line.startswith("| Ed25519 Solana DKG (2-of-3) |"):
+                    self.assertIn("`6.8 ms`", line)
+                    lines[idx] = line.replace("`6.8 ms`", "`99.9 ms`", 1)
+                    replaced = True
+                    break
+            self.assertTrue(replaced)
+            readme_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+            errors = check_c3_review.verify_c3_review(root)
+            self.assertTrue(
+                any("ed25519_solana_dkg_ms.p50" in err for err in errors),
+                f"Expected row-anchored cell mismatch for Solana DKG p50, got: {errors}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -102,6 +102,18 @@ def format_ms_token(value: float) -> str:
     return f"{value:,.1f} ms"
 
 
+def find_unique_readme_row(readme_lines: list[str], prefix: str) -> str | None:
+    matches = [line for line in readme_lines if line.startswith(prefix)]
+    if len(matches) != 1:
+        return None
+    return matches[0]
+
+
+def parse_markdown_row_cells(row: str) -> list[str]:
+    stripped = row.strip().removeprefix("|").removesuffix("|")
+    return [cell.strip() for cell in stripped.split("|")]
+
+
 def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
     errors: list[str] = []
     ledger_path = root / LEDGER_REL
@@ -118,6 +130,7 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
         return [f"Invalid JSON in {LEDGER_REL}: {exc}"]
 
     readme_text = readme_path.read_text(encoding="utf-8")
+    readme_lines = readme_text.splitlines()
 
     # 1. Verify baseline document hash
     baseline_rel = ledger.get("baseline")
@@ -217,6 +230,30 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
 
             computed = compute_nearest_rank_summary(values)
             warm_summary = src.get("warm_summary", {}).get(metric, {})
+            row_prefix = check.get("readme_row_prefix")
+            readme_cells: list[str] | None = None
+            if not isinstance(row_prefix, str) or not row_prefix:
+                errors.append(f"Percentile check {check_id}: missing readme_row_prefix")
+            else:
+                row_line = find_unique_readme_row(readme_lines, row_prefix)
+                if row_line is None:
+                    errors.append(
+                        f"Percentile check {check_id}: README missing unique row {row_prefix!r}"
+                    )
+                else:
+                    readme_cells = parse_markdown_row_cells(row_line)
+                    if len(readme_cells) < 10:
+                        errors.append(
+                            f"Percentile check {check_id}: expected >=10 cells in {row_prefix!r}"
+                        )
+                        readme_cells = None
+                    elif readme_cells[1] != str(expected_n):
+                        errors.append(
+                            f"Percentile check {check_id}: README sample count cell "
+                            f"{readme_cells[1]!r} != {expected_n}"
+                        )
+
+            stat_col_index = {"min": 3, "p50": 4, "p90": 5, "p95": 6, "p99": 7, "max": 8}
             for stat_name, computed_val in computed.items():
                 if stat_name in warm_summary:
                     reported_val = warm_summary[stat_name]
@@ -232,12 +269,13 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
                         f"Percentile check {check_id}.{stat_name}: "
                         f"ledger={expected_1dp} recomputed_1dp={actual_1dp}"
                     )
-                else:
-                    token = format_ms_token(actual_1dp)
-                    if token not in readme_text:
+                elif readme_cells is not None:
+                    expected_cell = f"`{format_ms_token(actual_1dp)}`"
+                    actual_cell = readme_cells[stat_col_index[stat_name]]
+                    if actual_cell != expected_cell:
                         errors.append(
-                            f"README missing verified percentile token {token!r} "
-                            f"for {check_id}.{stat_name}"
+                            f"README cell mismatch for {check_id}.{stat_name}: "
+                            f"expected={expected_cell!r} actual={actual_cell!r}"
                         )
 
     # 4. Verify every atomic claim against its committed JSON path
@@ -272,8 +310,21 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
                     f"ledger={expected!r} actual={actual!r}"
                 )
             token = claim.get("markdown_token")
-            if isinstance(token, str) and token not in readme_text:
-                errors.append(f"README missing markdown token {token!r} for claim {claim_id}")
+            if isinstance(token, str):
+                claim_row_prefix = claim.get("readme_row_prefix")
+                if not isinstance(claim_row_prefix, str) or not claim_row_prefix:
+                    errors.append(f"Claim {claim_id}: markdown_token requires readme_row_prefix")
+                else:
+                    row_line = find_unique_readme_row(readme_lines, claim_row_prefix)
+                    if row_line is None:
+                        errors.append(
+                            f"Claim {claim_id}: README missing unique row {claim_row_prefix!r}"
+                        )
+                    elif token not in row_line:
+                        errors.append(
+                            f"README row {claim_row_prefix!r} missing token {token!r} "
+                            f"for claim {claim_id}"
+                        )
 
     # 5. Verify derived onboarding totals and ratios
     derived = ledger.get("derived_checks", {})
@@ -308,9 +359,18 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
                 f"Derived secp256k1_wasm_setup_ratio_to_target mismatch: "
                 f"ledger={expected_ratio} computed={computed_ratio}"
             )
-        if format_ms_token(secp_wasm_total) not in readme_text:
+        setup_row_prefix = "| secp256k1 one-time setup (`core_dkg` + `safe_primes` + `auxiliary`) |"
+        setup_row = find_unique_readme_row(readme_lines, setup_row_prefix)
+        if setup_row is None or format_ms_token(secp_wasm_total) not in setup_row:
             errors.append(
-                f"README missing derived secp256k1 WASM setup total "
+                f"README row {setup_row_prefix!r} missing derived secp256k1 WASM setup total "
+                f"{format_ms_token(secp_wasm_total)!r}"
+            )
+        verdict_row_prefix = "| New wallet onboarding (secp256k1 WASM component) |"
+        verdict_row = find_unique_readme_row(readme_lines, verdict_row_prefix)
+        if verdict_row is None or format_ms_token(secp_wasm_total) not in verdict_row:
+            errors.append(
+                f"README row {verdict_row_prefix!r} missing derived secp256k1 WASM setup total "
                 f"{format_ms_token(secp_wasm_total)!r}"
             )
 
