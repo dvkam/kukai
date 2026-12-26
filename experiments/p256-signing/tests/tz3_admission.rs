@@ -1,10 +1,11 @@
 use std::time::Instant;
 
 use cggmp24::{
-  generic_ec::{Point, Scalar},
+  generic_ec::{curves::Secp256r1 as P256Curve, Point, Scalar, SecretScalar},
   key_share::{reconstruct_secret_key, AnyKeyShare},
-  supported_curves::Secp256r1,
-  PartialSignature,
+  signing::Presignature,
+  suite::Secp256r1,
+  DataToSign, PartialSignature,
 };
 use rand_core::OsRng;
 use tezos_crypto_rs::{
@@ -25,12 +26,26 @@ use wallet_p256_signing_experiment::{
   threshold_sign_data,
 };
 
-fn compressed_pk_from_point(point: &Point<Secp256r1>) -> [u8; 33] {
+fn compressed_pk_from_point(point: &Point<P256Curve>) -> [u8; 33] {
   let bytes = point.to_bytes(true);
   bytes
     .as_bytes()
     .try_into()
     .expect("compressed P-256 public key must be 33 bytes")
+}
+
+fn restore_presignature(stored: &[u8]) -> Presignature<Secp256r1> {
+  Presignature::dangerous_from_wire(serde_json::from_slice(stored).unwrap())
+}
+
+/// Reads the factor, which any signer can compute, off a copy with known secrets: nonce 1 and key 0.
+fn rerandomization_factor(stored: &[u8], data: DataToSign<Secp256r1>) -> Scalar<P256Curve> {
+  let secret = |mut value| serde_json::to_value(SecretScalar::new(&mut value)).unwrap();
+  let mut known: serde_json::Value = serde_json::from_slice(stored).unwrap();
+  known["tilde_k"] = secret(Scalar::<P256Curve>::one());
+  known["tilde_chi"] = secret(Scalar::zero());
+  let partial = restore_presignature(known.to_string().as_bytes()).issue_partial_signature(data);
+  data.to_scalar() * partial.sigma.invert().unwrap()
 }
 
 #[test]
@@ -463,43 +478,40 @@ fn user_quorum_signs_tz3_reveal_transfer_with_controls_recovery_and_compromise()
   assert!(tezos_crypto_rs_accepts_high_s);
   assert!(!is_canonical_low_s(&high_s_raw));
 
-  // Verify Blake2b-256 digest matches DataToSign::digest::<Blake2b<U32>> without raw-hash.
+  // Verify Blake2b-256 digest matches DataToSign::from_different_digest without raw-hash.
   let expected_digest = blake2b_256(&watermarked_bytes(GENERIC_WATERMARK, &transfer));
   assert_eq!(expected_digest.len(), 32);
 
-  // Presignature single-use clone-reuse exploit on P-256 (confirms presignatures must never be reused).
+  // cggmp24 0.7.0 consumes a presignature on use. Restoring a stored copy twice still reuses its
+  // nonce and exposes the key, so storage must enforce single use.
   let started = Instant::now();
   let (presignatures, commitments) = generate_presignatures(&shares);
   eprintln!(
     "phase=presignature elapsed_ms={}",
     started.elapsed().as_millis()
   );
-  let first_data = tezos_data_to_sign(&reveal);
-  let second_data = tezos_data_to_sign(&transfer);
-  assert_ne!(first_data.to_scalar(), second_data.to_scalar());
-  let first_partials: Vec<_> = presignatures
-    .iter()
-    .cloned()
-    .map(|p| p.issue_partial_signature(first_data))
+  let stored: Vec<_> = presignatures
+    .into_iter()
+    .map(|p| serde_json::to_vec(&p.dangerous_to_wire()).unwrap())
     .collect();
-  let second_partials: Vec<_> = presignatures
-    .iter()
-    .cloned()
-    .map(|p| p.issue_partial_signature(second_data))
-    .collect();
-  let first_sig = PartialSignature::combine(&first_partials, &commitments, first_data).unwrap();
-  let second_sig = PartialSignature::combine(&second_partials, &commitments, second_data).unwrap();
-  first_sig.verify(&public, &first_data).unwrap();
-  second_sig.verify(&public, &second_data).unwrap();
-  let first_sigma: Scalar<Secp256r1> = first_partials.iter().map(|p| p.sigma).sum();
-  let second_sigma: Scalar<Secp256r1> = second_partials.iter().map(|p| p.sigma).sum();
-  let reused_inverse_nonce = (first_sigma - second_sigma)
-    * (first_data.to_scalar() - second_data.to_scalar())
-      .invert()
-      .unwrap();
-  let r = Scalar::from(first_sig.r);
-  let extracted_secret = (first_sigma - reused_inverse_nonce * first_data.to_scalar())
-    * (reused_inverse_nonce * r).invert().unwrap();
+  let [first, second] = [reveal_data, transfer_data].map(|data| {
+    let partials: Vec<_> = stored
+      .iter()
+      .map(|bytes| restore_presignature(bytes).issue_partial_signature(data))
+      .collect();
+    let signature = PartialSignature::combine(&partials, &commitments, data).unwrap();
+    signature.verify(&public, &data).unwrap();
+    // Raw partial sums, because combine normalizes s. 0.7.0 also scales the nonce; undo that.
+    let sigma: Scalar<P256Curve> = partials.iter().map(|p| p.sigma).sum();
+    let sigma = sigma * rerandomization_factor(&stored[0], data);
+    (data.to_scalar(), Scalar::from(signature.r), sigma)
+  });
+  // Each sigma is q * message + q * r * secret, with the same inverted nonce q both times.
+  let (first_message, first_r, first_sigma) = first;
+  let (second_message, second_r, second_sigma) = second;
+  let denominator = first_sigma * second_r - second_sigma * first_r;
+  let extracted_secret =
+    (first_message * second_sigma - second_message * first_sigma) * denominator.invert().unwrap();
   assert_eq!(Point::generator() * extracted_secret, public);
 
   // Recovery / backup & restore: serialize only long-lived key packages (no nonces or presignatures).
