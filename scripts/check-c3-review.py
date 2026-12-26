@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""Verify the C3 usability and latency evidence ledger against committed JSON artifacts."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import statistics
+import sys
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+LEDGER_REL = Path("docs/program/c3-review/ledger.json")
+README_REL = Path("docs/program/c3-review/README.md")
+
+REQUIRED_UNRUN_TARGETS = {
+    "onboarding_complete_journey",
+    "returning_auth_reference_devices",
+    "primary_interactions_fps",
+    "transaction_comprehension",
+    "accessibility_v1",
+    "recovery_unaided",
+    "web_performance_appendix_w",
+}
+
+REQUIRED_OPEN_GATES = {
+    "physical_iphone_measurements",
+    "webkit_safari_measurements",
+    "g1_measurement_protocol",
+    "human_usability_and_c2_recovery",
+    "distributed_transport_and_provider_latency",
+    "optional_tezos_tz3_production_evidence",
+}
+
+ALLOWED_OPEN_GATE_STATUSES = {"UNRUN", "OPEN", "DEFERRED"}
+ALLOWED_TARGET_VERDICTS = {"PASS_COMPONENT_ONLY", "FAIL", "UNRUN"}
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def nearest_rank(sorted_values: list[float], percentile: float) -> float:
+    if not sorted_values:
+        raise ValueError("empty sample list")
+    rank = max(1, math.ceil((percentile / 100.0) * len(sorted_values)))
+    return sorted_values[rank - 1]
+
+
+def compute_nearest_rank_summary(values: list[float]) -> dict[str, float]:
+    ordered = sorted(values)
+    return {
+        "min": ordered[0],
+        "p50": nearest_rank(ordered, 50),
+        "p90": nearest_rank(ordered, 90),
+        "p95": nearest_rank(ordered, 95),
+        "p99": nearest_rank(ordered, 99),
+        "max": ordered[-1],
+    }
+
+
+def resolve_json_path(data: Any, path_parts: list[str | int]) -> Any:
+    current = data
+    for part in path_parts:
+        if isinstance(part, int):
+            if not isinstance(current, list) or part < 0 or part >= len(current):
+                raise KeyError(f"index {part!r} out of range")
+            current = current[part]
+        else:
+            if not isinstance(current, dict) or part not in current:
+                raise KeyError(f"key {part!r} not found")
+            current = current[part]
+    return current
+
+
+def values_match(actual: Any, expected: Any) -> bool:
+    if isinstance(expected, bool) or isinstance(actual, bool):
+        return isinstance(actual, bool) and isinstance(expected, bool) and actual == expected
+    if isinstance(expected, (int, float)) and isinstance(actual, (int, float)):
+        return math.isclose(float(actual), float(expected), rel_tol=1e-9, abs_tol=1e-9)
+    return bool(actual == expected)
+
+
+def format_ms_token(value: float) -> str:
+    return f"{value:,.1f} ms"
+
+
+def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
+    errors: list[str] = []
+    ledger_path = root / LEDGER_REL
+    readme_path = root / README_REL
+
+    if not ledger_path.is_file():
+        return [f"Missing ledger file: {LEDGER_REL}"]
+    if not readme_path.is_file():
+        return [f"Missing ledger README: {README_REL}"]
+
+    try:
+        ledger: dict[str, Any] = json.loads(ledger_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"Invalid JSON in {LEDGER_REL}: {exc}"]
+
+    readme_text = readme_path.read_text(encoding="utf-8")
+
+    # 1. Verify baseline document hash
+    baseline_rel = ledger.get("baseline")
+    baseline_sha = ledger.get("baseline_sha256")
+    if not isinstance(baseline_rel, str) or not isinstance(baseline_sha, str):
+        errors.append("Ledger missing baseline or baseline_sha256")
+    else:
+        baseline_path = root / baseline_rel
+        if not baseline_path.is_file():
+            errors.append(f"Missing baseline file: {baseline_rel}")
+        else:
+            actual_sha = sha256_file(baseline_path)
+            if actual_sha != baseline_sha:
+                errors.append(
+                    f"Baseline SHA-256 mismatch: ledger={baseline_sha} actual={actual_sha}"
+                )
+            if baseline_sha not in readme_text:
+                errors.append(f"README missing baseline SHA-256 {baseline_sha}")
+
+    # 2. Load and hash-check every referenced evidence JSON
+    loaded_sources: dict[str, Any] = {}
+    evidence_sources = ledger.get("evidence_sources")
+    if not isinstance(evidence_sources, list) or not evidence_sources:
+        errors.append("Ledger evidence_sources must be a non-empty list")
+        return errors
+
+    for entry in evidence_sources:
+        source_id = entry.get("id")
+        rel_path = entry.get("path")
+        expected_sha = entry.get("sha256")
+        if not isinstance(source_id, str) or not isinstance(rel_path, str):
+            errors.append(f"Malformed evidence_sources entry: {entry!r}")
+            continue
+        if source_id in loaded_sources:
+            errors.append(f"Duplicate evidence source id: {source_id}")
+            continue
+        if not rel_path.startswith("experiments/"):
+            errors.append(f"Evidence source {source_id} must live under experiments/: {rel_path}")
+            continue
+        full_path = root / rel_path
+        if not full_path.is_file():
+            errors.append(f"Missing evidence source {source_id}: {rel_path}")
+            continue
+        actual_sha = sha256_file(full_path)
+        if actual_sha != expected_sha:
+            errors.append(
+                f"SHA-256 mismatch for {source_id} ({rel_path}): "
+                f"ledger={expected_sha} actual={actual_sha}"
+            )
+        try:
+            loaded_sources[source_id] = json.loads(full_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"Invalid JSON in {rel_path}: {exc}")
+
+    # 3. Recompute nearest-rank percentiles directly from raw samples
+    percentile_checks = ledger.get("raw_sample_percentile_checks", [])
+    if not isinstance(percentile_checks, list) or not percentile_checks:
+        errors.append("Ledger raw_sample_percentile_checks must be a non-empty list")
+    else:
+        for check in percentile_checks:
+            check_id = check.get("id", "<unknown>")
+            source_id = check.get("source_id")
+            metric = check.get("metric")
+            expected_n = check.get("sample_count")
+            expected_rounded = check.get("rounded_1dp", {})
+            if source_id not in loaded_sources:
+                errors.append(f"Percentile check {check_id}: unknown source_id {source_id!r}")
+                continue
+            src = loaded_sources[source_id]
+            raw_samples = src.get("samples")
+            if not isinstance(raw_samples, list):
+                errors.append(f"Percentile check {check_id}: source {source_id} has no samples list")
+                continue
+            if len(raw_samples) != expected_n:
+                errors.append(
+                    f"Percentile check {check_id}: sample count mismatch "
+                    f"ledger={expected_n} actual={len(raw_samples)}"
+                )
+                continue
+            values: list[float] = []
+            for idx, sample in enumerate(raw_samples):
+                timings = sample.get("timings_ms", {}) if isinstance(sample, dict) else {}
+                val = timings.get(metric)
+                if not isinstance(val, (int, float)) or isinstance(val, bool):
+                    errors.append(
+                        f"Percentile check {check_id}: sample[{idx}].timings_ms.{metric} not numeric"
+                    )
+                    break
+                values.append(float(val))
+            if len(values) != len(raw_samples):
+                continue
+
+            computed = compute_nearest_rank_summary(values)
+            warm_summary = src.get("warm_summary", {}).get(metric, {})
+            for stat_name, computed_val in computed.items():
+                if stat_name in warm_summary:
+                    reported_val = warm_summary[stat_name]
+                    if not values_match(reported_val, computed_val):
+                        errors.append(
+                            f"Percentile check {check_id}.{stat_name}: source warm_summary "
+                            f"{reported_val} != recomputed {computed_val}"
+                        )
+                expected_1dp = expected_rounded.get(stat_name)
+                actual_1dp = round(computed_val, 1)
+                if not values_match(actual_1dp, expected_1dp):
+                    errors.append(
+                        f"Percentile check {check_id}.{stat_name}: "
+                        f"ledger={expected_1dp} recomputed_1dp={actual_1dp}"
+                    )
+                else:
+                    token = format_ms_token(actual_1dp)
+                    if token not in readme_text:
+                        errors.append(
+                            f"README missing verified percentile token {token!r} "
+                            f"for {check_id}.{stat_name}"
+                        )
+
+    # 4. Verify every atomic claim against its committed JSON path
+    verified_claims = ledger.get("verified_claims", [])
+    if not isinstance(verified_claims, list) or not verified_claims:
+        errors.append("Ledger verified_claims must be a non-empty list")
+    else:
+        seen_claim_ids: set[str] = set()
+        for claim in verified_claims:
+            claim_id = claim.get("id", "<unknown>")
+            if claim_id in seen_claim_ids:
+                errors.append(f"Duplicate verified_claims id: {claim_id}")
+                continue
+            seen_claim_ids.add(claim_id)
+            source_id = claim.get("source_id")
+            json_path = claim.get("json_path")
+            expected = claim.get("expected")
+            if source_id not in loaded_sources:
+                errors.append(f"Claim {claim_id}: unknown source_id {source_id!r}")
+                continue
+            if not isinstance(json_path, list) or not json_path:
+                errors.append(f"Claim {claim_id}: json_path must be a non-empty list")
+                continue
+            try:
+                actual = resolve_json_path(loaded_sources[source_id], json_path)
+            except KeyError as exc:
+                errors.append(f"Claim {claim_id}: path {json_path!r} failed ({exc})")
+                continue
+            if not values_match(actual, expected):
+                errors.append(
+                    f"Claim {claim_id}: value drift in {source_id}{json_path!r}: "
+                    f"ledger={expected!r} actual={actual!r}"
+                )
+            token = claim.get("markdown_token")
+            if isinstance(token, str) and token not in readme_text:
+                errors.append(f"README missing markdown token {token!r} for claim {claim_id}")
+
+    # 5. Verify derived onboarding totals and ratios
+    derived = ledger.get("derived_checks", {})
+    onboarding_target_ms = float(derived.get("onboarding_target_ms", 0.0))
+    if not values_match(onboarding_target_ms, 60000.0):
+        errors.append(f"onboarding_target_ms must remain 60000.0, got {onboarding_target_ms}")
+
+    secp_wasm_total: float | None = None
+    if "secp256k1_browser_wasm" in loaded_sources:
+        setup = loaded_sources["secp256k1_browser_wasm"]["setup"]["timings_ms"]
+        secp_wasm_total = round(
+            float(setup["core_dkg_ms"])
+            + float(setup["safe_primes_ms"])
+            + float(setup["auxiliary_ms"]),
+            1,
+        )
+        expected_total = derived.get("secp256k1_wasm_setup_total_ms")
+        if not values_match(secp_wasm_total, expected_total):
+            errors.append(
+                f"Derived secp256k1_wasm_setup_total_ms mismatch: "
+                f"ledger={expected_total} computed={secp_wasm_total}"
+            )
+        expected_ratio = derived.get("secp256k1_wasm_setup_ratio_to_target")
+        computed_ratio = round(secp_wasm_total / onboarding_target_ms, 1)
+        if not values_match(computed_ratio, expected_ratio):
+            errors.append(
+                f"Derived secp256k1_wasm_setup_ratio_to_target mismatch: "
+                f"ledger={expected_ratio} computed={computed_ratio}"
+            )
+        if format_ms_token(secp_wasm_total) not in readme_text:
+            errors.append(
+                f"README missing derived secp256k1 WASM setup total "
+                f"{format_ms_token(secp_wasm_total)!r}"
+            )
+
+    if "minimum_keys_native" in loaded_sources:
+        deriv = loaded_sources["minimum_keys_native"]["measurements"]["secp256k1_derivation"]
+        native_core = float(statistics.median(deriv["core_no_hd_ms"]))
+        native_total = round(
+            native_core + float(deriv["primes_ms"]) + float(deriv["aux_ms"]), 1
+        )
+        expected_native = derived.get("secp256k1_native_setup_total_ms")
+        if not values_match(native_total, expected_native):
+            errors.append(
+                f"Derived secp256k1_native_setup_total_ms mismatch: "
+                f"ledger={expected_native} computed={native_total}"
+            )
+        expected_native_ratio = derived.get("secp256k1_native_setup_ratio_to_target")
+        computed_native_ratio = round(native_total / onboarding_target_ms, 1)
+        if not values_match(computed_native_ratio, expected_native_ratio):
+            errors.append(
+                f"Derived secp256k1_native_setup_ratio_to_target mismatch: "
+                f"ledger={expected_native_ratio} computed={computed_native_ratio}"
+            )
+
+    # 6. Verify target_verdicts invariants (no silent threshold revision, honest FAIL/UNRUN)
+    target_verdicts = ledger.get("target_verdicts", [])
+    verdict_by_id: dict[str, dict[str, Any]] = {}
+    if not isinstance(target_verdicts, list) or not target_verdicts:
+        errors.append("Ledger target_verdicts must be a non-empty list")
+    else:
+        for row in target_verdicts:
+            tid = row.get("id")
+            if not isinstance(tid, str):
+                errors.append(f"Malformed target_verdicts row: {row!r}")
+                continue
+            verdict_by_id[tid] = row
+            if row.get("threshold_revised") is not False:
+                errors.append(
+                    f"Target {tid}: threshold_revised must be false without owner approval"
+                )
+            verdict = row.get("verdict")
+            if verdict not in ALLOWED_TARGET_VERDICTS:
+                errors.append(f"Target {tid}: invalid verdict {verdict!r}")
+
+        if secp_wasm_total is not None and secp_wasm_total > onboarding_target_ms:
+            secp_row = verdict_by_id.get("onboarding_secp256k1_wasm_component")
+            if not secp_row or secp_row.get("verdict") != "FAIL":
+                errors.append(
+                    "onboarding_secp256k1_wasm_component must have verdict 'FAIL' "
+                    "while secp256k1 WASM setup exceeds 60 s"
+                )
+
+        for req_unrun in sorted(REQUIRED_UNRUN_TARGETS):
+            row = verdict_by_id.get(req_unrun)
+            if not row or row.get("verdict") != "UNRUN":
+                errors.append(f"Target {req_unrun} must remain 'UNRUN' until measured")
+
+    # 7. Verify open_gates remain explicitly separated and not marked PASS
+    open_gates = ledger.get("open_gates", [])
+    gate_by_id: dict[str, dict[str, Any]] = {}
+    if not isinstance(open_gates, list) or not open_gates:
+        errors.append("Ledger open_gates must be a non-empty list")
+    else:
+        for gate in open_gates:
+            gid = gate.get("id")
+            status = gate.get("status")
+            if not isinstance(gid, str):
+                errors.append(f"Malformed open_gates entry: {gate!r}")
+                continue
+            gate_by_id[gid] = gate
+            if status not in ALLOWED_OPEN_GATE_STATUSES:
+                errors.append(
+                    f"Open gate {gid} has invalid status {status!r}; "
+                    f"expected one of {sorted(ALLOWED_OPEN_GATE_STATUSES)}"
+                )
+        for req_gate in sorted(REQUIRED_OPEN_GATES):
+            if req_gate not in gate_by_id:
+                errors.append(f"Missing required open gate: {req_gate}")
+
+    return errors
+
+
+def main() -> int:
+    errors = verify_c3_review()
+    if errors:
+        print("C3 review verification failed:", file=sys.stderr)
+        for err in errors:
+            print(f"- {err}", file=sys.stderr)
+        return 1
+    print("C3 usability and latency ledger verification passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

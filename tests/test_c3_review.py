@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPT_PATH = REPO_ROOT / "scripts" / "check-c3-review.py"
+
+SPEC = importlib.util.spec_from_file_location("check_c3_review", SCRIPT_PATH)
+assert SPEC is not None and SPEC.loader is not None
+check_c3_review = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(check_c3_review)
+
+
+class C3ReviewVerificationTests(unittest.TestCase):
+    def _copy_workspace(self, tmp_dir: Path) -> Path:
+        root = tmp_dir / "repo"
+        shutil.copytree(REPO_ROOT / "docs" / "program", root / "docs" / "program")
+        ledger: dict[str, Any] = json.loads(
+            (root / "docs" / "program" / "c3-review" / "ledger.json").read_text(encoding="utf-8")
+        )
+        for src in ledger["evidence_sources"]:
+            rel = Path(src["path"])
+            dst = root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO_ROOT / rel, dst)
+        return root
+
+    def test_committed_ledger_passes_all_checks(self) -> None:
+        errors = check_c3_review.verify_c3_review(REPO_ROOT)
+        self.assertEqual(errors, [])
+
+    def test_detects_value_drift_in_ledger_claim(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._copy_workspace(Path(tmp))
+            ledger_path = root / "docs" / "program" / "c3-review" / "ledger.json"
+            ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+            for claim in ledger["verified_claims"]:
+                if claim["id"] == "secp256k1_wasm_safe_primes_ms":
+                    claim["expected"] = 12345.0
+            ledger_path.write_text(json.dumps(ledger, indent=2), encoding="utf-8")
+
+            errors = check_c3_review.verify_c3_review(root)
+            self.assertTrue(
+                any("secp256k1_wasm_safe_primes_ms" in err for err in errors),
+                f"Expected drift error, got: {errors}",
+            )
+
+    def test_detects_raw_sample_tampering_in_evidence_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._copy_workspace(Path(tmp))
+            ev_path = (
+                root
+                / "experiments"
+                / "secp256k1-signing"
+                / "browser"
+                / "evidence"
+                / "latency-2026-12-24.json"
+            )
+            ev = json.loads(ev_path.read_text(encoding="utf-8"))
+            ev["samples"][0]["timings_ms"]["ethereum_sign_ms"] = 999999.0
+            ev_path.write_text(json.dumps(ev, indent=2), encoding="utf-8")
+
+            errors = check_c3_review.verify_c3_review(root)
+            self.assertTrue(any("SHA-256 mismatch" in err for err in errors), errors)
+            self.assertTrue(any("secp256k1_ethereum_sign_ms" in err for err in errors), errors)
+
+    def test_detects_markdown_drift_from_verified_numbers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._copy_workspace(Path(tmp))
+            readme_path = root / "docs" / "program" / "c3-review" / "README.md"
+            text = readme_path.read_text(encoding="utf-8")
+            self.assertIn("926,541.7 ms", text)
+            readme_path.write_text(text.replace("926,541.7 ms", "926,000.0 ms"), encoding="utf-8")
+
+            errors = check_c3_review.verify_c3_review(root)
+            self.assertTrue(
+                any("926,541.7 ms" in err for err in errors),
+                f"Expected README drift error, got: {errors}",
+            )
+
+    def test_rejects_silent_threshold_revision_or_false_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._copy_workspace(Path(tmp))
+            ledger_path = root / "docs" / "program" / "c3-review" / "ledger.json"
+            ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+            for row in ledger["target_verdicts"]:
+                if row["id"] == "onboarding_secp256k1_wasm_component":
+                    row["verdict"] = "PASS_COMPONENT_ONLY"
+                    row["threshold_revised"] = True
+            for gate in ledger["open_gates"]:
+                if gate["id"] == "physical_iphone_measurements":
+                    gate["status"] = "PASS"
+            ledger_path.write_text(json.dumps(ledger, indent=2), encoding="utf-8")
+
+            errors = check_c3_review.verify_c3_review(root)
+            self.assertTrue(any("threshold_revised" in err for err in errors), errors)
+            self.assertTrue(
+                any("onboarding_secp256k1_wasm_component" in err for err in errors), errors
+            )
+            self.assertTrue(any("physical_iphone_measurements" in err for err in errors), errors)
+
+
+if __name__ == "__main__":
+    unittest.main()

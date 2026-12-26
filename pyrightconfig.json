@@ -10,6 +10,7 @@
     "experiments/secp256k1-signing/exit/check_tz2.py",
     "experiments/secp256k1-signing/exit/openssl_verify.py",
     "scripts/check-program-docs.py",
+    "scripts/check-c3-review.py",
     "tests",
     "experiments/web_limits",
     "experiments/token_amounts",
