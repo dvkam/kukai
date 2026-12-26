@@ -801,23 +801,22 @@ def decode_tezos_unsigned_op(payload: bytes) -> DecodedPayload:
             raise DecodeError("tezos_reveal_pk_truncated")
         public_key = payload[pos - 1 : pos + pk_len].hex()
         pos += pk_len
+        if pos >= len(payload):
+            raise DecodeError("tezos_reveal_proof_flag_truncated")
+        proof_flag = payload[pos]
+        pos += 1
         proof: bytes | None = None
-        if pos < len(payload):
-            proof_flag = payload[pos]
-            pos += 1
-            if proof_flag == 0x00:
-                pass
-            elif proof_flag == 0xFF:
-                if pos + 4 > len(payload):
-                    raise DecodeError("tezos_reveal_proof_len_truncated")
-                proof_len = struct.unpack(">I", payload[pos : pos + 4])[0]
-                pos += 4
-                if pos + proof_len > len(payload):
-                    raise DecodeError("tezos_reveal_proof_truncated")
-                proof = payload[pos : pos + proof_len]
-                pos += proof_len
-            else:
-                raise DecodeError("tezos_invalid_proof_flag")
+        if proof_flag == 0xFF:
+            if pos + 4 > len(payload):
+                raise DecodeError("tezos_reveal_proof_len_truncated")
+            proof_len = struct.unpack(">I", payload[pos : pos + 4])[0]
+            pos += 4
+            if pos + proof_len > len(payload):
+                raise DecodeError("tezos_reveal_proof_truncated")
+            proof = payload[pos : pos + proof_len]
+            pos += proof_len
+        elif proof_flag != 0x00:
+            raise DecodeError("tezos_invalid_proof_flag")
         if pos != len(payload):
             raise DecodeError("tezos_op_trailing_bytes")
         return DecodedPayload(
