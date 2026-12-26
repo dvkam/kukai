@@ -3,6 +3,7 @@ import { MetadataSource, TzktService } from './tzkt.service';
 import { storageMock, contractMetadataBigMapMock, tokenMetadataBigMapMock, contractIpfsMock, tokenIpfsMock, expectedResult } from './tzkt.mock';
 import { CONSTANTS } from '../../../../environments/environment';
 import { ImplicitAccount, WatchWallet } from '../../wallet/wallet';
+import { SubjectService } from '../../subject/subject.service';
 
 function indexedResponse(body: any, level = 1000): Response {
   return Response.json(body, { headers: { 'Tzkt-Level': String(level) } });
@@ -1169,6 +1170,65 @@ describe('TzktService', () => {
     expect(lookupUrls[0]).toContain('123');
     expect(lookupUrls[1]).toContain('123');
     expect(lookupUrls[1]).not.toContain('122');
+  });
+
+  it('matches a full load while the chain grows, rolls back and reuses TzKT ids', async () => {
+    const address = 'tz1Account';
+    const subjectService = TestBed.inject(SubjectService);
+    const blocks: any[][] = [];
+    let created = 0;
+    let deltaRequests = 0;
+    let seed = 1;
+    const random = (limit: number) => (seed = (seed * 48271) % 2147483647) % limit;
+    const addBlock = () => {
+      const level = 1000 + blocks.length;
+      // TzKT gives the ids of a reverted block to the operations of the block that replaces it.
+      const firstId = blocks.flat().length + 1;
+      blocks.push(
+        Array.from({ length: random(4) }, (_, i) => ({
+          id: (firstId + i) * 256,
+          level,
+          hash: `hash${++created}`,
+          block: `block${created}`,
+          isNative: random(3) > 0,
+          hasTransfer: random(3) > 0
+        }))
+      );
+    };
+    spyOn(window, 'fetch').and.callFake((input: any) => {
+      const url = new URL(String(input));
+      const minLevel = Number(url.searchParams.get('level.gt') ?? 0);
+      deltaRequests += url.searchParams.has('level.gt') ? 1 : 0;
+      const ops = blocks.flat().filter((op) => op.level > minLevel);
+      const newestFirst = url.searchParams.get('sort') === '1' || url.searchParams.get('sort.desc') === 'id';
+      const page = (rows: any[]) => indexedResponse((newestFirst ? rows.reverse() : rows).slice(0, 20), 999 + blocks.length);
+      if (url.pathname.endsWith('/operations/transactions')) {
+        const ids = url.searchParams.get('id.in').split(',').map(Number);
+        return Promise.resolve(Response.json(ops.filter((op) => ids.includes(op.id)).map((op) => [op.id, op.hash, op.block])));
+      }
+      if (url.pathname.endsWith('/tokens/transfers')) {
+        return Promise.resolve(
+          page(ops.filter((op) => op.hasTransfer).map((op) => activityTransferRow(op.id + 1, op.level, 'KT1TokenContract', 'tz1Sender', address, op.id)))
+        );
+      }
+      return Promise.resolve(page(ops.filter((op) => op.isNative).map((op) => activityNativeOp(op.id, op.level, address, { hash: op.hash, block: op.block }))));
+    });
+
+    addBlock();
+    for (let step = 0; step < 80; step++) {
+      const reverted = Math.min(random(3), blocks.length);
+      blocks.splice(blocks.length - reverted);
+      for (let added = reverted + random(4); added > 0; added--) {
+        addBlock();
+      }
+      const incremental = await service.getOperations(address, [], new WatchWallet());
+      const full = await new TzktService(subjectService).getOperations(address, [], new WatchWallet());
+      expect(incremental).withContext(`step ${step}`).toEqual(full);
+    }
+    expect(deltaRequests).toBeGreaterThan(100);
+
+    subjectService.logout.next(true);
+    expect((service as any).activityStates.size).toBe(0);
   });
 
   it('should return token metadata', async () => {
