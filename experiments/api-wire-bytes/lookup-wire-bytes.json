@@ -1,0 +1,161 @@
+{
+  "measured_at": "2026-12-24T22:27:58.072344+00:00",
+  "endpoint": "https://api.tezos.domains/graphql",
+  "metric": "exact JSON request-body bytes plus compressed response-body bytes; headers and transport framing excluded",
+  "sampled_addresses": [
+    "tz1LTBwr48YYRgsJBuVMPp1YcYuikELexJpG",
+    "tz1LV3187xeCV8c19SbhVBEG3YP5GMtHbG7E",
+    "tz1RGomsQBqps99ZhnpcMwFhfLXnwxvBkwSb",
+    "tz1Y7zgsGaByA9ZtS9xzkT28AWQfLsDj33S4",
+    "tz2KF5ExzEPDTd5KAUwBQVm6mcsFn7bKKRcd",
+    "tz1X3LxgF1A23QW5ojvDfoFYM591cFeyFVtr",
+    "tz1gNDsmgzbe5DfMNwXT2u1ZuMwCLJzWTDVk",
+    "tz1VvsTA2B8uyG38ehPFzRPhQrEerLK22YXN",
+    "tz1SfyZg7zjLMXtPbydC9k9Ek8hzXq8LLCVE",
+    "tz1UMXYYC8HKDM7CRGYHzquQS8XykH363jPN"
+  ],
+  "semantic_validation": {
+    "reverse_record_names_equal": true,
+    "single_rows": 1,
+    "ten_wallet_rows": 10,
+    "pagination_probe_rows": 13
+  },
+  "single_lookup": {
+    "inherited": {
+      "json": {
+        "data": {
+          "reverseRecords": {
+            "items": [
+              {
+                "address": "tz1LTBwr48YYRgsJBuVMPp1YcYuikELexJpG",
+                "domain": {
+                  "id": "Domain:0-0-0-0-0.tez",
+                  "name": "0-0-0-0-0.tez"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "request_body_bytes": 140,
+      "compressed_body_bytes": 143,
+      "uncompressed_body_bytes": 152,
+      "content_encoding": "gzip"
+    },
+    "candidate": {
+      "json": {
+        "data": {
+          "reverseRecords": {
+            "items": [
+              {
+                "address": "tz1LTBwr48YYRgsJBuVMPp1YcYuikELexJpG",
+                "domain": {
+                  "name": "0-0-0-0-0.tez"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "request_body_bytes": 147,
+      "compressed_body_bytes": 134,
+      "uncompressed_body_bytes": 124,
+      "content_encoding": "gzip"
+    },
+    "body_total_reduction_pct": 0.71
+  },
+  "one_hour_wallet_recheck": {
+    "one_address": {
+      "inherited": {
+        "requests": 12,
+        "request_body_bytes": 1680,
+        "compressed_body_bytes": 1716,
+        "body_total_bytes": 3396
+      },
+      "candidate": {
+        "requests": 1,
+        "request_body_bytes": 147,
+        "compressed_body_bytes": 134,
+        "body_total_bytes": 281
+      },
+      "body_total_reduction_pct": 91.73
+    },
+    "ten_addresses": {
+      "inherited": {
+        "requests": 12,
+        "request_body_bytes": 6108,
+        "compressed_body_bytes": 5760,
+        "body_total_bytes": 11868
+      },
+      "candidate": {
+        "requests": 1,
+        "request_body_bytes": 516,
+        "compressed_body_bytes": 436,
+        "body_total_bytes": 952
+      },
+      "body_total_reduction_pct": 91.98
+    },
+    "model": "legacy force-rechecks every five minutes (12/hour); candidate refreshes successful wallet lookups at most once/hour in a live session"
+  },
+  "duplicate_counterparty_batch": {
+    "inherited": {
+      "json": {
+        "data": {
+          "reverseRecords": {
+            "items": [
+              {
+                "address": "tz1LTBwr48YYRgsJBuVMPp1YcYuikELexJpG",
+                "domain": {
+                  "id": "Domain:0-0-0-0-0.tez",
+                  "name": "0-0-0-0-0.tez"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "request_body_bytes": 509,
+      "compressed_body_bytes": 143,
+      "uncompressed_body_bytes": 152,
+      "content_encoding": "gzip"
+    },
+    "candidate": {
+      "json": {
+        "data": {
+          "reverseRecords": {
+            "items": [
+              {
+                "address": "tz1LTBwr48YYRgsJBuVMPp1YcYuikELexJpG",
+                "domain": {
+                  "name": "0-0-0-0-0.tez"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "request_body_bytes": 147,
+      "compressed_body_bytes": 134,
+      "uncompressed_body_bytes": 124,
+      "content_encoding": "gzip"
+    },
+    "body_total_reduction_pct": 56.9,
+    "model": "ten activity rows for the same counterparty are collected in one 100ms batch; legacy repeats the address ten times in the GraphQL request, candidate deduplicates it"
+  },
+  "overlapping_duplicate_lookups": {
+    "inherited": {
+      "requests": 2,
+      "request_body_bytes": 280,
+      "compressed_body_bytes": 286,
+      "body_total_bytes": 566
+    },
+    "candidate": {
+      "requests": 1,
+      "request_body_bytes": 147,
+      "compressed_body_bytes": 134,
+      "body_total_bytes": 281
+    },
+    "body_total_reduction_pct": 50.35,
+    "model": "legacy pendingLookups becomes NaN and permits a second overlapping HTTP request; candidate initializes the counter so the second logical lookup is skipped"
+  }
+}

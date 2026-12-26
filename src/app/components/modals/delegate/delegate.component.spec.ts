@@ -130,4 +130,33 @@ describe('DelegateComponent', () => {
     expect(dialog.open).toBeFalse();
     expect(emitted).toEqual([null]);
   });
+
+  it('never shows a baker other than the one the dApp request signs', async () => {
+    const fixture = TestBed.createComponent(DelegateComponent);
+    const component = fixture.componentInstance;
+    const replies: Record<string, (baker: any) => void> = {};
+    (component.delegateService as any).resolveDelegateByAddress = (address: string) => new Promise((resolve) => (replies[address] = resolve));
+    component.beaconMode = true;
+    fixture.detectChanges();
+    const request = (delegate: string) => {
+      component.externalRequest = {
+        operationRequest: { operationDetails: [{ kind: 'delegation', delegate }] },
+        selectedAccount: { address: 'tz1Source', pkh: 'tz1Source', pk: 'edpk', balanceXTZ: 1000000 }
+      } as any;
+      component.ngOnChanges({});
+    };
+
+    request('tz1First');
+    expect(component.delegate).toEqual({ address: 'tz1First' });
+    component.closeModalAction(false, false);
+    request('tz1Second');
+    replies['tz1First']({ address: 'tz1First', name: 'First' });
+    await Promise.resolve();
+    expect(component.delegate).toEqual({ address: 'tz1Second' });
+    replies['tz1Second']({ address: 'tz1Second', name: 'Second' });
+    await Promise.resolve();
+
+    expect(component.delegate.name).toBe('Second');
+    expect(component.toPkh).toBe('tz1Second');
+  });
 });
