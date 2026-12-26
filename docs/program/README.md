@@ -2,7 +2,7 @@
 
 These records define the program and its execution status.
 
-- [Program plan v0.5.1](program-plan-v0.5.1.md) preserves the uploaded planning baseline byte for byte.
+- [Program plan v0.5.1](program-plan-v0.5.1.md) preserves the uploaded planning baseline byte for byte. It names cggmp24 0.7.0-alpha.3, which has [two critical faults](capabilities/README.md#security-and-audit-boundaries). The experiments use 0.7.0.
 - [Release 1 definition of done](v1-done.md) lists the production evidence and launch verdict.
 - [Inherited web wallet UX handover](ux/inherited-web-review.md) records the browser walkthrough and retests.
 - [C3 measured usability and latency review](c3-review/README.md) compiles the empirical C3 evidence ledger, target verdicts, open gates, and owner loopbacks for P3-08.

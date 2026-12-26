@@ -1,9 +1,10 @@
 pub mod tezos;
 
 use cggmp24::{
+  generic_ec::curves::Secp256r1 as P256Curve,
   key_share::{AnyKeyShare, IncompleteKeyShare},
   signing::{Presignature, PresignaturePublicData},
-  supported_curves::Secp256r1,
+  suite::{Secp256r1, SecurityLevel128},
   DataToSign, KeyShare, PregeneratedPrimes,
 };
 use rand_core::{OsRng, RngCore};
@@ -20,7 +21,7 @@ pub fn execution_id() -> [u8; 32] {
   id
 }
 
-pub fn dkg() -> Vec<IncompleteKeyShare<Secp256r1>> {
+pub fn dkg() -> Vec<IncompleteKeyShare<P256Curve>> {
   let id = execution_id();
   let shares = round_based::sim::run(PARTICIPANTS, |i, party| async move {
     cggmp24::keygen::<Secp256r1>(cggmp24::ExecutionId::new(&id), i, PARTICIPANTS)
@@ -39,8 +40,8 @@ pub fn dkg() -> Vec<IncompleteKeyShare<Secp256r1>> {
 }
 
 pub fn complete_key_shares(
-  cores: Vec<IncompleteKeyShare<Secp256r1>>,
-  primes: Vec<PregeneratedPrimes>,
+  cores: Vec<IncompleteKeyShare<P256Curve>>,
+  primes: Vec<PregeneratedPrimes<SecurityLevel128>>,
 ) -> Vec<KeyShare<Secp256r1>> {
   assert_eq!(cores.len(), usize::from(PARTICIPANTS));
   assert_eq!(primes.len(), usize::from(PARTICIPANTS));
@@ -85,7 +86,7 @@ pub fn generate_presignatures(
   shares: &[KeyShare<Secp256r1>],
 ) -> (
   Vec<Presignature<Secp256r1>>,
-  PresignaturePublicData<Secp256r1>,
+  PresignaturePublicData<P256Curve>,
 ) {
   let id = execution_id();
   let indices: Vec<_> = shares.iter().map(|share| share.i).collect();

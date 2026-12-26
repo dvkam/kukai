@@ -1,15 +1,15 @@
 # secp256k1 user-quorum signing in Chromium
 
-Can the A1 secp256k1 candidate generate a two-of-three key and sign Ethereum and Base transactions with only the user's device and recovery shares in a browser? This experiment runs the same pinned CGGMP24 0.7.0-alpha.3 protocol as the native suite. Three participants contribute to dealerless key generation. Each participant's four safe primes are generated in a dedicated Web Worker. The main page then simulates the protocol rounds in one WebAssembly instance, drops the service package, and keeps only the device and recovery shares. Owner: dvkam. [Issue #15](https://github.com/dvkam/kukai/issues/15)
+Can the A1 secp256k1 candidate generate a two-of-three key and sign Ethereum and Base transactions with only the user's device and recovery shares in a browser? This experiment runs the same pinned CGGMP24 0.7.0 protocol as the native suite. Three participants contribute to dealerless key generation. Each participant's four safe primes are generated in a dedicated Web Worker. The main page then simulates the protocol rounds in one WebAssembly instance, drops the service package, and keeps only the device and recovery shares. Owner: dvkam. [Issue #15](https://github.com/dvkam/kukai/issues/15)
 
 | Case | Expected | Observed | Status and evidence |
 | --- | --- | --- | --- |
-| Dealerless setup and user-quorum reconstruction | The reconstructed scalar produces the shared public key after the service package is dropped, and the retained identifiers are device and recovery. | Both assertions passed. | Passed · [run](evidence/latency-2026-12-24.json) |
-| Ethereum user quorum | The signed EIP-1559 encoding recovers the shared account; changing the value or chain ID does not. | All positive and negative assertions passed in every sample. | Passed · [run](evidence/latency-2026-12-24.json) |
-| Base user quorum | The signed EIP-1559 encoding recovers the shared account; changing the value or chain ID does not. | All positive and negative assertions passed in every sample. | Passed · [run](evidence/latency-2026-12-24.json) |
-| One presignature use | A fresh presignature set verifies once for an Ethereum transfer, and local issue plus combination is measured separately. | Every sample passed. Reuse resistance is tested by the native exploit and metadata-store suites, not by reusing browser state. | Passed · [run](evidence/latency-2026-12-24.json) |
-| Browser entropy unavailable | Signing stops when the browser refuses randomness. | The browser called the failing entropy source and the sample trapped in WASM. | Passed · [run](evidence/latency-2026-12-24.json) |
-| Network isolation | The experiment needs only its routed JavaScript, worker and WASM bytes. | The browser made no unexpected page requests and reported no page errors. | Passed · [run](evidence/latency-2026-12-24.json) |
+| Dealerless setup and user-quorum reconstruction | The reconstructed scalar produces the shared public key after the service package is dropped, and the retained identifiers are device and recovery. | Both assertions passed. | Passed · [run](evidence/latency-2026-12-25.json) |
+| Ethereum user quorum | The signed EIP-1559 encoding recovers the shared account; changing the value or chain ID does not. | All positive and negative assertions passed in every sample. | Passed · [run](evidence/latency-2026-12-25.json) |
+| Base user quorum | The signed EIP-1559 encoding recovers the shared account; changing the value or chain ID does not. | All positive and negative assertions passed in every sample. | Passed · [run](evidence/latency-2026-12-25.json) |
+| One presignature use | A fresh presignature set verifies once for an Ethereum transfer, and local issue plus combination is measured separately. | Every sample passed. Reuse resistance is tested by the native exploit and metadata-store suites, not by reusing browser state. | Passed · [run](evidence/latency-2026-12-25.json) |
+| Browser entropy unavailable | Signing stops when the browser refuses randomness. | The browser called the failing entropy source and the sample trapped in WASM. | Passed · [run](evidence/latency-2026-12-25.json) |
+| Network isolation | The experiment needs only its routed JavaScript, worker and WASM bytes. | The browser made no unexpected page requests and reported no page errors. | Passed · [run](evidence/latency-2026-12-25.json) |
 | Physical iPhone and distributed deployment | Measure the same paths on the reference device and across authenticated separate parties. | Hardware, real transport, service-database transactions and memory-erasure evidence remain outstanding. | Deferred |
 
 All roles share the page's honest in-memory delivery of protocol messages. Worker-generated secret prime material is serialized only as experiment input to that simulator. The `round-based` simulator polls one participant state machine at a time in the single WASM instance, so interactive timings are serialized aggregate computation across the user quorum. They directly describe this service-free in-browser drill; they are conservative inputs to, not measurements of, a split deployment whose participants compute in parallel. This experiment does not establish authenticated transport, malicious-participant behavior, persistent storage, memory erasure, or a production browser boundary. Keys are temporary and hold no assets. No transaction is broadcast.
@@ -39,28 +39,32 @@ Interactive signing covers CGGMP24 nonce generation through aggregation. Ethereu
 
 For each repeated metric, the warm summary reports the median, range and nearest-rank p50, p90, p95 and p99 over successful measured samples. For percentile `p` over `n` timings, take the one-based element at `ceil(n × p / 100)` from the ascending order. A failed sample ends the run and the report counts the remaining measured attempts as skipped. The final entropy control confirms that a browser randomness failure traps in WASM. The report contains timings, platform and build metadata, and verification outcomes.
 
-## Recorded latency, December 24, 2026
+## Recorded latency, December 25, 2026
 
-Chromium 156 on Linux x86_64 completed the setup, one cold sample, two warm-ups and ten measured samples. All positive signature checks, changed-value and changed-chain controls, one-use presignature checks and the entropy control passed. The browser made no unexpected requests and reported no page errors. [Raw samples, package hashes and host details](evidence/latency-2026-12-24.json)
+Chromium 160 on Linux x86_64 completed the setup, one cold sample, two warm-ups and ten measured samples with CGGMP24 0.7.0. All positive signature checks, changed-value and changed-chain controls, one-use presignature checks and the entropy control passed. The browser made no unexpected requests and reported no page errors. [Raw samples, package hashes and host details](evidence/latency-2026-12-25.json)
+
+No other heavy job used the host during this run. An earlier run of the same build that day, while other jobs used the host, took 769154.4 ms for the setup and 27 to 29 seconds per signature or presignature at p50. The run of 24 December used 0.7.0-alpha.3 on a host with four logical CPUs and a load average of 2.0 at the start. [Earlier raw samples](evidence/latency-2026-12-24.json) The host and browser differ, so the two sets of times do not compare the library versions.
 
 The key setup measurements below are single observations, not percentiles. Worker generation is parallel across participants, but each participant generates four primes sequentially through the pinned public API.
 
-| Setup phase, milliseconds | Observed |
-| --- | ---: |
-| Core distributed key generation | 24.0 |
-| Safe-prime worker wall time | 591398.2 |
-| Auxiliary protocol | 335119.5 |
-| User-quorum reconstruction | 0.3 |
+| Setup phase, milliseconds | 0.7.0, 25 December | 0.7.0-alpha.3, 24 December |
+| --- | ---: | ---: |
+| Core distributed key generation | 19.7 | 24.0 |
+| Safe-prime worker wall time | 335123.4 | 591398.2 |
+| Auxiliary protocol | 247054.9 | 335119.5 |
+| User-quorum reconstruction | 0.3 | 0.3 |
 
 The per-worker safe-prime times in the raw report show the tail behavior directly. Their spread is expected because safe-prime search is probabilistic. Ten samples are enough for the order of magnitude here, not a stable tail estimate: at n=10 the nearest-rank p95 and p99 both select the maximum.
 
-| Operation, milliseconds | p50 | p90 | p95 | p99 |
+| Operation with 0.7.0, milliseconds | p50 | p90 | p95 | p99 |
 | --- | ---: | ---: | ---: | ---: |
-| Ethereum interactive signing | 17953.6 | 22056.7 | 22822.3 | 22822.3 |
-| Base interactive signing | 17916.4 | 20082.4 | 20199.4 | 20199.4 |
-| Presignature generation | 17345.3 | 19938.3 | 23728.7 | 23728.7 |
-| Presignature issue and combine | 0.6 | 0.8 | 0.8 | 0.8 |
+| Ethereum interactive signing | 17588.5 | 19193.6 | 20435.6 | 20435.6 |
+| Base interactive signing | 17355.6 | 17855.6 | 19432.2 | 19432.2 |
+| Presignature generation | 17719.9 | 18427.2 | 21504.0 | 21504.0 |
+| Presignature issue and combine | 1.2 | 1.3 | 2.0 | 2.0 |
 
-The cold first sample took 23492.7 ms for Ethereum, 16965.5 ms for Base, 16614.2 ms for presignature generation and 0.6 ms for issue plus combination. In this serialized in-browser boundary, core DKG, safe primes and the auxiliary protocol together took 926541.7 ms, about 15 times the 60-second onboarding target. That is a direct local drill result, not a distributed-deployment p90.
+The 24 December p50 values were 17953.6 ms for Ethereum, 17916.4 ms for Base, 17345.3 ms for presignature generation and 0.6 ms for issue plus combination.
 
-These are local cryptographic timings in headless Chromium with four logical CPUs. They do not include network transport, user approval, persistent storage, or iPhone hardware. The high interactive cost means a user cannot wait for ordinary CGGMP24 signing or presignature generation in this browser experiment. Presignatures only shift similar generation work before the request; they do not reduce total computation. Native measurement of CGGMP24's optional multiexponentiation tables did not change that order of magnitude and greatly increased serialized key-share size, so it is not a substitute for the latency decision. A presignature policy would therefore need generation to finish in advance and strict single-use persistence. The separate metadata fixture tests those necessary safety rules. [Performance tracker](https://github.com/dvkam/kukai/issues/52)
+The cold first sample took 17345.1 ms for Ethereum, 17388.5 ms for Base, 17250.3 ms for presignature generation and 1.2 ms for issue plus combination. In this serialized in-browser boundary, core DKG, safe primes and the auxiliary protocol together took 582198.0 ms, about 10 times the 60-second onboarding target. The 24 December run took 926541.7 ms. These are direct local drill results, not a distributed-deployment p90.
+
+These are local cryptographic timings in headless Chromium. They do not include network transport, user approval, persistent storage, or iPhone hardware. The high interactive cost means a user cannot wait for ordinary CGGMP24 signing or presignature generation in this browser experiment. Presignatures only shift similar generation work before the request; they do not reduce total computation. Native measurement of CGGMP24's optional multiexponentiation tables did not change that order of magnitude and greatly increased serialized key-share size, so it is not a substitute for the latency decision. A presignature policy would therefore need generation to finish in advance and strict single-use persistence. The separate metadata fixture tests those necessary safety rules. [Performance tracker](https://github.com/dvkam/kukai/issues/52)

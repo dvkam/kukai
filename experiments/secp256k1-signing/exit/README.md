@@ -40,6 +40,8 @@ The local `--unisolated-smoke` flag runs the same positive and negative cases wi
 
 ## Recorded run
 
-The hosted Linux job passed its private-namespace step for both chain IDs and all seven refusal cases. The local smoke ran the same cases without network isolation. Its file lists the local binary digests. [Hosted namespace job](https://github.com/dvkam/kukai/actions/runs/45615444596/job/139209513695) · [Run record](evidence/run.json) · [Local smoke output](evidence/local-smoke.json)
+The hosted Linux job of 25 November 2026 used CGGMP24 0.7.0-alpha.3. It passed its private-namespace step for both chain IDs and all seven refusal cases. The same cases passed in a private namespace with 0.7.0 on 25 December 2026. [Namespace output](evidence/namespace-2026-12-25.json)
+
+The files below belong to the 0.7.0-alpha.3 run. The local smoke ran the same cases without network isolation. Its file lists the local binary digests. [Hosted namespace job](https://github.com/dvkam/kukai/actions/runs/45615444596/job/139209513695) · [Run record](evidence/run.json) · [Local smoke output](evidence/local-smoke.json)
 
 The companion [offline threshold signing drill](threshold.md) exercises retained complete `KeyShare`s in a fresh isolated process to sign a domain-separated challenge plus Ethereum and Base EIP-1559 envelopes directly with CGGMP24 without reconstructing the private key, verified independently by OpenSSL 3.

@@ -1,17 +1,26 @@
 {
-  "tested_commit": "4076efa8e52c7f3f08e0988693bb9dcff0cd957f",
-  "date_utc": "2026-12-24",
-  "author": "Devin",
+  "base_commit": "85bc85e171c226cd2e0e3630b9055170ae16b631",
+  "tested_source": "base_commit plus the change that updates cggmp24 to 0.7.0 and adds this record",
+  "cggmp24": "0.7.0",
+  "date_utc": "2026-12-25",
+  "author": "Claude",
   "working_directory": "repository root",
   "command": "bash experiments/secp256k1-signing/browser/check.sh --warmups 2 --samples 10",
   "exit_code": 0,
+  "conditions": "WSL 2 host without other heavy jobs. The one-minute load average was between 0.8 and 3.5 on 12 logical CPUs, including this run. Local directory prefixes are removed from build.txt.",
   "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)\nbinary: rustc\ncommit-hash: 0ef1bc386059596dada8fb65b50425aab2ea637a\ncommit-date: 2026-11-09\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.0\nLLVM version: 23.1.5",
-  "python": "3.12.16",
+  "python": "3.14.4",
   "playwright": "1.62.0",
   "wasm_bindgen": "0.2.108",
-  "cargo_lock_sha256": "679e302079fc575e1396e70af328c31775a947cd6e1866b61d163031f49c1f29",
+  "cargo_lock_sha256": "785a9c078e75e7a5f3d78f7f30d99329dd54ad16cf336a5dc1bd31b77056b1eb",
   "files": {
-    "build.txt": "59ae088b9368cab30e9f94ad065ff925534a8f60c16fcd9138e99ae3372fad02",
-    "latency-2026-12-24.json": "4f45c7dafa0dd38b9914e805637ffad903788cde2d23005d462325c05ff5744b"
+    "build.txt": "2d5cfae06e3dcd899db21a954957a44847563e71c8168fde6d5c33492cf568cc",
+    "latency-2026-12-25.json": "411edf1240a83a734379d9d340ca2ced3f9336bfe1a3e3e97dd6185986187ffa"
+  },
+  "earlier_record": {
+    "cggmp24": "0.7.0-alpha.3",
+    "tested_commit": "4076efa8e52c7f3f08e0988693bb9dcff0cd957f",
+    "file": "latency-2026-12-24.json",
+    "sha256": "4f45c7dafa0dd38b9914e805637ffad903788cde2d23005d462325c05ff5744b"
   }
 }
