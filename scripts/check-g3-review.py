@@ -385,6 +385,70 @@ def check_gate_invariants(root: Path, manifest: dict[str, Any], readme_text: str
       raise ValueError(f'README missing required reference: {required_token}')
 
 
+def check_readme_counts(manifest: dict[str, Any], readme_text: str) -> None:
+  counts = manifest['empirical_counts']
+  expected_phrases = (
+      f"Frozen {counts['obligations_frozen']} obligations",
+      f"{counts['p3_01_ed25519_dkg_median_us'] / 1000:.2f} ms median, {counts['p3_01_ed25519_dkg_samples']} samples",
+      f"{counts['p3_01_secp256k1_core_no_hd_bytes']} B `IncompleteKeyShare`",
+      f"`AuxInfo` ({counts['p3_01_secp256k1_aux_bytes']:,} B)",
+      (
+          f"Chromium WASM ({counts['ed25519_browser_samples']} samples: DKG p50 "
+          f"{counts['ed25519_browser_solana_dkg_p50_ms']:.1f} ms, sign p50 "
+          f"{counts['ed25519_browser_solana_sign_p50_ms']:.1f} ms)"
+      ),
+      (
+          f"Across {counts['ed25519_browser_samples']} measured Chromium WASM samples, Tezos `tz1` "
+          f"DKG p50 is **{counts['ed25519_browser_tezos_dkg_p50_ms']:.1f} ms** and signing p50 is "
+          f"**{counts['ed25519_browser_tezos_sign_p50_ms']:.1f} ms**"
+      ),
+      (
+          f"Chromium WASM ({counts['secp256k1_browser_samples']} samples: setup "
+          f"{counts['secp256k1_browser_setup_total_ms']:,.1f} ms; interactive p50 "
+          f"{counts['secp256k1_browser_ethereum_sign_p50_ms']:,.1f} ms ETH / "
+          f"{counts['secp256k1_browser_base_sign_p50_ms']:,.1f} ms Base; presig gen p50 "
+          f"{counts['secp256k1_browser_presig_gen_p50_ms']:,.1f} ms; presig issue p50 "
+          f"{counts['secp256k1_browser_presig_issue_p50_ms']:.1f} ms)"
+      ),
+      f"{counts['secp256k1_presignature_unit_tests']} presignature metadata tests",
+      (
+          f"**{counts['p3_05_browser_cases']}** test cases passed, "
+          f"**{counts['p3_05_trace_events']}** trace events across "
+          f"**{counts['p3_05_sessions']}** sessions and "
+          f"**{counts['p3_05_max_generation']}** generations, "
+          f"**{counts['p3_05_secret_needles_checked']}** secret needles scanned"
+      ),
+      (
+          f"abstract model (`{counts['p3_07_verus_model_verified']} verified, "
+          f"{counts['p3_07_verus_model_errors']} errors`)"
+      ),
+      (
+          f"executable `state_machine.rs` (`{counts['p3_07_verus_executable_verified']} verified, "
+          f"{counts['p3_07_verus_executable_errors']} errors`)"
+      ),
+      (
+          f"rejecting **{counts['p3_07_verus_mutations_detected']}/{counts['p3_07_verus_mutations_total']}** "
+          'injected safety mutations'
+      ),
+      (
+          f"passing **{counts['p3_07_signing_vectors']}** signing + "
+          f"**{counts['p3_07_recovery_vectors']}** recovery frozen vectors"
+      ),
+      f"across **{counts['p3_07_tezos_encoding_vectors']}** cases",
+      (
+          f"`Recovery.tla` (**{counts['recovery_tlc_distinct_states']:,}** distinct states, "
+          f"**{counts['recovery_tlc_case_files']}** case files)"
+      ),
+      (
+          f"`SigningApproval.tla` (**{counts['signing_approval_tlc_distinct_states']:,}** distinct states, "
+          f"**{counts['signing_approval_tlc_case_files']}** case files"
+      ),
+  )
+  for phrase in expected_phrases:
+    if phrase not in readme_text:
+      raise ValueError(f'README count/metric out of sync with manifest; missing: {phrase!r}')
+
+
 def verify_g3_packet(root: Path = ROOT, packet_dir: Path | None = None) -> None:
   directory = packet_dir if packet_dir is not None else root / 'docs/program/g3-review'
   manifest = load_json(directory / 'manifest.json')
@@ -392,6 +456,7 @@ def verify_g3_packet(root: Path = ROOT, packet_dir: Path | None = None) -> None:
   check_artifacts(root, manifest)
   check_empirical_counts(root, manifest)
   check_gate_invariants(root, manifest, readme_text)
+  check_readme_counts(manifest, readme_text)
 
 
 def main() -> None:

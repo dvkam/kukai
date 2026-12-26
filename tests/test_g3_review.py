@@ -157,6 +157,22 @@ class G3ReviewPacketTests(unittest.TestCase):
     with self.assertRaisesRegex(ValueError, 'ed25519_floor cannot be marked admitted'):
       self._run_with_mutated_manifest(mutate)
 
+  def test_drifted_readme_published_count_fails(self) -> None:
+    for old_text, bad_text in [
+        ('200 samples', '199 samples'),
+        ('36,705', '36,700'),
+        ('17,953.6 ms ETH', '12,000.0 ms ETH'),
+    ]:
+      with self.subTest(old_text=old_text), tempfile.TemporaryDirectory() as tmp:
+        packet_dir = Path(tmp) / 'g3-review'
+        shutil.copytree(ROOT / 'docs/program/g3-review', packet_dir)
+        readme_path = packet_dir / 'README.md'
+        readme = readme_path.read_text(encoding='utf-8')
+        self.assertIn(old_text, readme)
+        readme_path.write_text(readme.replace(old_text, bad_text, 1), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'README count/metric out of sync'):
+          g3.verify_g3_packet(ROOT, packet_dir)
+
 
 if __name__ == '__main__':
   unittest.main()
