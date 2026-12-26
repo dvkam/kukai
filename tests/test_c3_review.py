@@ -141,6 +141,21 @@ class C3ReviewVerificationTests(unittest.TestCase):
                 f"Expected unknown evidence_id error, got: {errors}",
             )
 
+    def test_rejects_silent_edit_to_original_target_or_returning_auth_threshold(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._copy_workspace(Path(tmp))
+            ledger_path = root / "docs" / "program" / "c3-review" / "ledger.json"
+            ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+            ledger["derived_checks"]["returning_auth_target_ms"] = 10000.0
+            for row in ledger["target_verdicts"]:
+                if row["id"] == "onboarding_secp256k1_wasm_component":
+                    row["original_target"] = "p90 < 1000 s"
+            ledger_path.write_text(json.dumps(ledger, indent=2), encoding="utf-8")
+
+            errors = check_c3_review.verify_c3_review(root)
+            self.assertTrue(any("returning_auth_target_ms" in err for err in errors), errors)
+            self.assertTrue(any("original_target drifted" in err for err in errors), errors)
+
 
 if __name__ == "__main__":
     unittest.main()

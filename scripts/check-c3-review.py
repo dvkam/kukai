@@ -37,6 +37,21 @@ REQUIRED_OPEN_GATES = {
 ALLOWED_OPEN_GATE_STATUSES = {"UNRUN", "OPEN", "DEFERRED"}
 ALLOWED_TARGET_VERDICTS = {"PASS_COMPONENT_ONLY", "FAIL", "UNRUN"}
 
+CANONICAL_ORIGINAL_TARGETS: dict[str, str] = {
+    "onboarding_ed25519_wasm_component": "p90 < 60 s, excluding provider delays",
+    "onboarding_secp256k1_wasm_component": "p90 < 60 s, excluding provider delays",
+    "onboarding_complete_journey": "p90 < 60 s, excluding provider delays",
+    "returning_auth_reference_devices": "p90 < 3 s on reference devices",
+    "signing_ed25519_wasm_component": "R-15 interactive usability budget (final threshold set at G1)",
+    "signing_secp256k1_wasm_interactive": "R-15 interactive usability budget (final threshold set at G1)",
+    "signing_secp256k1_wasm_presig_issue": "R-15 interactive usability budget (requires Q-19 approval & pre-generation)",
+    "primary_interactions_fps": "60 fps web, 120 fps ProMotion iPhone",
+    "transaction_comprehension": "Pass rate per task fixed at G1",
+    "accessibility_v1": "WCAG 2.2 AA on web, VoiceOver and Dynamic Type on iOS",
+    "recovery_unaided": "Unaided participant completion share fixed at G1 (validated at C2)",
+    "web_performance_appendix_w": "Chunk/WASM byte gates + Chromium 4x CPU throttle p95 over 10 runs fixed at G1",
+}
+
 
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -265,6 +280,11 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
     onboarding_target_ms = float(derived.get("onboarding_target_ms", 0.0))
     if not values_match(onboarding_target_ms, 60000.0):
         errors.append(f"onboarding_target_ms must remain 60000.0, got {onboarding_target_ms}")
+    returning_auth_target_ms = float(derived.get("returning_auth_target_ms", 0.0))
+    if not values_match(returning_auth_target_ms, 3000.0):
+        errors.append(
+            f"returning_auth_target_ms must remain 3000.0, got {returning_auth_target_ms}"
+        )
 
     secp_wasm_total: float | None = None
     if "secp256k1_browser_wasm" in loaded_sources:
@@ -332,6 +352,14 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
             if row.get("threshold_revised") is not False:
                 errors.append(
                     f"Target {tid}: threshold_revised must be false without owner approval"
+                )
+            canonical_target = CANONICAL_ORIGINAL_TARGETS.get(tid)
+            if canonical_target is None:
+                errors.append(f"Target {tid}: not in CANONICAL_ORIGINAL_TARGETS")
+            elif row.get("original_target") != canonical_target:
+                errors.append(
+                    f"Target {tid}: original_target drifted: "
+                    f"expected={canonical_target!r} actual={row.get('original_target')!r}"
                 )
             verdict = row.get("verdict")
             if verdict not in ALLOWED_TARGET_VERDICTS:
