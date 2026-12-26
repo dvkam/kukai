@@ -230,10 +230,11 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
             }
           }
         } else {
+          this.messageService.addError('Simulation error', 0);
           this.operationResponse.emit('unknown_error');
         }
       };
-      await this.estimateService.estimateTransactions(JSON.parse(JSON.stringify(txs)), request.account.pkh, tokenTransfer, callback);
+      await this.estimateService.estimateTransactions(JSON.parse(JSON.stringify(txs)), request.account.pkh, tokenTransfer, callback, request.account);
     } catch (e) {
       console.error(e);
       this.operationResponse.emit('unknown_error');
@@ -321,9 +322,11 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
   handleConfirmResponse(opHash: string): void {
+    // The user's own transfer must not answer a dApp request that is still waiting.
+    const externalReq = (this.confirmRequest ?? this.confirmSwapLiquidityRequest)?.externalReq;
     this.confirmRequest = null;
     this.confirmSwapLiquidityRequest = null;
-    this.operationResponse.emit(opHash);
+    if (externalReq) this.operationResponse.emit(opHash);
   }
   handleTemplateApproval(ops: FullyPreparedTransaction[]): void {
     if (ops) {

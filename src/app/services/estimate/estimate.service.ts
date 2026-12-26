@@ -120,22 +120,28 @@ export class EstimateService {
     ]);
     return result;
   }
-  public async estimateTransactions(transactions: any, from: string, tokenTransfer: string = '', callback) {
-    this.estimate(transactions, from, tokenTransfer, callback);
+  public async estimateTransactions(transactions: any, from: string, tokenTransfer: string = '', callback, account?: { pkh: string; pk: string }) {
+    this.estimate(transactions, from, tokenTransfer, callback, account);
   }
-  private async estimate(transactions: any, from: string, tokenTransfer: string = '', callback) {
-    this.queue.push({ transactions, from, tokenTransfer, callback });
+  private async estimate(transactions: any, from: string, tokenTransfer: string = '', callback, account = { pkh: this.pkh, pk: this.pk }) {
+    this.queue.push({ transactions, from, tokenTransfer, callback, account });
     if (this.queue.length === 1) {
       next: while (this.queue.length > 0) {
         while (this.queue.length > 1) {
           this.queue.shift().callback(null);
         }
+        const { account } = this.queue[0];
         let retry = false;
         for (let i = 0; i < 1 || (retry && i < 2); i++) {
           let c = 0;
-          while (!this.hash) {
+          while (!this.hash || this.pkh !== account.pkh) {
             if (c < 10) {
-              await this.utilsService.sleep(500);
+              if (this.pkh !== account.pkh) {
+                // A dApp request has loaded another account since this draft was opened.
+                await this.preLoadData(account.pkh, account.pk).catch((e) => console.warn(e));
+              } else {
+                await this.utilsService.sleep(500);
+              }
             } else {
               // Newer requests can have arrived in the meantime. Leaving the loop would strand them and all later ones.
               this.queue.shift().callback({ error: { message: this.tooSlowPreloadError } });
@@ -150,8 +156,12 @@ export class EstimateService {
             .catch(async (error) => {
               if (error.message && error.message === 'An operation assumed a contract counter in the past' && !retry) {
                 console.log('Update counter');
-                await this.preLoadData(this.pkh, this.pk);
-                retry = true;
+                try {
+                  await this.preLoadData(account.pkh, account.pk);
+                  retry = true;
+                } catch {
+                  this.queue[0].callback({ error });
+                }
               } else {
                 this.queue[0].callback({ error });
               }
@@ -165,6 +175,8 @@ export class EstimateService {
     if (!this.hash) {
       return null;
     }
+    // Another account can be loaded while the simulation runs.
+    const pkh = this.pkh;
     const simulation = {
       fee: 0,
       gasLimit: Math.min(
@@ -205,7 +217,7 @@ export class EstimateService {
           } else if (['transaction'].includes(result.contents[i].kind) && result.contents[i].metadata.operation_result.status === 'applied') {
             const index: number = Number(i) + (result.contents[0]?.kind === 'reveal' ? -1 : 0);
             const opObj = index > -1 ? operations[index] : null;
-            const { gas, storage } = this.getOpUsage(result.contents[i], opObj);
+            const { gas, storage } = this.getOpUsage(result.contents[i], opObj, pkh);
             limits.push({ gasLimit: gas, storageLimit: storage });
           } else {
             return null;
@@ -239,27 +251,27 @@ export class EstimateService {
     }
     return null;
   }
-  getOpUsage(content: any, op: any): OpLimits {
+  getOpUsage(content: any, op: any, pkh: string = this.pkh): OpLimits {
     let gasUsage = 0;
     let burn = Big(0);
-    if (content.source && content.source === this.pkh) {
+    if (content.source && content.source === pkh) {
       burn = burn.minus(content.amount ? content.amount : '0');
       burn = burn.minus(content.fee ? content.fee : '0');
       burn = burn.minus(content.balance ? content.balance : '0');
     }
-    if (content.destination && content.destination === this.pkh) {
+    if (content.destination && content.destination === pkh) {
       burn = burn.plus(content.amount ? content.amount : '0');
     }
     if (content.metadata.operation_result.balance_updates) {
       for (const balanceUpdate of content.metadata.operation_result.balance_updates) {
-        if (balanceUpdate.contract === this.pkh || balanceUpdate?.staker?.contract === this.pkh) {
+        if (balanceUpdate.contract === pkh || balanceUpdate?.staker?.contract === pkh) {
           burn = burn.minus(balanceUpdate.change);
         }
       }
     }
     if (content.metadata.balance_updates) {
       for (const balanceUpdate of content.metadata.balance_updates) {
-        if (balanceUpdate.contract === this.pkh) {
+        if (balanceUpdate.contract === pkh) {
           burn = burn.minus(balanceUpdate.change);
         }
       }
@@ -274,7 +286,7 @@ export class EstimateService {
           }
           if (internalResult.result.balance_updates) {
             for (const balanceUpdate of internalResult.result.balance_updates) {
-              if (balanceUpdate.contract === this.pkh && balanceUpdate.change.slice(0, 1) === '-') {
+              if (balanceUpdate.contract === pkh && balanceUpdate.change.slice(0, 1) === '-') {
                 burn = burn.minus(balanceUpdate.change);
               }
             }
@@ -412,6 +424,7 @@ export class EstimateService {
     if (!this.hash || !this.counter) {
       return null;
     }
+    const pkh = this.pkh;
     const simulation = {
       fee: 0,
       gasLimit: Math.min(
@@ -446,7 +459,7 @@ export class EstimateService {
           } else {
             const index: number = Number(i) + (result.contents[0]?.kind === 'reveal' ? -1 : 0);
             const opObj = index > -1 ? operations[index] : null;
-            const { gas, storage } = this.getOpUsage(result.contents[i], opObj);
+            const { gas, storage } = this.getOpUsage(result.contents[i], opObj, pkh);
             limits.push({ gasLimit: gas, storageLimit: storage });
           }
         }

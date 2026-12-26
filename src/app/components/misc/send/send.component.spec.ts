@@ -217,6 +217,7 @@ describe('Send draft and dApp requests', () => {
     estimate.and.callFake((_txs, _from, _token, callback) => void Promise.resolve().then(() => callback(null)));
     await requestFromDapp();
     expect(response).toHaveBeenCalledOnceWith('unknown_error');
+    expect(TestBed.inject(MessageService).addError).toHaveBeenCalledOnceWith('Simulation error', 0);
   });
 
   it('estimates again when a complete recipient is replaced by another one', async () => {
@@ -245,5 +246,51 @@ describe('Send draft and dApp requests', () => {
     preview();
     expect(prepare().formInvalid).toBe('');
     expect(confirmation().transactions.map((tx) => tx.destination)).toEqual([B, C]);
+  });
+
+  it('accepts the newest estimate when the one for the previous recipient fails', async () => {
+    const answers: ((res: any) => void)[] = [];
+    estimate.and.callFake((_txs, _from, _token, callback) => void answers.push(callback));
+    await open(null);
+    type(q('#prepare-send-amount'), '1');
+    type(q('#prepare-send-recipient'), B);
+    type(q('#prepare-send-recipient'), C);
+    fixture.detectChanges();
+    answers[0]({ error: { message: 'contract rejected' } });
+    answers[1]({ customLimits: [{ gasLimit: 200, storageLimit: 257 }], fee: 0.0004, burn: 0, gas: 200, storage: 257, reveal: false });
+    preview();
+    expect(confirmation().transactions[0]).toEqual(jasmine.objectContaining({ destination: C, storageLimit: '257' }));
+    expect(estimate).toHaveBeenCalledTimes(2);
+  });
+
+  for (const [name, answer] of [
+    ['sent', (c: ConfirmSendComponent) => c.operationResponse.emit('ooOwnTransfer')],
+    ['cancelled', (c: ConfirmSendComponent) => c.closeModalAction()]
+  ] as const) {
+    it(`does not answer a waiting dApp request when the user's own transfer is ${name}`, async () => {
+      const response = spyOn(fixture.componentInstance.operationResponse, 'emit');
+      await draftToken();
+      let estimated!: (res: any) => void;
+      estimate.and.callFake((_txs, _from, _token, callback) => (estimated = callback));
+      await requestFromDapp();
+      preview();
+      expect(confirmation().activeAccount.address).toBe(A);
+      answer(confirmation());
+      fixture.detectChanges();
+      expect(response).not.toHaveBeenCalled();
+
+      estimated({ customLimits: [{ gasLimit: 200, storageLimit: 0 }], fee: 0.0004, burn: 0, gas: 200, storage: 0, reveal: false });
+      fixture.detectChanges();
+      expect(confirmation().transactions[0].destination).toBe(D);
+      confirmation().operationResponse.emit('ooDappTransfer');
+      expect(response).toHaveBeenCalledOnceWith('ooDappTransfer');
+    });
+  }
+
+  it('estimates a draft and a dApp request with their own accounts', async () => {
+    await draftToken();
+    expect(estimate.calls.mostRecent().args[4]).toBe(account);
+    await requestFromDapp();
+    expect(estimate.calls.mostRecent().args[4]).toBe(other);
   });
 });
