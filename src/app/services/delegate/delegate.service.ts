@@ -4,22 +4,18 @@ import { OperationService } from '../operation/operation.service';
 import { Account } from '../wallet/wallet';
 import { CONSTANTS } from '../../../environments/environment';
 import { BehaviorSubject } from 'rxjs';
-import { take } from 'rxjs/operators';
-import { Router } from '@angular/router';
-import { Location } from '@angular/common';
 
 @Injectable()
 export class DelegateService {
   public readonly bb = 'https://api.baking-bad.org/v3';
   public delegates = new BehaviorSubject<any>([]);
+  private delegatesLoaded = false;
+  private delegatesFetch: Promise<void> | null = null;
+  private readonly delegateReadTimeoutMs = 10000;
+  private delegateCache = new Map<string, any>();
+  private delegateReads = new Map<string, Promise<any>>();
 
-  constructor(private walletService: WalletService, private operationService: OperationService, public router: Router, private location: Location) {
-    const path = this.location.path();
-    const embedded = path.startsWith('/embedded');
-    if (!embedded) {
-      this.getDelegates();
-    }
-  }
+  constructor(private walletService: WalletService, private operationService: OperationService) {}
   getDelegate(account: Account) {
     this.operationService.getDelegate(account.address).subscribe(
       (data: any) => {
@@ -45,15 +41,36 @@ export class DelegateService {
       }
     }
   }
-  getDelegates(): void {
+  getDelegates(force = false): void {
     if (CONSTANTS.TEZOS_X) {
       // Delegation and staking are not supported on Tezos X
       return;
     }
     if (CONSTANTS.MAINNET) {
-      fetch(`${this.bb}/bakers`)
-        .then((response) => response.json())
-        .then((d) => this.delegates.next(d));
+      if (!force && (this.delegatesFetch || this.delegatesLoaded)) {
+        return;
+      }
+      const request = fetch(`${this.bb}/bakers`)
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`Baking Bad responded with ${response.status}`);
+          }
+          return response.json();
+        })
+        .then((d) => {
+          if (!Array.isArray(d) || !d.length) {
+            throw new Error('Malformed Baking Bad delegates response');
+          }
+          this.delegatesLoaded = true;
+          this.delegates.next(d);
+        })
+        .catch((e) => console.warn('Failed to load delegates', e))
+        .finally(() => {
+          if (this.delegatesFetch === request) {
+            this.delegatesFetch = null;
+          }
+        });
+      this.delegatesFetch = request;
     } else if (CONSTANTS.NETWORK === 'shadownet') {
       this.delegates.next([
         {
@@ -99,9 +116,52 @@ export class DelegateService {
   }
 
   resolveDelegateByAddress(address: string): Promise<any> {
-    return new Promise((resolve) => {
-      this.delegates.pipe(take(1)).subscribe((d) => resolve(d?.find((d) => d?.address === address)));
-    });
+    if (!address) {
+      return Promise.resolve(null);
+    }
+    if (CONSTANTS.TEZOS_X) {
+      return Promise.resolve(null);
+    }
+    if (!CONSTANTS.MAINNET) {
+      if (CONSTANTS.NETWORK === 'shadownet' && !this.delegates.value?.length) {
+        this.getDelegates();
+      }
+      return Promise.resolve(this.delegates.value?.find((d) => d?.address === address) ?? null);
+    }
+    const listed = this.delegates.value?.find((d) => d?.address === address);
+    if (listed) {
+      return Promise.resolve(listed);
+    }
+    if (this.delegateCache.has(address)) {
+      return Promise.resolve(this.delegateCache.get(address));
+    }
+    let read = this.delegateReads.get(address);
+    if (!read) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), this.delegateReadTimeoutMs);
+      const request = fetch(`${this.bb}/bakers/${encodeURIComponent(address)}`, { signal: controller.signal })
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`Baking Bad responded with ${response.status}`);
+          }
+          return response.json();
+        })
+        .then((d) => {
+          const delegate = d?.address === address ? d : null;
+          this.delegateCache.set(address, delegate);
+          return delegate;
+        })
+        .catch((e) => {
+          console.warn('Failed to resolve delegate', e);
+          return null;
+        });
+      read = request.finally(() => {
+        clearTimeout(timeout);
+        this.delegateReads.delete(address);
+      });
+      this.delegateReads.set(address, read);
+    }
+    return read;
   }
 
   getLogoURL(address: string): string {
