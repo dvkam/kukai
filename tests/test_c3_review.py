@@ -29,6 +29,11 @@ class C3ReviewVerificationTests(unittest.TestCase):
             dst = root / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(REPO_ROOT / rel, dst)
+        for ex in ledger["excluded_evidence_files"]:
+            rel = Path(ex)
+            dst = root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO_ROOT / rel, dst)
         return root
 
     def test_committed_ledger_passes_all_checks(self) -> None:
@@ -117,6 +122,8 @@ class C3ReviewVerificationTests(unittest.TestCase):
                 "threshold_revised": False,
                 "verdict": "PASS_COMPONENT_ONLY",
                 "evidence_ids": [],
+                "readme_row_prefix": "| New wallet onboarding (secp256k1 WASM component) |",
+                "readme_basis_tokens": [],
             }
             ledger["target_verdicts"].insert(0, fake_pass)
             ledger_path.write_text(json.dumps(ledger, indent=2), encoding="utf-8")
@@ -175,6 +182,78 @@ class C3ReviewVerificationTests(unittest.TestCase):
             self.assertTrue(
                 any("ed25519_solana_dkg_ms.p50" in err for err in errors),
                 f"Expected row-anchored cell mismatch for Solana DKG p50, got: {errors}",
+            )
+
+    def test_catches_all_review_mutations_in_readme_and_ledger(self) -> None:
+        readme_mutations = [
+            (
+                "secp onboarding verdict PASS",
+                "| New wallet onboarding (secp256k1 WASM component) | p90 < 60 s, excluding provider delays | FAIL |",
+                "| New wallet onboarding (secp256k1 WASM component) | p90 < 60 s, excluding provider delays | PASS |",
+            ),
+            (
+                "overall verdict PASS",
+                "`BLOCKED_FAIL_SECP256K1_ONBOARDING`",
+                "`PASS`",
+            ),
+            (
+                "target 60 s -> 1000 s",
+                "| New wallet onboarding (secp256k1 WASM component) | p90 < 60 s, excluding provider delays |",
+                "| New wallet onboarding (secp256k1 WASM component) | p90 < 1000 s, excluding provider delays |",
+            ),
+            (
+                "returning login UNRUN -> PASS",
+                "| Returning authentication | p90 < 3 s on reference devices | UNRUN |",
+                "| Returning authentication | p90 < 3 s on reference devices | PASS |",
+            ),
+            (
+                "section 4 eth p90 edit",
+                "Ethereum p90 `22,056.7 ms`",
+                "Ethereum p90 `2,056.7 ms`",
+            ),
+            (
+                "cold base sign edit",
+                "`16,965.5 ms` cold",
+                "`165.5 ms` cold",
+            ),
+        ]
+        for label, old, new in readme_mutations:
+            with self.subTest(mutation=label), tempfile.TemporaryDirectory() as tmp:
+                root = self._copy_workspace(Path(tmp))
+                readme_path = root / "docs" / "program" / "c3-review" / "README.md"
+                text = readme_path.read_text(encoding="utf-8")
+                self.assertIn(old, text, f"Setup failed for {label}")
+                readme_path.write_text(text.replace(old, new, 1), encoding="utf-8")
+                errors = check_c3_review.verify_c3_review(root)
+                self.assertTrue(errors, f"Mutation {label!r} unexpectedly passed")
+
+        # Ledger-level mutations: slow signing verdict, overall_verdict, owner_acceptance
+        ledger_cases = [
+            ("signing verdict PASS_COMPONENT_ONLY", lambda d: d["target_verdicts"][5].update({"verdict": "PASS_COMPONENT_ONLY"})),
+            ("ledger overall_verdict PASS", lambda d: d.update({"overall_verdict": "PASS"})),
+            ("ledger owner_acceptance Accepted", lambda d: d.update({"owner_acceptance": "Accepted"})),
+        ]
+        for label, mutator in ledger_cases:
+            with self.subTest(mutation=label), tempfile.TemporaryDirectory() as tmp:
+                root = self._copy_workspace(Path(tmp))
+                ledger_path = root / "docs" / "program" / "c3-review" / "ledger.json"
+                ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+                mutator(ledger)
+                ledger_path.write_text(json.dumps(ledger, indent=2), encoding="utf-8")
+                errors = check_c3_review.verify_c3_review(root)
+                self.assertTrue(errors, f"Ledger mutation {label!r} unexpectedly passed")
+
+    def test_detects_new_unaccounted_evidence_json_such_as_tz3(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._copy_workspace(Path(tmp))
+            new_ev = root / "experiments" / "tz3-signing" / "evidence" / "run.json"
+            new_ev.parent.mkdir(parents=True, exist_ok=True)
+            new_ev.write_text('{"exit_code": 0}\n', encoding="utf-8")
+
+            errors = check_c3_review.verify_c3_review(root)
+            self.assertTrue(
+                any("Unaccounted evidence/observation JSON files" in err for err in errors),
+                f"Expected unaccounted evidence error, got: {errors}",
             )
 
 
