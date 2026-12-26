@@ -6,7 +6,7 @@ use std::{
 use alloy_consensus::{transaction::SignerRecoverable, SignableTransaction, TxEnvelope};
 use alloy_eips::eip2718::Decodable2718;
 use alloy_primitives::{Address, U256};
-use cggmp24::{key_share::AnyKeyShare, supported_curves::Secp256k1, KeyShare, PregeneratedPrimes};
+use cggmp24::{key_share::AnyKeyShare, suite::Secp256k1, KeyShare, PregeneratedPrimes};
 use k256::ecdsa::{signature::hazmat::PrehashVerifier, RecoveryId, Signature, VerifyingKey};
 use rand_core::OsRng;
 use sha3::{Digest, Keccak256};
@@ -62,7 +62,7 @@ fn prepare(folder: &Path) -> Result<(), Box<dyn Error>> {
     .collect::<Result<_, _>>()?;
 
   // Build a valid KeyShare for an independent DKG key without repeating safe-prime generation.
-  let foreign_recovery = KeyShare::from_parts((
+  let foreign_recovery = KeyShare::<Secp256k1>::from_parts((
     other_cores[usize::from(RECOVERY)].clone(),
     foreign_recovery_aux,
   ))?;

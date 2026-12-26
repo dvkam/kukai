@@ -1,5 +1,5 @@
 {
-  "chromium": "160.0.8195.19",
+  "chromium": "156.0.8078.4",
   "python": "3.14.4",
   "playwright": "1.62.0",
   "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
@@ -8,16 +8,17 @@
     "custody.js": "e5eded97f2eb7ffbd6a2ec0e06ff2bbceab5fc6dbd8da60ac141ace1b2dc75c8",
     "custody_bg.wasm": "4efc6335e6a5763c5099aaa22e0ae91ef663eff223f3355906b98bd99093bd8e"
   },
-  "harness_sha256": "3c9a06ed393faf2566431ee408f8e39444b52adba67b61c52fa7504a74d0025d",
+  "harness_sha256": "daa74f1ab7d08193bf884ced028813cb89846ffacac916049d93c7caec9e512d",
   "unexpected_page_requests": 0,
   "page_errors": 0,
+  "console_secret_free": true,
   "phase1": {
     "passed": true,
     "device_share_bytes": 134,
     "webcrypto_extractable": false,
     "webcrypto_export_error": "InvalidAccessError",
     "prf_extractable": false,
-    "verifying_key_prefix": "b45f92df98804459"
+    "verifying_key_prefix": "6145b93f111aab47"
   },
   "cases": {
     "reload_unwrap_and_sign": {
@@ -46,6 +47,7 @@
       "verifying_key_preserved": true,
       "revoked_gen1_policy_rejected": true,
       "stolen_share_under_other_device_name_rejected": true,
+      "other_device_rejected_while_one_is_enrolled": true,
       "residual_unerased_old_quorum_still_signs": true,
       "stale_generation_policy_rejected": true,
       "stolen_gen1_with_gen2_service_rejected": true,
@@ -76,24 +78,30 @@
       "stolen_gen2_against_gen3_rejected": true,
       "backup_contains_no_ephemeral_nonces": true,
       "storage_persisted_at_gen5": true,
-      "double_restore_generations": [3, 4, 5],
+      "double_restore_generations": [
+        3,
+        4,
+        5
+      ],
       "gen3_and_gen4_rejected_after_gen5": true
     },
     "adversarial_malicious_web_and_compromised_service": {
       "passed": true,
       "approved_payload_signed": true,
       "used_approval_rejected": true,
+      "reused_session_rejected": true,
       "malicious_web_unapproved_payload_rejected": true,
       "malicious_web_missing_ios_rejected": true,
       "ios_confirmed_payload_signed": true,
+      "ios_still_required_after_use": true,
       "compromised_service_alone_rejected": true,
       "compromised_service_msg_substitution_rejected": true,
       "combined_web_and_service_residual_r22_demonstrated": true
     },
     "secret_leakage_audit": {
       "passed": true,
-      "planted_leaks_detected": 7,
-      "secret_needles_checked": 71,
+      "planted_leaks_detected": 11,
+      "secret_needles_checked": 81,
       "leaked_count": 0
     }
   },
@@ -267,6 +275,6 @@
     "errors": []
   },
   "report_secret_free": true,
-  "report_secret_needles_checked": 71,
+  "report_secret_needles_checked": 81,
   "passed": true
 }
