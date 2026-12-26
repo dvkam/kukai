@@ -12,6 +12,7 @@
     "experiments/p256-signing/exit/check_tz3.py",
     "experiments/tz4-screen/exit/check_tz4.py",
     "scripts/check-program-docs.py",
+    "scripts/check-c3-review.py",
     "tests",
     "experiments/web_limits",
     "experiments/token_amounts",
