@@ -159,11 +159,16 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
 
     # 3. Recompute nearest-rank percentiles directly from raw samples
     percentile_checks = ledger.get("raw_sample_percentile_checks", [])
+    seen_percentile_ids: set[str] = set()
     if not isinstance(percentile_checks, list) or not percentile_checks:
         errors.append("Ledger raw_sample_percentile_checks must be a non-empty list")
     else:
         for check in percentile_checks:
             check_id = check.get("id", "<unknown>")
+            if not isinstance(check_id, str) or check_id in seen_percentile_ids:
+                errors.append(f"Duplicate or invalid raw_sample_percentile_checks id: {check_id!r}")
+                continue
+            seen_percentile_ids.add(check_id)
             source_id = check.get("source_id")
             metric = check.get("metric")
             expected_n = check.get("sample_count")
@@ -320,6 +325,9 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
             if not isinstance(tid, str):
                 errors.append(f"Malformed target_verdicts row: {row!r}")
                 continue
+            if tid in verdict_by_id:
+                errors.append(f"Duplicate target_verdicts id: {tid}")
+                continue
             verdict_by_id[tid] = row
             if row.get("threshold_revised") is not False:
                 errors.append(
@@ -353,6 +361,9 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
             status = gate.get("status")
             if not isinstance(gid, str):
                 errors.append(f"Malformed open_gates entry: {gate!r}")
+                continue
+            if gid in gate_by_id:
+                errors.append(f"Duplicate open_gates id: {gid}")
                 continue
             gate_by_id[gid] = gate
             if status not in ALLOWED_OPEN_GATE_STATUSES:

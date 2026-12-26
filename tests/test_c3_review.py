@@ -105,6 +105,28 @@ class C3ReviewVerificationTests(unittest.TestCase):
             )
             self.assertTrue(any("physical_iphone_measurements" in err for err in errors), errors)
 
+    def test_rejects_duplicate_target_verdict_hiding_false_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._copy_workspace(Path(tmp))
+            ledger_path = root / "docs" / "program" / "c3-review" / "ledger.json"
+            ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+            fake_pass = {
+                "id": "onboarding_secp256k1_wasm_component",
+                "metric": "Duplicate false pass",
+                "original_target": "p90 < 60 s, excluding provider delays",
+                "threshold_revised": False,
+                "verdict": "PASS_COMPONENT_ONLY",
+                "evidence_ids": [],
+            }
+            ledger["target_verdicts"].insert(0, fake_pass)
+            ledger_path.write_text(json.dumps(ledger, indent=2), encoding="utf-8")
+
+            errors = check_c3_review.verify_c3_review(root)
+            self.assertTrue(
+                any("Duplicate target_verdicts id" in err for err in errors),
+                f"Expected duplicate verdict error, got: {errors}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
