@@ -55,4 +55,21 @@ describe('First-run agreement', () => {
     location.go('/privacy-policy');
     expect(dialog.open).toBeFalse();
   });
+
+  it('comes back when the browser closes it without an answer', async () => {
+    location.go('/new-wallet');
+    fixture.detectChanges();
+    const dialog: HTMLDialogElement = fixture.nativeElement.querySelector('dialog');
+    const closed = () => new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+    // Chrome does this on a second Escape, even though the first `cancel` was prevented.
+    let close = closed();
+    dialog.close();
+    await close;
+    expect(dialog.matches(':modal')).toBeTrue();
+
+    close = closed();
+    dialog.querySelector<HTMLButtonElement>('.accept button')!.click();
+    await close;
+    expect(dialog.open).toBeFalse();
+  });
 });
