@@ -50,6 +50,39 @@ fn octez_vectors_and_tezos_bls_encodings_roundtrip() {
   assert_eq!(decode_blsig(&blsig).unwrap(), proof);
   assert!(verify_pop(&pk, &proof));
 
+  // Cross-implementation vector verified byte-for-byte against @taquito/signer 25.1.1 InMemorySigner
+  // (also checked in tests/check-tezos-tz4-exit.cjs).
+  let synthetic_sk_be: [u8; 32] = core::array::from_fn(|i| (i + 1) as u8);
+  let synthetic_pk = pk_from_sk_be(&synthetic_sk_be).unwrap();
+  let synthetic_pkh = pkh_from_blpk(&synthetic_pk);
+  let synthetic_blsk = encode_blsk_from_be(&synthetic_sk_be);
+  let synthetic_pop = sign_pop_full_key(&synthetic_sk_be, &synthetic_pk).unwrap();
+  let synthetic_sig = sign_operation_full_key(
+    &synthetic_sk_be,
+    &watermark_operation(&[0x01, 0x02, 0x03, 0x04], GENERIC_WATERMARK),
+  )
+  .unwrap();
+  assert_eq!(
+    synthetic_blsk,
+    "BLsk1k4LkSzXLfCddjbmZgyE2BxeGqMCxUvxGeH8cCCQSxpSLLjHYb"
+  );
+  assert_eq!(
+    encode_blpk(&synthetic_pk),
+    "BLpk1r5QevhPRNQTSQKk8fHkVngGFczt5LecovN3G1YfTvTcZSTGUtBapMtfP349Hekfnw53A8gH"
+  );
+  assert_eq!(
+    encode_tz4(&synthetic_pkh),
+    "tz4X5boKrC7izwb476HCo5UJcmLfkSwBYyFP"
+  );
+  assert_eq!(
+    encode_blsig(&synthetic_pop),
+    "BLsigAKh19VTWe4MPuMEVezr4KX37LHf5uSULyRPHv9vEghHETT7agBFLmioL61ezNaZwhzSawsdQbieabFX313nHht5LemiVQNiw3J3AH3f8z2TDQm5PabCUiWb63i8NFTGyp5NC3PLD9"
+  );
+  assert_eq!(
+    encode_blsig(&synthetic_sig),
+    "BLsigBD5o3sUtgqEbiB7Lrh8zCm9DYGMfjcxLLtU37tXSga3izeUWUPRAN36agRXYWxW263eKEvWDrQv7MrxUVh4jBszj8RL6SGFRG5USdQ3c7hXVGhn6mtuyfzvBEEognhPtaD753jBek"
+  );
+
   // Verify corrupted Base58Check checksums and foreign prefix substitution are rejected.
   assert!(decode_blpk(&mutate_tail(&blpk)).is_err());
   assert!(decode_tz4(&mutate_tail(&tz4)).is_err());
@@ -99,29 +132,24 @@ fn trusted_dealer_threshold_signing_and_pop_for_tz4_reveal_and_transfer() {
   let transfer_unsigned = forge_tz4_transfer(SYNTHETIC_BRANCH, source_pkh, dest_tz1_pkh);
   assert_eq!(transfer_unsigned.len(), 86);
 
-  // Service-free user quorum {device, recovery} signs both reveal and transfer.
+  // All three 2-of-3 quorums ({device, service}, {device, recovery}, {service, recovery})
+  // produce byte-identical BLsig values matching the reconstructed full key for reveal and transfer.
   for unsigned in [&reveal_unsigned, &transfer_unsigned] {
     let watermarked = watermark_operation(unsigned, GENERIC_WATERMARK);
     let expected_sig = sign_operation_full_key(&secret_be, &watermarked).unwrap();
-    let p_dev = partial_sign(device, &watermarked, SIGN_DST).unwrap();
-    let p_rec = partial_sign(recovery, &watermarked, SIGN_DST).unwrap();
-    assert!(!verify_operation_signature(
-      &group_pk,
-      &watermarked,
-      &p_dev.1
-    ));
-    assert!(!verify_operation_signature(
-      &group_pk,
-      &watermarked,
-      &p_rec.1
-    ));
-    let combined = combine_partial_signatures(&[p_dev, p_rec]).unwrap();
-    assert_eq!(combined, expected_sig);
-    assert!(verify_operation_signature(
-      &group_pk,
-      &watermarked,
-      &combined
-    ));
+    for [a, b] in quorums {
+      let p_a = partial_sign(a, &watermarked, SIGN_DST).unwrap();
+      let p_b = partial_sign(b, &watermarked, SIGN_DST).unwrap();
+      assert!(!verify_operation_signature(&group_pk, &watermarked, &p_a.1));
+      assert!(!verify_operation_signature(&group_pk, &watermarked, &p_b.1));
+      let combined = combine_partial_signatures(&[p_a, p_b]).unwrap();
+      assert_eq!(combined, expected_sig);
+      assert!(verify_operation_signature(
+        &group_pk,
+        &watermarked,
+        &combined
+      ));
+    }
   }
 
   // Independent recipient handling: tz1 -> tz4 transfer (86 bytes) requires no owned tz4 key.

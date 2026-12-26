@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { createRequire } = require('node:module');
 const { LocalForger, ProtocolsHash, VERSION } = require('@taquito/local-forging');
+const { InMemorySigner, VERSION: signerVersion } = require('@taquito/signer');
 const { sign } = require('tweetnacl');
 const reference = require('../experiments/tezos-encoding/references.json');
 const synthetic = require('../experiments/tezos-encoding/synthetic.json');
@@ -27,7 +28,40 @@ function mutateTail(encoded) {
 
 async function main() {
   assert.deepEqual(VERSION, reference.taquito);
+  assert.deepEqual(signerVersion, reference.taquito);
   assert.deepEqual(utilsVersion, reference.taquito);
+
+  // Cross-check BLsk little-endian scalar encoding against @taquito/signer 25.1.1 InMemorySigner
+  // using the same non-secret synthetic scalar [0x01..0x20] verified in experiments/tz4-screen/tests/tz4_admission.rs.
+  const syntheticSkBe = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
+  const syntheticSkLe = Uint8Array.from(syntheticSkBe).reverse();
+  const syntheticBlsk = b58Encode(syntheticSkLe, PrefixV2.BLS12_381SecretKey);
+  assert.equal(syntheticBlsk, 'BLsk1k4LkSzXLfCddjbmZgyE2BxeGqMCxUvxGeH8cCCQSxpSLLjHYb');
+  const syntheticSigner = new InMemorySigner(syntheticBlsk);
+  assert.equal(
+    await syntheticSigner.publicKey(),
+    'BLpk1r5QevhPRNQTSQKk8fHkVngGFczt5LecovN3G1YfTvTcZSTGUtBapMtfP349Hekfnw53A8gH',
+    'Taquito InMemorySigner BLpk matches Rust blst derivation for little-endian BLsk'
+  );
+  assert.equal(
+    await syntheticSigner.publicKeyHash(),
+    'tz4X5boKrC7izwb476HCo5UJcmLfkSwBYyFP',
+    'Taquito InMemorySigner tz4 matches Rust blst derivation for little-endian BLsk'
+  );
+  assert.equal(
+    (await syntheticSigner.provePossession()).prefixSig,
+    'BLsigAKh19VTWe4MPuMEVezr4KX37LHf5uSULyRPHv9vEghHETT7agBFLmioL61ezNaZwhzSawsdQbieabFX313nHht5LemiVQNiw3J3AH3f8z2TDQm5PabCUiWb63i8NFTGyp5NC3PLD9',
+    'Taquito InMemorySigner PoP BLsig matches Rust blst POP_DST'
+  );
+  assert.equal(
+    (await syntheticSigner.sign('01020304', managerWatermark)).prefixSig,
+    'BLsigBD5o3sUtgqEbiB7Lrh8zCm9DYGMfjcxLLtU37tXSga3izeUWUPRAN36agRXYWxW263eKEvWDrQv7MrxUVh4jBszj8RL6SGFRG5USdQ3c7hXVGhn6mtuyfzvBEEognhPtaD753jBek',
+    'Taquito InMemorySigner operation BLsig matches Rust blst SIGN_DST'
+  );
+  // Negative byte-order control: encoding raw big-endian blst scalar bytes as BLsk yields a different BLpk/tz4.
+  const wrongOrderSigner = new InMemorySigner(b58Encode(syntheticSkBe, PrefixV2.BLS12_381SecretKey));
+  assert.notEqual(await wrongOrderSigner.publicKey(), await syntheticSigner.publicKey());
+  assert.notEqual(await wrongOrderSigner.publicKeyHash(), await syntheticSigner.publicKeyHash());
 
   const primaryPublic = readFileSync(process.argv[2]);
   const otherPublic = readFileSync(process.argv[3]);

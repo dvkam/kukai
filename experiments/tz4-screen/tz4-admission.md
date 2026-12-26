@@ -12,7 +12,7 @@ This experiment supplies incremental compatibility, proof-of-possession, rogue-k
 
 ## What was tested
 
-The experiment pins `blst` 0.3.17, `blake2` 0.10.6, `bs58` 0.5.1, `threshold_crypto` 0.4.0 (dev-only), and Taquito 25.1.1 (`@taquito/local-forging` and `@taquito/utils`, source revision `1cc2663cf397066ce46065a2595aaeaf41c42552`). Lockfile SHA-256: `8dff65be923fde9ee6e247373d84896038acad2fad7dff0dacfbebccd83139b6`.
+The experiment pins `blst` 0.3.17, `blake2` 0.10.6, `bs58` 0.5.1, `threshold_crypto` 0.4.0 (dev-only), and Taquito 25.1.1 (`@taquito/local-forging`, `@taquito/signer`, and `@taquito/utils`, source revision `1cc2663cf397066ce46065a2595aaeaf41c42552`). Lockfile SHA-256: `8dff65be923fde9ee6e247373d84896038acad2fad7dff0dacfbebccd83139b6`.
 
 | Area | Cases verified | Status |
 | --- | --- | --- |
