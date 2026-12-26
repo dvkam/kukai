@@ -12,7 +12,7 @@ cargo +1.100.0 clippy --locked --lib --release --target wasm32-unknown-unknown -
 cargo +1.100.0 test --release --manifest-path experiments/p256-signing/Cargo.toml --locked --test tz3_admission -- --nocapture
 ```
 
-Expect all three `tz3_admission` tests to pass. Safe-prime generation and auxiliary setup can take ~2 minutes on a shared host. Use `--release` and do not cache or reuse test primes, key shares, nonces, or presignatures across runs.
+Expect all four `tz3_admission` tests to pass. Safe-prime generation and auxiliary setup can take ~2 minutes on a shared host. Use `--release` and do not cache or reuse test primes, key shares, nonces, or presignatures across runs.
 
 ## Offline unilateral-exit replay (private Linux network namespace)
 

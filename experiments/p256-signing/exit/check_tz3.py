@@ -63,6 +63,8 @@ def replay(fixture: Path, signer: Path, node: Path) -> dict[str, object]:
         )
         if signed.stderr:
             raise AssertionError("signer emitted unexpected diagnostics")
+        if sorted(path.name for path in folder.iterdir()) != ["account", "device", "recovery"]:
+            raise AssertionError("signer left unexpected files")
         verified = subprocess.run(
             [node, VERIFIER, "account"],
             cwd=folder,

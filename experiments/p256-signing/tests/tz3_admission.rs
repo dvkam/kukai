@@ -110,6 +110,30 @@ fn user_quorum_reconstructs_p256_and_exports_p2sk_without_service() {
 }
 
 #[test]
+fn p2sk_export_matches_an_independent_wallet_vector() {
+  // Expected p2pk and tz3 come from the Taquito 25.1.1 InMemorySigner loading this p2sk.
+  let scalar: [u8; 32] = std::array::from_fn(|i| i as u8 + 1);
+  let p2sk = "p2sk2MEYt93H37wHdnpkPYQ2hipLmSX4bnhocvAjxnnvnzvH7W76T2";
+  assert_eq!(encode_p2sk(&scalar), p2sk);
+  assert_eq!(decode_p2sk(p2sk).unwrap(), scalar);
+  let key = p256::ecdsa::SigningKey::from_slice(&scalar).unwrap();
+  let compressed_pk: [u8; 33] = key
+    .verifying_key()
+    .to_encoded_point(true)
+    .as_bytes()
+    .try_into()
+    .unwrap();
+  assert_eq!(
+    encode_p2pk(&compressed_pk),
+    "p2pk65BzdHxurDXXfTiRaiFJMwHXDB1mNi8z5Yr1ByoBZYRSXoXioBS"
+  );
+  assert_eq!(
+    encode_tz3(&p256_public_key_hash(&compressed_pk)),
+    "tz3eMN7uTh8FG734or1EzSKwXKJQDdevUKLH"
+  );
+}
+
+#[test]
 fn base58check_prefix_and_checksum_controls() {
   let shares = dkg();
   let compressed_pk = compressed_pk_from_point(&shares[0].shared_public_key());

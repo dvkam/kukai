@@ -1,6 +1,8 @@
 {
   "mode": "private_network_namespace",
-  "interfaces": ["lo"],
+  "interfaces": [
+    "lo"
+  ],
   "external_ipv4_route": "unreachable",
   "fixture_sha256": "133f78bdb54b945737242fb0f73ab532c503918b2f828719568843f08fba15ff",
   "signer_sha256": "9263dc63094c0a25f95c6e0b835e53446da2d6136717d6b07ede9d08b70c124c",
@@ -34,7 +36,12 @@
       "transfer_changed_amount",
       "transfer_explicit_default_unit"
     ],
-    "prefix_and_checksum_rejected": ["edsig_prefix_rejected_as_spsig", "p2sig_prefix_rejected_as_spsig", "corrupted_spsig_checksum", "corrupted_sppk_checksum"]
+    "prefix_and_checksum_rejected": [
+      "edsig_prefix_rejected_as_spsig",
+      "p2sig_prefix_rejected_as_spsig",
+      "corrupted_spsig_checksum",
+      "corrupted_sppk_checksum"
+    ]
   },
   "signer_refused": [
     "device_only",
