@@ -40,6 +40,51 @@ interface TokenBalanceSyncRow {
   standard?: string;
 }
 
+interface CachedActivityNativeOp {
+  id: number;
+  level: number;
+  type: string;
+  status: string;
+  block: string;
+  hash: string;
+  counter: number;
+  timestamp: string;
+  sender: any;
+  target: any;
+  newDelegate: any;
+  originatedContract: any;
+  baker: any;
+  action: string;
+  amount: any;
+  contractBalance: any;
+  entrypoint: string;
+  hasInternals: boolean;
+}
+
+interface CachedActivityTokenTransfer {
+  id: number;
+  level: number;
+  contract: string;
+  tokenItemId: string;
+  fromAddress: string;
+  toAddress: string;
+  transactionId: number | null;
+  amount: any;
+  timestamp: string;
+  hash?: string;
+  block?: string;
+}
+
+interface ActivitySyncState {
+  opCursor: number;
+  transferCursor: number;
+  ops: CachedActivityNativeOp[];
+  transfers: CachedActivityTokenTransfer[];
+  hadFullOps: boolean;
+  hadFullTransfers: boolean;
+  pollsSinceFull: number;
+}
+
 interface TokenBalanceSyncState {
   cursor: number;
   rows: Map<string, TokenBalanceSyncRow>;
@@ -82,10 +127,16 @@ export class TzktService implements Indexer {
   private readonly TOKEN_METADATA_TIMEOUT_MS = 10000;
   private readonly PORTFOLIO_METADATA_TIMEOUT_MS = 30000;
   private readonly portfolioReads = new Map<string, Promise<Map<string, any>>>();
-  private readonly TOKEN_TRANSFER_FIELDS = 'token.contract.address,token.tokenId,from.address,to.address,transactionId,amount,timestamp';
+  private readonly TOKEN_TRANSFER_FIELDS = 'id,level,token.contract.address,token.tokenId,from.address,to.address,transactionId,amount,timestamp';
   private readonly ACCOUNT_FIELDS = 'address,balance,counter,stakedBalance,unstakedBalance,delegate,activeTokensCount,tokenBalancesCount,tokenTransfersCount';
   private readonly TOKEN_SYNC_FINALITY_DEPTH = 5;
   private readonly TOKEN_FULL_RESYNC_POLLS = 20;
+  private readonly ACTIVITY_WINDOW_SIZE = 20;
+  private readonly ACTIVITY_FINALITY_DEPTH = 5;
+  private readonly ACTIVITY_FULL_RESYNC_POLLS = 20;
+  private readonly activityStates = new Map<string, ActivitySyncState>();
+  private readonly activitySyncQueues = new Map<string, Promise<void>>();
+  private activitySyncGeneration = 0;
   private readonly tokenBalanceStates = new Map<string, TokenBalanceSyncState>();
   private readonly tokenBalanceSyncQueues = new Map<string, Promise<void>>();
   private tokenBalanceSyncGeneration = 0;
@@ -101,6 +152,9 @@ export class TzktService implements Indexer {
     this.Tezos.addExtension(new Tzip12Module(customMetadataProvider));
     this.subjectService.logout.subscribe((loggingOut) => {
       if (loggingOut) {
+        this.activitySyncGeneration++;
+        this.activityStates.clear();
+        this.activitySyncQueues.clear();
         this.tokenBalanceSyncGeneration++;
         this.tokenBalanceStates.clear();
         this.tokenBalanceSyncQueues.clear();
@@ -141,6 +195,14 @@ export class TzktService implements Indexer {
       throw new Error('Invalid indexer list response');
     }
     return records;
+  }
+
+  private activityInteger(value: any): number | null {
+    if (typeof value !== 'number' && (typeof value !== 'string' || value.trim() === '')) {
+      return null;
+    }
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
   }
 
   private selectedValues(fields: string): string {
@@ -189,15 +251,17 @@ export class TzktService implements Indexer {
       return row;
     }
     return {
+      id: row[0],
+      level: row[1],
       token: {
-        contract: { address: row[0] },
-        tokenId: row[1]
+        contract: { address: row[2] },
+        tokenId: row[3]
       },
-      from: row[2] == null ? undefined : { address: row[2] },
-      to: row[3] == null ? undefined : { address: row[3] },
-      transactionId: row[4],
-      amount: row[5],
-      timestamp: row[6]
+      from: row[4] == null ? undefined : { address: row[4] },
+      to: row[5] == null ? undefined : { address: row[5] },
+      transactionId: row[6],
+      amount: row[7],
+      timestamp: row[8]
     };
   }
 
@@ -300,117 +364,372 @@ export class TzktService implements Indexer {
     return Boolean(accountInfo && (accountInfo?.type === 'user' || accountInfo?.balance || accountInfo?.tokenBalancesCount));
   }
   async getOperations(address: string, knownTokenIds: string[], wallet: WalletObject, signal?: AbortSignal): Promise<any> {
-    const operationTypes = ['delegation', 'origination', 'transaction', 'staking'];
-    const ops = await fetch(`${CONSTANTS.API_URL}/accounts/${address}/operations?limit=20&type=${operationTypes.join(',')}`, { signal })
-      .then((response) => this.readRecords(response))
-      .then((data) =>
-        data
-          .map((op) => {
-            if (!operationTypes.includes(op?.type)) {
-              throw new Error('Invalid indexer operation type');
-            }
-            if (!op.hasInternals || !wallet.getAccount(op.target.address)) {
-              const status: OpStatus = op.status === 'applied' ? OpStatus.CONFIRMED : OpStatus.FAILED;
-              let destination = { address: '' };
-              let amount = '0';
-              let entrypoint = '';
-              let opId = '';
-              switch (op.type) {
-                case 'transaction':
-                  if (address !== op.target.address && address !== op.sender.address) {
-                    return null;
-                  }
-                  destination = op.target;
-                  amount = op.amount.toString();
-                  entrypoint = this.extractEntrypoint(op);
-                  opId = op?.id ? `t${op.id}` : '';
-                  break;
-                case 'delegation':
-                  if (address !== op.sender.address) {
-                    return null;
-                  }
-                  destination = op.newDelegate ? op.newDelegate : { address: '' };
-                  amount = '0';
-                  opId = op?.id ? `d${op.id}` : '';
-                  break;
-                case 'origination':
-                  destination = op.originatedContract;
-                  if (op.contractBalance) {
-                    amount = op.contractBalance.toString();
-                  }
-                  opId = op?.id ? `o${op.id}` : '';
-                  break;
-                case 'staking':
-                  destination = op.baker;
-                  entrypoint = op.action;
-                  amount = op.amount.toString();
-                  break;
-              }
-              const activity: Activity = {
-                type: op.type,
-                block: op.block,
-                status,
-                amount,
-                source: op.sender,
-                destination,
-                hash: op.hash,
-                counter: op.counter,
-                timestamp: new Date(op.timestamp).getTime(),
-                entrypoint,
-                opId
-              };
-              return activity;
-            }
-          })
-          .filter((obj) => obj)
-      );
-    const unknownTokenIds: string[] = [];
-    const tokenTxs = (
-      await this.fetchRecords(
-        `${CONSTANTS.API_URL}/tokens/transfers?anyof.from.to=${address}&limit=20&offset=0&sort.desc=id&${this.selectedValues(this.TOKEN_TRANSFER_FIELDS)}`,
-        signal
+    const previous = this.activitySyncQueues.get(address) ?? Promise.resolve();
+    const generation = this.activitySyncGeneration;
+    const sync = previous.catch(() => undefined).then(() => this.getOperationsSerial(address, knownTokenIds, wallet, signal, generation));
+    this.activitySyncQueues.set(
+      address,
+      sync.then(
+        () => undefined,
+        () => undefined
       )
-    ).map((row) => this.readTokenTransferRow(row));
-    const tokenArr = [];
-    const opIds = [];
-    for (let i = 0; i < tokenTxs.length; ++i) {
-      if (this.subjectService.blocklist.value.includes(tokenTxs[i].token.contract.address)) {
+    );
+    return sync;
+  }
+
+  private async getOperationsSerial(
+    address: string,
+    knownTokenIds: string[],
+    wallet: WalletObject,
+    signal: AbortSignal | undefined,
+    generation: number
+  ): Promise<any> {
+    const state = this.activityStates.get(address);
+    if (!state || state.pollsSinceFull >= this.ACTIVITY_FULL_RESYNC_POLLS) {
+      return this.fullActivitySync(address, knownTokenIds, wallet, signal, generation);
+    }
+    return this.deltaActivitySync(address, knownTokenIds, wallet, signal, generation, state);
+  }
+
+  private activityOperationsUrl(address: string, cursor: number | null): string {
+    const operationTypes = ['delegation', 'origination', 'transaction', 'staking'];
+    const incremental = cursor === null ? '' : `&level.gt=${cursor}`;
+    return `${CONSTANTS.API_URL}/accounts/${address}/operations?limit=${this.ACTIVITY_WINDOW_SIZE}&type=${operationTypes.join(',')}&sort=1${incremental}`;
+  }
+
+  private activityTransfersUrl(address: string, cursor: number | null): string {
+    const incremental = cursor === null ? '' : `&level.gt=${cursor}`;
+    return `${CONSTANTS.API_URL}/tokens/transfers?anyof.from.to=${address}&limit=${
+      this.ACTIVITY_WINDOW_SIZE
+    }&offset=0&sort.desc=id${incremental}&${this.selectedValues(this.TOKEN_TRANSFER_FIELDS)}`;
+  }
+
+  private activityAddress(value: any): any {
+    if (value == null) {
+      return value;
+    }
+    if (typeof value === 'string') {
+      return { address: value };
+    }
+    return { ...value };
+  }
+
+  private cacheNativeActivityOp(op: any): CachedActivityNativeOp {
+    const operationTypes = ['delegation', 'origination', 'transaction', 'staking'];
+    if (!operationTypes.includes(op?.type)) {
+      throw new Error('Invalid indexer operation type');
+    }
+    const id = this.activityInteger(op.id);
+    const level = this.activityInteger(op.level);
+    if (id === null || level === null) {
+      throw new Error('Invalid indexer operation row');
+    }
+    return {
+      id,
+      level,
+      type: op.type,
+      status: op.status,
+      block: op.block,
+      hash: op.hash,
+      counter: op.counter,
+      timestamp: op.timestamp,
+      sender: this.activityAddress(op.sender),
+      target: this.activityAddress(op.target),
+      newDelegate: this.activityAddress(op.newDelegate),
+      originatedContract: this.activityAddress(op.originatedContract),
+      baker: this.activityAddress(op.baker),
+      action: op.action,
+      amount: op.amount,
+      contractBalance: op.contractBalance,
+      entrypoint: this.extractEntrypoint(op),
+      hasInternals: !!op.hasInternals
+    };
+  }
+
+  private cacheActivityTokenTransfer(row: any): CachedActivityTokenTransfer {
+    const transfer = this.readTokenTransferRow(row);
+    const id = this.activityInteger(transfer?.id);
+    const level = this.activityInteger(transfer?.level);
+    const contract = transfer?.token?.contract?.address;
+    const tokenItemId = transfer?.token?.tokenId;
+    const transactionId = transfer?.transactionId == null ? null : this.activityInteger(transfer.transactionId);
+    if (id === null || level === null || !contract || tokenItemId == null || (transfer?.transactionId != null && transactionId === null)) {
+      throw new Error('Invalid indexer token transfer row');
+    }
+    return {
+      id,
+      level,
+      contract,
+      tokenItemId: String(tokenItemId),
+      fromAddress: transfer.from?.address,
+      toAddress: transfer.to?.address,
+      transactionId,
+      amount: transfer.amount,
+      timestamp: transfer.timestamp
+    };
+  }
+
+  private async fetchActivityRows(address: string, opCursor: number | null, transferCursor: number | null, signal?: AbortSignal) {
+    const [operationsResponse, transfersResponse] = await Promise.all([
+      this.fetchRecordsWithMetadata(this.activityOperationsUrl(address, opCursor), signal),
+      this.fetchRecordsWithMetadata(this.activityTransfersUrl(address, transferCursor), signal)
+    ]);
+    return {
+      operationsResponse,
+      transfersResponse,
+      ops: operationsResponse.records.map((op) => this.cacheNativeActivityOp(op)),
+      transfers: transfersResponse.records.map((row) => this.cacheActivityTokenTransfer(row))
+    };
+  }
+
+  private async fullActivitySync(
+    address: string,
+    knownTokenIds: string[],
+    wallet: WalletObject,
+    signal: AbortSignal | undefined,
+    generation: number
+  ): Promise<any> {
+    const { operationsResponse, transfersResponse, ops, transfers } = await this.fetchActivityRows(address, null, null, signal);
+    this.preserveCachedActivityMetadata(this.activityStates.get(address)?.transfers ?? [], transfers, this.activityStates.get(address)?.transferCursor ?? -1);
+    const result = await this.buildActivityOperations(address, knownTokenIds, wallet, ops, transfers, signal);
+    if (generation === this.activitySyncGeneration) {
+      if (operationsResponse.tzktLevel !== null && transfersResponse.tzktLevel !== null) {
+        this.activityStates.set(address, {
+          opCursor: Math.max(0, operationsResponse.tzktLevel - this.ACTIVITY_FINALITY_DEPTH),
+          transferCursor: Math.max(0, transfersResponse.tzktLevel - this.ACTIVITY_FINALITY_DEPTH),
+          ops,
+          transfers,
+          hadFullOps: ops.length === this.ACTIVITY_WINDOW_SIZE,
+          hadFullTransfers: transfers.length === this.ACTIVITY_WINDOW_SIZE,
+          pollsSinceFull: 0
+        });
+      } else {
+        this.activityStates.delete(address);
+      }
+    }
+    return result;
+  }
+
+  private preserveCachedActivityMetadata<T extends { id: number; level: number }>(cachedRows: T[], incomingRows: T[], cursor: number): void {
+    const cachedById = new Map<number, T>();
+    for (const row of cachedRows) {
+      cachedById.set(row.id, row);
+    }
+    for (const row of incomingRows) {
+      const cached = cachedById.get(row.id) as any;
+      const incoming = row as any;
+      if (!cached || cached.level > cursor) {
         continue;
       }
-      const tokenId = `${tokenTxs[i].token.contract.address}:${tokenTxs[i].token.tokenId}`;
-      if (tokenTxs[i].token.contract && tokenId) {
-        if (!knownTokenIds.includes(tokenId)) {
-          unknownTokenIds.push(tokenId);
-        }
-        const source: any = { address: tokenTxs[i].from?.address };
-        if (tokenTxs[i].from === '' && tokenTxs[i].token.contract) {
-          source.address = tokenTxs[i].contract.address;
-        }
-        if (tokenTxs[i].transactionId) {
-          opIds.push(tokenTxs[i].transactionId);
-        }
-        const activity: Activity = {
-          type: 'transaction',
-          block: '',
-          hash: '',
-          status: OpStatus.CONFIRMED,
-          amount: tokenTxs[i].amount,
-          tokenId,
-          source,
-          destination: { address: tokenTxs[i].to?.address ?? '' },
-          timestamp: new Date(tokenTxs[i].timestamp).getTime(),
-          opId: tokenTxs[i].transactionId ? `t${tokenTxs[i].transactionId}` : undefined
-        };
-        tokenArr.push(activity);
+      if (cached.hash && incoming.hash === undefined) {
+        incoming.hash = cached.hash;
+      }
+      if (cached.block && incoming.block === undefined) {
+        incoming.block = cached.block;
       }
     }
-    const extra = await this.getHashAndBlockByIds(opIds, signal);
-    for (const token of tokenArr) {
-      if (extra[token?.opId]) {
-        token.block = extra[token?.opId].block;
-        token.hash = extra[token?.opId].hash;
+  }
+
+  private mergeActivityWindow<T extends { id: number; level: number }>(
+    cachedRows: T[],
+    incomingRows: T[],
+    cursor: number,
+    hadFull: boolean
+  ): { rows: T[]; shrunk: boolean } {
+    this.preserveCachedActivityMetadata(cachedRows, incomingRows, cursor);
+    if (incomingRows.length >= this.ACTIVITY_WINDOW_SIZE) {
+      return { rows: incomingRows.slice(0, this.ACTIVITY_WINDOW_SIZE), shrunk: false };
+    }
+    const rowsById = new Map<number, T>();
+    for (const row of cachedRows) {
+      if (row.level <= cursor) {
+        rowsById.set(row.id, row);
       }
     }
+    for (const row of incomingRows) {
+      rowsById.set(row.id, row);
+    }
+    const rows = [...rowsById.values()].sort((a, b) => b.id - a.id).slice(0, this.ACTIVITY_WINDOW_SIZE);
+    return { rows, shrunk: hadFull && rows.length < this.ACTIVITY_WINDOW_SIZE };
+  }
+
+  private async deltaActivitySync(
+    address: string,
+    knownTokenIds: string[],
+    wallet: WalletObject,
+    signal: AbortSignal | undefined,
+    generation: number,
+    state: ActivitySyncState
+  ): Promise<any> {
+    const { operationsResponse, transfersResponse, ops, transfers } = await this.fetchActivityRows(address, state.opCursor, state.transferCursor, signal);
+    const mergedOps = this.mergeActivityWindow(state.ops, ops, state.opCursor, state.hadFullOps);
+    const mergedTransfers = this.mergeActivityWindow(state.transfers, transfers, state.transferCursor, state.hadFullTransfers);
+    if (mergedOps.shrunk || mergedTransfers.shrunk) {
+      return this.fullActivitySync(address, knownTokenIds, wallet, signal, generation);
+    }
+
+    const nextOps = mergedOps.rows;
+    const nextTransfers = mergedTransfers.rows;
+    const result = await this.buildActivityOperations(address, knownTokenIds, wallet, nextOps, nextTransfers, signal);
+    if (operationsResponse.tzktLevel === null || transfersResponse.tzktLevel === null) {
+      if (generation === this.activitySyncGeneration) {
+        this.activityStates.delete(address);
+      }
+      return result;
+    }
+    if (generation === this.activitySyncGeneration) {
+      this.activityStates.set(address, {
+        opCursor: Math.max(state.opCursor, operationsResponse.tzktLevel - this.ACTIVITY_FINALITY_DEPTH),
+        transferCursor: Math.max(state.transferCursor, transfersResponse.tzktLevel - this.ACTIVITY_FINALITY_DEPTH),
+        ops: nextOps,
+        transfers: nextTransfers,
+        hadFullOps: nextOps.length === this.ACTIVITY_WINDOW_SIZE,
+        hadFullTransfers: nextTransfers.length === this.ACTIVITY_WINDOW_SIZE,
+        pollsSinceFull: state.pollsSinceFull + 1
+      });
+    }
+    return result;
+  }
+
+  private mapNativeActivityOps(ops: CachedActivityNativeOp[], address: string, wallet: WalletObject): Activity[] {
+    return ops
+      .map((op) => {
+        if (!op.hasInternals || !wallet.getAccount(op.target.address)) {
+          const status: OpStatus = op.status === 'applied' ? OpStatus.CONFIRMED : OpStatus.FAILED;
+          let destination = { address: '' };
+          let amount = '0';
+          let entrypoint = '';
+          let opId = '';
+          switch (op.type) {
+            case 'transaction':
+              if (address !== op.target.address && address !== op.sender.address) {
+                return null;
+              }
+              destination = op.target;
+              amount = op.amount.toString();
+              entrypoint = op.entrypoint;
+              opId = op?.id ? `t${op.id}` : '';
+              break;
+            case 'delegation':
+              if (address !== op.sender.address) {
+                return null;
+              }
+              destination = op.newDelegate ? op.newDelegate : { address: '' };
+              amount = '0';
+              opId = op?.id ? `d${op.id}` : '';
+              break;
+            case 'origination':
+              destination = op.originatedContract;
+              if (op.contractBalance) {
+                amount = op.contractBalance.toString();
+              }
+              opId = op?.id ? `o${op.id}` : '';
+              break;
+            case 'staking':
+              destination = op.baker;
+              entrypoint = op.action;
+              amount = op.amount.toString();
+              break;
+          }
+          const activity: Activity = {
+            type: op.type,
+            block: op.block,
+            status,
+            amount,
+            source: op.sender,
+            destination,
+            hash: op.hash,
+            counter: op.counter,
+            timestamp: new Date(op.timestamp).getTime(),
+            entrypoint,
+            opId
+          };
+          return activity;
+        }
+      })
+      .filter((obj) => obj);
+  }
+
+  private async buildActivityOperations(
+    address: string,
+    knownTokenIds: string[],
+    wallet: WalletObject,
+    nativeRows: CachedActivityNativeOp[],
+    transferRows: CachedActivityTokenTransfer[],
+    signal?: AbortSignal
+  ): Promise<any> {
+    const unknownTokenIds = [];
+    const ops = this.mapNativeActivityOps(nativeRows, address, wallet);
+    const txMeta = new Map<number, { hash: string; block: string }>();
+    for (const transfer of transferRows) {
+      if (transfer.transactionId !== null && transfer.hash && transfer.block) {
+        txMeta.set(transfer.transactionId, { hash: transfer.hash, block: transfer.block });
+      }
+    }
+    for (const op of nativeRows) {
+      if (op.type === 'transaction' && op.hash && op.block) {
+        txMeta.set(op.id, { hash: op.hash, block: op.block });
+      }
+    }
+
+    const missingIds = new Set<number>();
+    const includedTransfers: CachedActivityTokenTransfer[] = [];
+    for (const transfer of transferRows) {
+      if (this.subjectService.blocklist.value.includes(transfer.contract)) {
+        continue;
+      }
+      const tokenId = `${transfer.contract}:${transfer.tokenItemId}`;
+      if (!knownTokenIds.includes(tokenId)) {
+        unknownTokenIds.push(tokenId);
+      }
+      includedTransfers.push(transfer);
+      if (transfer.transactionId !== null && !txMeta.has(transfer.transactionId)) {
+        missingIds.add(transfer.transactionId);
+      }
+    }
+
+    if (missingIds.size) {
+      const extra = await this.getHashAndBlockByIds([...missingIds], signal);
+      for (const transfer of transferRows) {
+        if (transfer.transactionId === null) {
+          continue;
+        }
+        const metadata = extra[`t${transfer.transactionId}`];
+        if (metadata) {
+          transfer.hash = metadata.hash;
+          transfer.block = metadata.block;
+          txMeta.set(transfer.transactionId, metadata);
+        }
+      }
+    }
+
+    for (const transfer of transferRows) {
+      const metadata = transfer.transactionId === null ? undefined : txMeta.get(transfer.transactionId);
+      if (metadata) {
+        transfer.hash = metadata.hash;
+        transfer.block = metadata.block;
+      }
+    }
+
+    const tokenArr = includedTransfers.map((transfer) => {
+      const tokenId = `${transfer.contract}:${transfer.tokenItemId}`;
+      const metadata = transfer.transactionId === null ? undefined : txMeta.get(transfer.transactionId);
+      const source: any = { address: transfer.fromAddress };
+      const activity: Activity = {
+        type: 'transaction',
+        block: metadata?.block ?? '',
+        hash: metadata?.hash ?? '',
+        status: OpStatus.CONFIRMED,
+        amount: transfer.amount,
+        tokenId,
+        source,
+        destination: { address: transfer.toAddress ?? '' },
+        timestamp: new Date(transfer.timestamp).getTime(),
+        opId: transfer.transactionId ? `t${transfer.transactionId}` : undefined
+      };
+      return activity;
+    });
+
     let operations = tokenArr
       .concat(ops)
       .filter((op) => op?.entrypoint !== 'transfer' && op?.entrypoint !== 'claim')
