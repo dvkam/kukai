@@ -22,7 +22,7 @@ EXECUTABLE_FILE = HERE / "rust/src/state_machine.rs"
 CONTRACTS_FILE = HERE / "rust/verus/executable_contracts.rs"
 CRATE_FILE = HERE / "rust/src/lib.rs"
 MANIFEST_FILE = HERE / "rust/Cargo.toml"
-# The proof reads state_machine.rs only, so this is the one crate root for which that file is what cargo compiles.
+# The proof reads state_machine.rs only, so cargo has to compile that file. main() also refuses other ways to swap it.
 CRATE_ROOT = "#![forbid(unsafe_code)]\n\npub mod state_machine;\npub mod tezos_codec;\n"
 EVIDENCE_FILE = HERE / "evidence/run.json"
 
@@ -182,10 +182,11 @@ def executable_proof(source: str) -> str:
     predicates = proof[proof.index("pub open spec fn no_approval(") : proof.index("pub fn signing_init(")]
     body = re.sub(r"\A(//!.*\n)+", "", source)
     # Verus sees one build configuration of a rewritten copy. Conditional code, a macro (option_env!, `line !()`),
-    # a comment, a string or a crate that Cargo.toml can replace (`core`) could hide a fault from it.
+    # a comment, a string or a crate that Cargo.toml can replace (`core`) could hide a fault from it. So could a
+    # character that Rust reads as whitespace, but Python does not (U+200E).
     escapes = (
         r"\b(assume|admit|unsafe|verifier|verus\w*|cfg|cfg_attr|macro_rules|use|mod|extern|core|std|alloc|vstd|builtin\w*)\b"
-        r"|\w!|!\s*[(\[{]|/[/*]|\""
+        r"|\w!|!\s*[(\[{]|/[/*]|\"|[^\x00-\x7f]"
     )
     if re.search(escapes, body):
         raise ValueError(f"{EXECUTABLE_FILE} contains code that the proof may see differently from Cargo")
@@ -348,7 +349,22 @@ def main() -> None:
     manifest = tomllib.loads(MANIFEST_FILE.read_text(encoding="utf-8"))
     # A build script could rewrite the source before cargo compiles it.
     has_build_script = "build" in manifest["package"] or (HERE / "rust/build.rs").exists()
-    if CRATE_FILE.read_text(encoding="utf-8") != CRATE_ROOT or "lib" in manifest or has_build_script:
+    # A dependency named `std` or `core` replaces the real crate, also its prelude.
+    unknown_tables = manifest.keys() - {"package", "dependencies", "dev-dependencies", "test"}
+    crates = manifest["dependencies"].keys() | manifest["dev-dependencies"].keys()
+    unknown_crates = crates - {"blake2", "bs58", "sha2", "serde_json"}
+    # An inherent method in another file would win over a derived one, such as `clone`.
+    sources = {path.name for path in CRATE_FILE.parent.rglob("*")}
+    other_files = sources != {"lib.rs", "state_machine.rs", "tezos_codec.rs"}
+    codec = (CRATE_FILE.parent / "tezos_codec.rs").read_text(encoding="utf-8")
+    if (
+        CRATE_FILE.read_text(encoding="utf-8") != CRATE_ROOT
+        or unknown_tables
+        or unknown_crates
+        or other_files
+        or "state_machine" in codec
+        or has_build_script
+    ):
         raise ValueError(f"{CRATE_FILE} or {MANIFEST_FILE} may compile another state machine than {EXECUTABLE_FILE}")
     mutation_results: list[dict[str, Any]] = []
 
