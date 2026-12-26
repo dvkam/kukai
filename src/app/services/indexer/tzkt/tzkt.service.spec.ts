@@ -973,6 +973,118 @@ describe('TzktService', () => {
     expect(operationUrls[2]).not.toContain('level.gt=');
   });
 
+  it('rejects null and empty numeric activity row fields', () => {
+    const validOp = activityNativeOp(1, 1000, 'tz1Account');
+    expect(() => (service as any).cacheNativeActivityOp({ ...validOp, id: null })).toThrowError('Invalid indexer operation row');
+    expect(() => (service as any).cacheNativeActivityOp({ ...validOp, level: '' })).toThrowError('Invalid indexer operation row');
+    expect(() => (service as any).cacheNativeActivityOp({ ...validOp, id: -1 })).toThrowError('Invalid indexer operation row');
+    expect((service as any).cacheNativeActivityOp({ ...validOp, id: 0 }).id).toBe(0);
+
+    const validTransfer = activityTransferRow(1, 1000, 'KT1TokenContract', 'tz1Sender', 'tz1Account', 123);
+    const nullId = [...validTransfer];
+    nullId[0] = null;
+    const emptyLevel = [...validTransfer];
+    emptyLevel[1] = '';
+    const emptyTransactionId = [...validTransfer];
+    emptyTransactionId[6] = '';
+    expect(() => (service as any).cacheActivityTokenTransfer(nullId)).toThrowError('Invalid indexer token transfer row');
+    expect(() => (service as any).cacheActivityTokenTransfer(emptyLevel)).toThrowError('Invalid indexer token transfer row');
+    expect(() => (service as any).cacheActivityTokenTransfer(emptyTransactionId)).toThrowError('Invalid indexer token transfer row');
+  });
+
+  it('clears activity state and ignores an in-flight sync on logout', async () => {
+    const address = 'tz1Account';
+    let resolveOperations: (value: Response) => void;
+    let resolveTransfers: (value: Response) => void;
+    const operationsResponse = new Promise<Response>((resolve) => {
+      resolveOperations = resolve;
+    });
+    const transfersResponse = new Promise<Response>((resolve) => {
+      resolveTransfers = resolve;
+    });
+    spyOn(window, 'fetch').and.callFake((input: any) => {
+      const url = String(input);
+      if (url.includes(`/accounts/${address}/operations`)) {
+        return operationsResponse;
+      }
+      if (url.includes('/tokens/transfers')) {
+        return transfersResponse;
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    const pending = service.getOperations(address, [], new WatchWallet());
+    (service as any).subjectService.logout.next(true);
+    expect((service as any).activityStates.size).toBe(0);
+    expect((service as any).activitySyncQueues.size).toBe(0);
+    resolveOperations(indexedResponse([activityNativeOp(1, 1000, address)], 1000));
+    resolveTransfers(indexedResponse([], 1000));
+    const result = await pending;
+
+    expect(result.operations.length).toBe(1);
+    expect((service as any).activityStates.has(address)).toBeFalse();
+  });
+
+  it('deletes stale activity state when fallback full sync misses a TzKT level', async () => {
+    const address = 'tz1Account';
+    (service as any).ACTIVITY_WINDOW_SIZE = 2;
+    const operationUrls: string[] = [];
+    let operationCalls = 0;
+    spyOn(window, 'fetch').and.callFake((input: any) => {
+      const url = String(input);
+      if (url.includes(`/accounts/${address}/operations`)) {
+        operationUrls.push(url);
+        const call = operationCalls++;
+        if (call === 0) {
+          return Promise.resolve(indexedResponse([activityNativeOp(2, 1000, address), activityNativeOp(1, 999, address)], 1000));
+        }
+        if (call === 1) {
+          return Promise.resolve(indexedResponse([], 1006));
+        }
+        if (call === 2) {
+          return Promise.resolve(Response.json([]));
+        }
+        return Promise.resolve(indexedResponse([], 1007));
+      }
+      if (url.includes('/tokens/transfers')) {
+        return Promise.resolve(indexedResponse([], operationCalls <= 1 ? 1000 : 1006));
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    await service.getOperations(address, [], new WatchWallet());
+    await service.getOperations(address, [], new WatchWallet());
+    await service.getOperations(address, [], new WatchWallet());
+
+    expect((service as any).activityStates.has(address)).toBeTrue();
+    expect(operationUrls.length).toBe(4);
+    expect(operationUrls[1]).toContain('level.gt=995');
+    expect(operationUrls[2]).not.toContain('level.gt=');
+    expect(operationUrls[3]).not.toContain('level.gt=');
+  });
+
+  it('persists native transaction metadata on cached token transfer rows', async () => {
+    const address = 'tz1Account';
+    const contract = 'KT1TokenContract';
+    spyOn(window, 'fetch').and.callFake((input: any) => {
+      const url = String(input);
+      if (url.includes(`/accounts/${address}/operations`)) {
+        return Promise.resolve(indexedResponse([activityNativeOp(123, 1000, address)], 1000));
+      }
+      if (url.includes('/tokens/transfers')) {
+        return Promise.resolve(indexedResponse([activityTransferRow(901, 1000, contract, 'tz1Sender', address, 123)], 1000));
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    const result = await service.getOperations(address, [], new WatchWallet());
+    const cached = (service as any).activityStates.get(address).transfers[0];
+
+    expect(result.operations.length).toBe(2);
+    expect(cached.hash).toBe('hash123');
+    expect(cached.block).toBe('block123');
+  });
+
   it('should return token metadata', async () => {
     const contractAddress = 'KT1RhzBigSQWQkEZQpNSyi4abTFm5fpMyihH';
     const bigMapId = { contract: 26006, token: 26009 };

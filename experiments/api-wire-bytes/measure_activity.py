@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Measure compressed TzKT response-body bytes for activity synchronization.
 
-The harness compares the inherited full activity refresh with the cached
-incremental implementation. It measures live endpoint response bodies exactly
+The harness compares the current production full activity refresh with the cached
+incremental implementation. The pre-PR #95 inherited cost is retained only as
+historical context. It measures live endpoint response bodies exactly
 as received with gzip negotiation. Headers, TLS/TCP framing and unrelated
 traffic are intentionally outside this endpoint-level metric.
 """
@@ -19,6 +20,7 @@ from datetime import UTC, datetime
 BASE = 'https://kukai.api.tzkt.io/v1'
 USER_AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36'
 OPERATION_TYPES = 'delegation,origination,transaction,staking'
+PRODUCTION_TRANSFER_FIELDS = 'token.contract.address,token.tokenId,from.address,to.address,transactionId,amount,timestamp'
 TRANSFER_FIELDS = 'id,level,token.contract.address,token.tokenId,from.address,to.address,transactionId,amount,timestamp'
 LOOKUP_FIELDS = 'id,hash,block'
 WINDOW = 20
@@ -137,6 +139,7 @@ def reduction(current, candidate):
 def measure_account(label, address):
     operations_full_path = f'/accounts/{address}/operations?limit={WINDOW}&type={OPERATION_TYPES}&sort=1'
     transfers_legacy_path = f'/tokens/transfers?anyof.from.to={address}&limit={WINDOW}&offset=0&sort.desc=id'
+    transfers_production_path = transfers_legacy_path + '&' + select_values(PRODUCTION_TRANSFER_FIELDS)
     transfers_candidate_path = transfers_legacy_path + '&' + select_values(TRANSFER_FIELDS)
 
     endpoints = {}
@@ -144,6 +147,7 @@ def measure_account(label, address):
     for name, path in [
         ('operations_full', operations_full_path),
         ('transfers_legacy_full', transfers_legacy_path),
+        ('transfers_production_full', transfers_production_path),
         ('transfers_candidate_full', transfers_candidate_path),
     ]:
         endpoints[name], payloads[name] = endpoint(path)
@@ -154,6 +158,7 @@ def measure_account(label, address):
     candidate_missing_ids = sorted({i for i in candidate_all_ids if i not in native_ids})
 
     endpoints['lookup_legacy_full'], _ = measure_lookup(legacy_ids, projected=False)
+    endpoints['lookup_production_full'], _ = measure_lookup(legacy_ids, projected=True)
     endpoints['lookup_candidate_full'], _ = measure_lookup(candidate_missing_ids, projected=True)
 
     op_level = endpoints['operations_full']['tzkt_level']
@@ -193,25 +198,44 @@ def measure_account(label, address):
     endpoints['lookup_candidate_single_transfer'], _ = measure_lookup([first_transfer_tx] if first_transfer_tx is not None else [], projected=True)
 
     inherited_names = ['operations_full', 'transfers_legacy_full', 'lookup_legacy_full']
+    production_names = ['operations_full', 'transfers_production_full', 'lookup_production_full']
     cold_names = ['operations_full', 'transfers_candidate_full', 'lookup_candidate_full']
     tail_names = ['operations_incremental_tail', 'transfers_incremental_tail']
     settled_names = ['operations_incremental_settled', 'transfers_incremental_settled']
 
     inherited = sum_bodies(endpoints, inherited_names)
+    production = sum_bodies(endpoints, production_names)
     cold = sum_bodies(endpoints, cold_names)
     tail = sum_bodies(endpoints, tail_names)
     settled = sum_bodies(endpoints, settled_names)
-    amortized_tail = (cold + (FULL_RESYNC_POLLS - 1) * tail) / FULL_RESYNC_POLLS
-    amortized_settled = (cold + (FULL_RESYNC_POLLS - 1) * settled) / FULL_RESYNC_POLLS
+    amortized_tail = (cold + FULL_RESYNC_POLLS * tail) / (FULL_RESYNC_POLLS + 1)
+    amortized_settled = (cold + FULL_RESYNC_POLLS * settled) / (FULL_RESYNC_POLLS + 1)
     empty_ops = endpoints['operations_incremental_settled']['compressed_body_bytes']
     empty_transfers = endpoints['transfers_incremental_settled']['compressed_body_bytes']
     latest_ops_event = endpoints['operations_incremental_latest_event']['compressed_body_bytes']
     latest_transfers_event = endpoints['transfers_incremental_latest_event']['compressed_body_bytes']
     single_lookup = endpoints['lookup_candidate_single_transfer']['compressed_body_bytes']
-    native_event = latest_ops_event + empty_transfers
-    token_event_worst_case = empty_ops + latest_transfers_event + single_lookup
-    combined_event_worst_case = latest_ops_event + latest_transfers_event + single_lookup
-    amortized_combined_event = (cold + (FULL_RESYNC_POLLS - 1) * combined_event_worst_case) / FULL_RESYNC_POLLS
+    has_native_event = latest_op_level is not None
+    has_token_event = latest_transfer_level is not None
+    native_event = latest_ops_event + empty_transfers if has_native_event else None
+    token_event_worst_case = empty_ops + latest_transfers_event + single_lookup if has_token_event else None
+    combined_event_worst_case = latest_ops_event + latest_transfers_event + single_lookup if has_native_event and has_token_event else None
+    amortized_combined_event = (
+        (cold + FULL_RESYNC_POLLS * combined_event_worst_case) / (FULL_RESYNC_POLLS + 1) if combined_event_worst_case is not None else None
+    )
+
+    def group(candidate):
+        if candidate is None:
+            return {
+                'baseline_compressed_body_bytes': production,
+                'candidate_compressed_body_bytes': None,
+                'reduction_percent': None,
+            }
+        return {
+            'baseline_compressed_body_bytes': production,
+            'candidate_compressed_body_bytes': round(candidate, 1) if isinstance(candidate, float) else candidate,
+            'reduction_percent': reduction(production, candidate),
+        }
 
     return {
         'label': label,
@@ -229,52 +253,17 @@ def measure_account(label, address):
         },
         'endpoints': endpoints,
         'groups': {
-            'cold_full_sync': {
-                'inherited_compressed_body_bytes': inherited,
-                'candidate_compressed_body_bytes': cold,
-                'reduction_percent': reduction(inherited, cold),
-            },
-            'incremental_tail_scan': {
-                'inherited_compressed_body_bytes': inherited,
-                'candidate_compressed_body_bytes': tail,
-                'reduction_percent': reduction(inherited, tail),
-            },
-            'settled_incremental_scan': {
-                'inherited_compressed_body_bytes': inherited,
-                'candidate_compressed_body_bytes': settled,
-                'reduction_percent': reduction(inherited, settled),
-            },
-            'amortized_tail_scan_over_20_syncs': {
-                'inherited_compressed_body_bytes': inherited,
-                'candidate_compressed_body_bytes': round(amortized_tail, 1),
-                'reduction_percent': reduction(inherited, amortized_tail),
-            },
-            'amortized_settled_scan_over_20_syncs': {
-                'inherited_compressed_body_bytes': inherited,
-                'candidate_compressed_body_bytes': round(amortized_settled, 1),
-                'reduction_percent': reduction(inherited, amortized_settled),
-            },
-            'latest_native_event_scan': {
-                'inherited_compressed_body_bytes': inherited,
-                'candidate_compressed_body_bytes': native_event,
-                'reduction_percent': reduction(inherited, native_event),
-            },
-            'latest_token_event_scan_worst_case': {
-                'inherited_compressed_body_bytes': inherited,
-                'candidate_compressed_body_bytes': token_event_worst_case,
-                'reduction_percent': reduction(inherited, token_event_worst_case),
-            },
-            'latest_combined_event_scan_worst_case': {
-                'inherited_compressed_body_bytes': inherited,
-                'candidate_compressed_body_bytes': combined_event_worst_case,
-                'reduction_percent': reduction(inherited, combined_event_worst_case),
-            },
-            'amortized_combined_event_over_20_syncs_worst_case': {
-                'inherited_compressed_body_bytes': inherited,
-                'candidate_compressed_body_bytes': round(amortized_combined_event, 1),
-                'reduction_percent': reduction(inherited, amortized_combined_event),
-            },
+            'cold_full_sync': group(cold),
+            'incremental_tail_scan': group(tail),
+            'settled_incremental_scan': group(settled),
+            'amortized_tail_scan_over_21_syncs': group(amortized_tail),
+            'amortized_settled_scan_over_21_syncs': group(amortized_settled),
+            'latest_native_event_scan': group(native_event),
+            'latest_token_event_scan_worst_case': group(token_event_worst_case),
+            'latest_combined_event_scan_worst_case': group(combined_event_worst_case),
+            'amortized_combined_event_over_21_syncs_worst_case': group(amortized_combined_event),
         },
+        'pre_pr95_inherited_compressed_body_bytes': inherited,
     }
 
 
@@ -287,9 +276,11 @@ def print_report(results):
                 f'rows {result["rows"]:4d} encoding {result["encoding"]}'
             )
         for name, group in account['groups'].items():
+            candidate = group['candidate_compressed_body_bytes']
+            reduction_percent = group['reduction_percent']
             print(
-                f'{name:38} inherited {group["inherited_compressed_body_bytes"]:9} '
-                f'candidate {group["candidate_compressed_body_bytes"]:9} reduction {group["reduction_percent"]}%'
+                f'{name:38} baseline {group["baseline_compressed_body_bytes"]:9} '
+                f'candidate {candidate if candidate is not None else "n/a":>9} reduction {reduction_percent if reduction_percent is not None else "n/a"}%'
             )
 
 
@@ -318,7 +309,8 @@ def main():
             'full_resync_polls': FULL_RESYNC_POLLS,
             'tail_scan': 'incremental level.gt scan from the finality watermark immediately after a full sync',
             'settled_scan': 'empty scan from the observed head, modeling quiet finalized cursor advancement',
-            'amortization': 'one cold full sync plus 19 incremental scans per periodic full-resync cycle',
+            'baseline': 'origin/production after PR #95: projected token transfers plus projected duplicate transaction lookups',
+            'amortization': 'one cold full sync plus 20 incremental scans across the 21-sync periodic full-resync cycle',
         },
         'accounts': results,
     }

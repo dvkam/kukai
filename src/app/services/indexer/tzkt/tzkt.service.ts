@@ -152,6 +152,9 @@ export class TzktService implements Indexer {
     this.Tezos.addExtension(new Tzip12Module(customMetadataProvider));
     this.subjectService.logout.subscribe((loggingOut) => {
       if (loggingOut) {
+        this.activitySyncGeneration++;
+        this.activityStates.clear();
+        this.activitySyncQueues.clear();
         this.tokenBalanceSyncGeneration++;
         this.tokenBalanceStates.clear();
         this.tokenBalanceSyncQueues.clear();
@@ -192,6 +195,14 @@ export class TzktService implements Indexer {
       throw new Error('Invalid indexer list response');
     }
     return records;
+  }
+
+  private activityInteger(value: any): number | null {
+    if (typeof value !== 'number' && (typeof value !== 'string' || value.trim() === '')) {
+      return null;
+    }
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
   }
 
   private selectedValues(fields: string): string {
@@ -408,9 +419,9 @@ export class TzktService implements Indexer {
     if (!operationTypes.includes(op?.type)) {
       throw new Error('Invalid indexer operation type');
     }
-    const id = Number(op.id);
-    const level = Number(op.level);
-    if (!Number.isSafeInteger(id) || !Number.isSafeInteger(level)) {
+    const id = this.activityInteger(op.id);
+    const level = this.activityInteger(op.level);
+    if (id === null || level === null) {
       throw new Error('Invalid indexer operation row');
     }
     return {
@@ -437,18 +448,12 @@ export class TzktService implements Indexer {
 
   private cacheActivityTokenTransfer(row: any): CachedActivityTokenTransfer {
     const transfer = this.readTokenTransferRow(row);
-    const id = Number(transfer?.id);
-    const level = Number(transfer?.level);
+    const id = this.activityInteger(transfer?.id);
+    const level = this.activityInteger(transfer?.level);
     const contract = transfer?.token?.contract?.address;
     const tokenItemId = transfer?.token?.tokenId;
-    const transactionId = transfer?.transactionId == null ? null : Number(transfer.transactionId);
-    if (
-      !Number.isSafeInteger(id) ||
-      !Number.isSafeInteger(level) ||
-      !contract ||
-      tokenItemId == null ||
-      (transactionId !== null && !Number.isSafeInteger(transactionId))
-    ) {
+    const transactionId = transfer?.transactionId == null ? null : this.activityInteger(transfer.transactionId);
+    if (id === null || level === null || !contract || tokenItemId == null || (transfer?.transactionId != null && transactionId === null)) {
       throw new Error('Invalid indexer token transfer row');
     }
     return {
@@ -485,27 +490,27 @@ export class TzktService implements Indexer {
     generation: number
   ): Promise<any> {
     const { operationsResponse, transfersResponse, ops, transfers } = await this.fetchActivityRows(address, null, null, signal);
+    this.preserveCachedActivityMetadata(this.activityStates.get(address)?.transfers ?? [], transfers);
     const result = await this.buildActivityOperations(address, knownTokenIds, wallet, ops, transfers, signal);
-    if (generation === this.activitySyncGeneration && operationsResponse.tzktLevel !== null && transfersResponse.tzktLevel !== null) {
-      this.activityStates.set(address, {
-        opCursor: Math.max(0, operationsResponse.tzktLevel - this.ACTIVITY_FINALITY_DEPTH),
-        transferCursor: Math.max(0, transfersResponse.tzktLevel - this.ACTIVITY_FINALITY_DEPTH),
-        ops,
-        transfers,
-        hadFullOps: ops.length === this.ACTIVITY_WINDOW_SIZE,
-        hadFullTransfers: transfers.length === this.ACTIVITY_WINDOW_SIZE,
-        pollsSinceFull: 0
-      });
+    if (generation === this.activitySyncGeneration) {
+      if (operationsResponse.tzktLevel !== null && transfersResponse.tzktLevel !== null) {
+        this.activityStates.set(address, {
+          opCursor: Math.max(0, operationsResponse.tzktLevel - this.ACTIVITY_FINALITY_DEPTH),
+          transferCursor: Math.max(0, transfersResponse.tzktLevel - this.ACTIVITY_FINALITY_DEPTH),
+          ops,
+          transfers,
+          hadFullOps: ops.length === this.ACTIVITY_WINDOW_SIZE,
+          hadFullTransfers: transfers.length === this.ACTIVITY_WINDOW_SIZE,
+          pollsSinceFull: 0
+        });
+      } else {
+        this.activityStates.delete(address);
+      }
     }
     return result;
   }
 
-  private mergeActivityWindow<T extends { id: number; level: number }>(
-    cachedRows: T[],
-    incomingRows: T[],
-    cursor: number,
-    hadFull: boolean
-  ): { rows: T[]; shrunk: boolean } {
+  private preserveCachedActivityMetadata<T extends { id: number }>(cachedRows: T[], incomingRows: T[]): void {
     const cachedById = new Map<number, T>();
     for (const row of cachedRows) {
       cachedById.set(row.id, row);
@@ -520,6 +525,15 @@ export class TzktService implements Indexer {
         incoming.block = cached.block;
       }
     }
+  }
+
+  private mergeActivityWindow<T extends { id: number; level: number }>(
+    cachedRows: T[],
+    incomingRows: T[],
+    cursor: number,
+    hadFull: boolean
+  ): { rows: T[]; shrunk: boolean } {
+    this.preserveCachedActivityMetadata(cachedRows, incomingRows);
     if (incomingRows.length >= this.ACTIVITY_WINDOW_SIZE) {
       return { rows: incomingRows.slice(0, this.ACTIVITY_WINDOW_SIZE), shrunk: false };
     }
@@ -683,6 +697,14 @@ export class TzktService implements Indexer {
           transfer.block = metadata.block;
           txMeta.set(transfer.transactionId, metadata);
         }
+      }
+    }
+
+    for (const transfer of transferRows) {
+      const metadata = transfer.transactionId === null ? undefined : txMeta.get(transfer.transactionId);
+      if (metadata) {
+        transfer.hash = transfer.hash ?? metadata.hash;
+        transfer.block = transfer.block ?? metadata.block;
       }
     }
 
