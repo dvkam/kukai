@@ -23,6 +23,9 @@ export class LookupService {
     data: { name: string; lookupType: LookupType }[];
   }[] = [];
   private pendingLookups: Record<string, number> = {};
+  private walletLookupCheckedAt = new Map<string, number>();
+  private lookupGeneration = 0;
+  private readonly walletLookupTtlMs = 60 * 60 * 1000;
   constructor(
     private operationService: OperationService,
     private torusService: TorusService,
@@ -56,6 +59,8 @@ export class LookupService {
   clear() {
     this.records = [];
     this.pendingLookups = {};
+    this.walletLookupCheckedAt.clear();
+    this.lookupGeneration++;
   }
   mark(address: string) {
     const { x, y } = this.indexTop(address);
@@ -66,8 +71,13 @@ export class LookupService {
   }
   async recheckWalletAddresses(force: boolean) {
     console.debug('lookup wallet addresses');
-    for (const address of this.walletService.wallet.getImplicitAccounts()) {
-      this.check(address, force);
+    const now = Date.now();
+    for (const account of this.walletService.wallet.getImplicitAccounts()) {
+      const address = typeof account === 'string' ? account : account?.address;
+      const checkedAt = address ? this.walletLookupCheckedAt.get(address) : undefined;
+      if (!force || checkedAt === undefined || now - checkedAt >= this.walletLookupTtlMs) {
+        this.check(account, force);
+      }
     }
   }
   async check(address: any, force: boolean = false) {
@@ -92,16 +102,26 @@ export class LookupService {
         //   }
         // }
         // Tezos Domains
-        this.pendingLookups[address]++;
+        const generation = this.lookupGeneration;
+        const lookupStartedAt = Date.now();
+        this.incrementPendingLookup(address);
         let domain = '';
         try {
           domain = await this.tezosDomainsService.getDomainFromAddress(address);
         } catch (e) {
           console.log(address, e);
-          this.pendingLookups[address]--;
+          return;
+        } finally {
+          if (generation === this.lookupGeneration) {
+            this.decrementPendingLookup(address);
+          }
+        }
+        if (generation !== this.lookupGeneration) {
           return;
         }
-        this.pendingLookups[address]--;
+        if (this.isImplicitAccountAddress(address)) {
+          this.walletLookupCheckedAt.set(address, lookupStartedAt);
+        }
         if (domain || domain === '') {
           this.add(address, domain, LookupType.TezosDomains);
         } else {
@@ -110,6 +130,23 @@ export class LookupService {
       }
     }
   }
+  private incrementPendingLookup(address: string): void {
+    this.pendingLookups[address] = (this.pendingLookups[address] ?? 0) + 1;
+  }
+
+  private decrementPendingLookup(address: string): void {
+    const pending = (this.pendingLookups[address] ?? 1) - 1;
+    if (pending > 0) {
+      this.pendingLookups[address] = pending;
+    } else {
+      delete this.pendingLookups[address];
+    }
+  }
+
+  private isImplicitAccountAddress(address: string): boolean {
+    return this.walletService.wallet?.getImplicitAccounts().some((account) => (typeof account === 'string' ? account : account?.address) === address) ?? false;
+  }
+
   torusLookup(address: string) {
     this.operationService.torusKeyLookup(address).subscribe(async (ans: any) => {
       if (ans) {
