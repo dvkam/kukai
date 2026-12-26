@@ -46,6 +46,13 @@ class G3ReviewPacketTests(unittest.TestCase):
     with self.assertRaisesRegex(ValueError, 'Cited artifact missing'):
       self._run_with_mutated_manifest(mutate)
 
+  def test_omitted_required_exit_artifact_fails(self) -> None:
+    def mutate(manifest: dict) -> None:
+      del manifest['artifacts']['experiments/ed25519-signing/exit/evidence/run.json']
+
+    with self.assertRaisesRegex(ValueError, 'Manifest missing required artifacts'):
+      self._run_with_mutated_manifest(mutate)
+
   def test_drifted_empirical_count_fails(self) -> None:
     for field, bad_value in [
         ('p3_05_secret_needles_checked', 70),

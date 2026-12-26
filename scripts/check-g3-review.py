@@ -35,6 +35,36 @@ TEZOS_KEY_MAP = {
 }
 REQUIRED_DECISIONS = ('Q-06', 'Q-08', 'Q-09', 'Q-27', 'Q-28')
 CLOSED_DECISION_STATUSES = frozenset({'decided', 'closed', 'accepted'})
+REQUIRED_ARTIFACTS = (
+    'docs/program/program-plan-v0.5.1.md',
+    'docs/program/poc-scope.md',
+    'docs/program/owners.md',
+    'docs/program/v1-done.md',
+    'docs/program/capabilities/README.md',
+    'docs/program/verification/freeze.json',
+    'docs/program/verification/initial-obligations-v0.1.json',
+    'experiments/minimum-keys-admission/Cargo.lock',
+    'experiments/minimum-keys-admission/evidence/native-results.json',
+    'experiments/ed25519-signing/Cargo.lock',
+    'experiments/ed25519-signing/evidence/native-results.json',
+    'experiments/ed25519-signing/browser/evidence/latency-2026-11-25.json',
+    'experiments/ed25519-signing/exit/evidence/run.json',
+    'experiments/secp256k1-signing/Cargo.lock',
+    'experiments/secp256k1-signing/evidence/native-results.json',
+    'experiments/secp256k1-signing/browser/evidence/latency-2026-12-24.json',
+    'experiments/secp256k1-signing/exit/evidence/run.json',
+    'experiments/secp256k1_presignatures/evidence/run.json',
+    'experiments/p256-signing/Cargo.lock',
+    'experiments/tz4-screen/Cargo.lock',
+    'experiments/tz4-screen/evidence/run.json',
+    'experiments/device-custody-browser/Cargo.lock',
+    'experiments/device-custody-browser/evidence/browser-results.json',
+    'experiments/services-comparison/rust/Cargo.lock',
+    'experiments/services-comparison/evidence/run.json',
+    'experiments/services-comparison/vectors.json',
+    'experiments/recovery-model/evidence/run.json',
+    'experiments/signing-approval-model/evidence/run.json',
+)
 
 
 def sha256_file(path: Path) -> str:
@@ -70,6 +100,9 @@ def check_artifacts(root: Path, manifest: dict[str, Any]) -> None:
   artifacts = manifest.get('artifacts')
   if not isinstance(artifacts, dict) or not artifacts:
     raise ValueError('Manifest must list non-empty artifacts map')
+  missing_required = [path for path in REQUIRED_ARTIFACTS if path not in artifacts]
+  if missing_required:
+    raise ValueError(f'Manifest missing required artifacts: {missing_required}')
   resolved_root = root.resolve()
   for rel_path, expected_sha in artifacts.items():
     if not isinstance(rel_path, str) or not isinstance(expected_sha, str):
