@@ -35,6 +35,11 @@ export class AgreementComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  // Chrome closes a dialog on a repeated Escape even when `cancel` was prevented.
+  onClose(): void {
+    if (this.agreement.nativeElement.isConnected) this.updateAgreement();
+  }
+
   accept(): void {
     localStorage.setItem('accepted-terms', '1');
     this.agreement.nativeElement.close();

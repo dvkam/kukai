@@ -316,6 +316,8 @@ export class PrepareSendComponent extends ModalComponent implements OnInit, OnCh
               this.invalidField = null;
               this.formInvalid = res.error.message;
               this.latestSimError = res.error.message;
+              this.defaultTransactionParams = zeroTxParams;
+              this.prevEquiClass = '';
             } else {
               this.defaultTransactionParams = res;
               this.formInvalid = '';
@@ -325,6 +327,11 @@ export class PrepareSendComponent extends ModalComponent implements OnInit, OnCh
             }
           } else {
             console.log('no res');
+            // Without this, Preview would accept the estimate of the previous recipient.
+            if (this.prevEquiClass === equiClass) {
+              this.defaultTransactionParams = zeroTxParams;
+              this.prevEquiClass = '';
+            }
           }
           this.simSemaphore--;
         };
@@ -344,16 +351,10 @@ export class PrepareSendComponent extends ModalComponent implements OnInit, OnCh
   }
   equiClass(sender: string, transactions: any): string {
     let data = sender;
-    if (this.tokenTransfer) {
-      data += transactions[0].to + transactions[0].amount.toString();
-    } else {
-      for (const tx of transactions) {
-        if (tx?.to) {
-          data += tx.to;
-        } else if (tx?.meta) {
-          data += `${tx.meta.verifier}:${tx.meta.alias}`;
-        }
-      }
+    for (const tx of transactions) {
+      data += `;${tx.destination}`;
+      // The simulation uses the real amount for tokens and contracts only.
+      if (this.tokenTransfer || tx.destination.startsWith('KT1')) data += `:${tx.amount}`;
     }
     return data;
   }
@@ -497,10 +498,7 @@ export class PrepareSendComponent extends ModalComponent implements OnInit, OnCh
     assertDraftField(this.inputValidationService.gas(this.customGasLimit), 'gas', 'Invalid gas limit');
     assertDraftField(this.inputValidationService.gas(this.customStorageLimit), 'storage', 'Invalid storage limit');
     assert(!this.checkBalance(), this.checkBalance());
-    assert(
-      minimalTxs.length === this.defaultTransactionParams.customLimits?.length,
-      this.formInvalid === this.estimateService.tooSlowPreloadError ? this.estimateService.tooSlowPreloadError : 'Simulation error'
-    );
+    assert(minimalTxs.length === this.defaultTransactionParams.customLimits?.length, this.latestSimError || 'Simulation error');
     return this.opsWithCustomLimits();
   }
   opsWithCustomLimits(): FullyPreparedTransaction[] {
@@ -731,6 +729,8 @@ export class PrepareSendComponent extends ModalComponent implements OnInit, OnCh
     return !this.torusPendingLookup && this.torusLookupAddress !== '';
   }
   preview(): void {
+    // The last estimate failed or was dropped, so try again instead of refusing until the next edit.
+    if (!this.prevEquiClass) this.estimateFees();
     let txs: FullyPreparedTransaction[];
     try {
       txs = this.getFullyPreparedTxs();

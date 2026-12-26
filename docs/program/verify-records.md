@@ -44,10 +44,10 @@ print('Local file links resolve')
 PY
 ```
 
-These checks do not validate external URL contents or prove the plan's security claims. The baseline retains its original CRLF line endings. Check whitespace with CRLF allowed.
+These checks do not validate external URL contents or prove the plan's security claims. The baseline retains its original CRLF line endings. Check whitespace with CRLF allowed. Recorded tool output and third-party notices keep their original bytes and are left out.
 
 ```sh
-git -c core.whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol diff --check f0fa7222a039012797383fe4a68594e10b92a888...HEAD
+git -c core.whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol diff --check f0fa7222a039012797383fe4a68594e10b92a888...HEAD -- . ':!*/evidence/*' ':!docs/program/provenance/notices/*'
 ```
 
 ## Inspect current GitHub dependencies

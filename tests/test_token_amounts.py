@@ -33,7 +33,8 @@ class TokenAmountTests(unittest.TestCase):
 
     def test_provider_context_and_consistency(self):
         for change in [{"provider":"node-A"}, {"block":"fork"}, {"decimals":7},
-                       {"read_asset":replace(self.asset, token_id="other")}, {"source":"absent","decimals":None}]:
+                       {"read_asset":replace(self.asset, token_id="other")}, {"source":"absent","decimals":None},
+                       {"source":"offchain"}]:
             self.assertEqual(self.result(100, 6, **change).verdict, "refuse")
 
     def test_standard_specific_sources(self):
