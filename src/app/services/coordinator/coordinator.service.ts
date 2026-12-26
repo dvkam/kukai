@@ -454,7 +454,7 @@ export class CoordinatorService {
         }
         account.activities.unshift(transaction);
         const destinationAccount = this.walletService.wallet?.getAccount(op.destination);
-        if (destinationAccount && transaction.type === 'transaction') {
+        if (destinationAccount?.activities && transaction.type === 'transaction') {
           destinationAccount.activities.unshift({ ...transaction });
         }
       }

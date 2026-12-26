@@ -29,6 +29,16 @@ describe('TzktService', () => {
     expect(fetchResponse).toHaveBeenCalledTimes(2);
   });
 
+  it('does not report an address as unused when the indexer refuses the request', async () => {
+    const fetchResponse = spyOn(window, 'fetch').and.resolveTo(Response.json({ code: 429, error: 'Too many requests' }, { status: 429 }));
+    await expectAsync(service.isUsedAccount('tz1Account')).toBeRejected();
+
+    fetchResponse.and.resolveTo(Response.json({ type: 'empty', address: 'tz1Account' }));
+    await expectAsync(service.isUsedAccount('tz1Account')).toBeResolvedTo(false);
+    fetchResponse.and.resolveTo(Response.json({ type: 'user', address: 'tz1Account' }));
+    await expectAsync(service.isUsedAccount('tz1Account')).toBeResolvedTo(true);
+  });
+
   it('preserves duplicate token ids when checking known metadata', async () => {
     const address = 'tz1Account';
     const contract = 'KT1TokenContract';

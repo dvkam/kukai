@@ -93,6 +93,17 @@ describe('[ Coordinator ]', () => {
     expect(service).toBeTruthy();
   });
 
+  it('records a transfer to an own account whose activity never loaded', () => {
+    const sender = { address: 'tz1Sender', activities: [] };
+    const receiver = { address: 'tz1Receiver', activities: null };
+    (TestBed.inject(WalletService) as any).wallet = { getAccount: (address: string) => [sender, receiver].find((account) => account.address === address) };
+
+    service.addUnconfirmedOperations('tz1Sender', { opHash: 'op', transactions: [{ amount: '1', destination: 'tz1Receiver' }] });
+
+    expect(sender.activities.length).toBe(1);
+    expect(receiver.activities).toBeNull();
+  });
+
   it('keeps discover out of the background price scheduler', () => {
     const internals = service as any;
     spyOn(internals.signalService, 'init');
