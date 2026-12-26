@@ -940,7 +940,7 @@
       "id": "optional_tezos_tz4_deferred",
       "category": "optional_curve",
       "status": "DEFERRED",
-      "description": "Owned tz4 (BLS12-381) is recommended deferred under POC-001 (issue #16, Q-28 open); no WASM or iPhone latency measurements."
+      "description": "Tezos tz4 (BLS12-381) native trusted-dealer 2-of-3 signing and offline exit merged in PR #118 (recommended deferred under POC-001; issue #16, Q-28 open); browser WASM and physical iPhone measurements remain UNRUN."
     }
   ],
   "decision_loopbacks": [
@@ -972,7 +972,7 @@
       "id": "LB-05",
       "owner": "dvkam",
       "targets": ["Q-27", "Q-28", "P3-02 (#25)", "P3-03 (#26)", "P3-04 (#27)", "P3-09 (#32)"],
-      "finding": "Optional Tezos curves: tz2 inherits secp256k1 setup/signing cost and exposed a high-S verifier bug in tezos_crypto_rs 0.6.0; tz3 native admission and offline exit merged in PR #111 on cggmp24 0.7.0-alpha.3 (recommended deferred, WASM/iOS unrun); tz4 is recommended deferred."
+      "finding": "Optional Tezos curves: tz2 inherits secp256k1 setup/signing cost and exposed a high-S verifier bug in tezos_crypto_rs 0.6.0; tz3 native admission and offline exit merged in PR #111 on cggmp24 0.7.0-alpha.3 (recommended deferred, WASM/iOS unrun); tz4 native trusted-dealer 2-of-3 signing and offline exit merged in PR #118 (recommended deferred, WASM/iOS unrun)."
     },
     {
       "id": "LB-06",
