@@ -82,6 +82,14 @@ jobs:
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- "$(command -v python3)" \
             experiments/secp256k1-signing/exit/check_tz2.py experiments/secp256k1-signing/target/release/examples \
             "$(command -v node)" --parent-net-inode "$parent_net"
+      - name: Verify a retained-quorum Tezos tz3 (P-256) reveal and transfer exit without network access
+        run: |
+          cargo +1.100.0 build --release --locked --example exit_tz3_fixture --example exit_tz3_transfer \
+            --manifest-path experiments/p256-signing/Cargo.toml
+          parent_net=$(stat -Lc %i /proc/self/ns/net)
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- "$(command -v python3)" \
+            experiments/p256-signing/exit/check_tz3.py experiments/p256-signing/target/release/examples \
+            "$(command -v node)" --parent-net-inode "$parent_net"
       - name: Verify Rust Tezos U025 codec against Taquito 25.1.1 and pinned Octez vectors
         run: |
           cargo +1.100.0 build --locked --example tezos_codec_cli \
@@ -108,7 +116,7 @@ jobs:
           node-version: 24.22.1
       - run: python -m pip install -r requirements-ci.txt
       - run: ruff check experiments/token_amounts experiments/signing_policy experiments/web_limits experiments/library-build-check/run.py scripts/check-program-docs.py experiments/browser-prf/run.py experiments/ed25519-signing/browser/run.py experiments/secp256k1-signing/browser/run.py experiments/secp256k1_presignatures tests
-      - run: ruff check experiments/recovery-model/check.py experiments/signing-approval-model/check.py experiments/services-comparison/check.py experiments/ed25519-signing/exit/check.py experiments/ed25519-signing/exit/check_tz1.py experiments/secp256k1-signing/exit/check.py experiments/secp256k1-signing/exit/check_tz2.py experiments/secp256k1-signing/exit/check_threshold.py experiments/secp256k1-signing/exit/openssl_verify.py
+      - run: ruff check experiments/recovery-model/check.py experiments/signing-approval-model/check.py experiments/services-comparison/check.py experiments/ed25519-signing/exit/check.py experiments/ed25519-signing/exit/check_tz1.py experiments/secp256k1-signing/exit/check.py experiments/secp256k1-signing/exit/check_tz2.py experiments/secp256k1-signing/exit/check_threshold.py experiments/secp256k1-signing/exit/openssl_verify.py experiments/p256-signing/exit/check_tz3.py
       - run: pyright
       - run: python -m unittest discover -s tests -v
       - run: ruff check experiments/web-wallet-performance experiments/tezos-balance-refresh/run.py experiments/device-custody-browser/browser/run.py
@@ -181,6 +189,10 @@ jobs:
           parent_net=$(stat -Lc %i /proc/self/ns/net)
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- "$(command -v python)" \
             experiments/secp256k1-signing/exit/check_threshold.py experiments/secp256k1-signing/target/release/examples --parent-net-inode "$parent_net"
+      - run: cargo +1.100.0 fmt --manifest-path experiments/p256-signing/Cargo.toml -- --check
+      - run: cargo +1.100.0 clippy --release --manifest-path experiments/p256-signing/Cargo.toml --locked --all-targets -- -D warnings
+      - run: cargo +1.100.0 clippy --locked --lib --release --target wasm32-unknown-unknown --manifest-path experiments/p256-signing/Cargo.toml -- -D warnings
+      - run: cargo +1.100.0 test --release --manifest-path experiments/p256-signing/Cargo.toml --locked --test tz3_admission -- --nocapture
       - run: cargo +1.100.0 fmt --manifest-path experiments/tz4-screen/Cargo.toml -- --check
       - run: cargo +1.100.0 clippy --manifest-path experiments/tz4-screen/Cargo.toml --locked --all-targets -- -D warnings
       - run: cargo +1.100.0 test --manifest-path experiments/tz4-screen/Cargo.toml --locked
