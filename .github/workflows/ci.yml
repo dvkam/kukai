@@ -90,6 +90,14 @@ jobs:
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- "$(command -v python3)" \
             experiments/p256-signing/exit/check_tz3.py experiments/p256-signing/target/release/examples \
             "$(command -v node)" --parent-net-inode "$parent_net"
+      - name: Verify retained-quorum Tezos tz4 reveal, PoP, and transfer signatures without network access
+        run: |
+          cargo +1.100.0 build --locked --example exit_tz4_fixture --example exit_tz4_transfer \
+            --manifest-path experiments/tz4-screen/Cargo.toml
+          parent_net=$(stat -Lc %i /proc/self/ns/net)
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- "$(command -v python3)" \
+            experiments/tz4-screen/exit/check_tz4.py experiments/tz4-screen/target/debug/examples \
+            "$(command -v node)" --parent-net-inode "$parent_net"
       - name: Verify Rust Tezos U025 codec against Taquito 25.1.1 and pinned Octez vectors
         run: |
           cargo +1.100.0 build --locked --example tezos_codec_cli \
@@ -116,7 +124,7 @@ jobs:
           node-version: 24.22.1
       - run: python -m pip install -r requirements-ci.txt
       - run: ruff check experiments/token_amounts experiments/signing_policy experiments/web_limits experiments/library-build-check/run.py scripts/check-program-docs.py experiments/browser-prf/run.py experiments/ed25519-signing/browser/run.py experiments/secp256k1-signing/browser/run.py experiments/secp256k1_presignatures tests
-      - run: ruff check experiments/recovery-model/check.py experiments/signing-approval-model/check.py experiments/services-comparison/check.py experiments/ed25519-signing/exit/check.py experiments/ed25519-signing/exit/check_tz1.py experiments/secp256k1-signing/exit/check.py experiments/secp256k1-signing/exit/check_tz2.py experiments/secp256k1-signing/exit/check_threshold.py experiments/secp256k1-signing/exit/openssl_verify.py experiments/p256-signing/exit/check_tz3.py
+      - run: ruff check experiments/recovery-model/check.py experiments/signing-approval-model/check.py experiments/services-comparison/check.py experiments/ed25519-signing/exit/check.py experiments/ed25519-signing/exit/check_tz1.py experiments/secp256k1-signing/exit/check.py experiments/secp256k1-signing/exit/check_tz2.py experiments/secp256k1-signing/exit/check_threshold.py experiments/secp256k1-signing/exit/openssl_verify.py experiments/p256-signing/exit/check_tz3.py experiments/tz4-screen/exit/check_tz4.py
       - run: pyright
       - run: python -m unittest discover -s tests -v
       - run: ruff check experiments/web-wallet-performance experiments/tezos-balance-refresh/run.py experiments/device-custody-browser/browser/run.py
