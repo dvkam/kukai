@@ -5,7 +5,9 @@ import { EstimateService, DEFAULT_FEE_PARAMS, parseFeeParams } from './estimate.
 import { CONSTANTS } from '../../../environments/environment';
 import { http_imports, rx, translate_imports, ErrorHandlingService } from '../../../../spec/helpers/service.helper';
 import { OperationService } from '../operation/operation.service';
-import { of, Observable } from 'rxjs';
+import { of, Observable, NEVER, throwError, timer } from 'rxjs';
+import { map } from 'rxjs/operators';
+import { OperationsComponent } from '../../components/modals/operations/operations.component';
 import { InputValidationService } from '../input-validation/input-validation.service';
 
 import { TranslateService, TranslateLoader, TranslateFakeLoader, TranslateModule } from '@ngx-translate/core';
@@ -221,5 +223,170 @@ describe('EstimateService', () => {
       await settle();
       expect(estimate.calls.allArgs().map(([, , token]) => token)).toEqual(['', 'KT1Token:0']);
     });
+
+    it('Should continue when reloading an old counter fails', async () => {
+      service.hash = 'BLhead';
+      const estimate = spyOn<any>(service, '_estimate').and.rejectWith({ message: 'An operation assumed a contract counter in the past' });
+      spyOn(service, 'preLoadData').and.rejectWith(new Error('node unavailable'));
+      const first = jasmine.createSpy('first');
+      const later = jasmine.createSpy('later');
+      service.estimateTransactions(transfer('tz1First'), 'tz1Sender', '', first);
+      await settle();
+      expect(first).toHaveBeenCalledOnceWith({ error: { message: 'An operation assumed a contract counter in the past' } });
+      estimate.and.resolveTo({ fee: 1 });
+      service.estimateTransactions(transfer('tz1Second'), 'tz1Sender', '', later);
+      await settle();
+      expect(later).toHaveBeenCalledOnceWith({ fee: 1 });
+    });
+
+    describe('with the data of another account', () => {
+      const own = { pkh: 'tz1Own', pk: 'edpkOwn' };
+      const dapp = { pkh: 'tz1DApp', pk: 'edpkDApp' };
+      const load = ({ pkh, pk }: typeof own) => service.init('BLhead', 'chain', 'proto', 1, null, pk, pkh);
+
+      it('Should load the account of the request first', async () => {
+        const preload = spyOn(service, 'preLoadData').and.callFake(async (pkh, pk) => load({ pkh, pk }));
+        const used: string[] = [];
+        spyOn<any>(service, '_estimate').and.callFake(async () => void used.push(`${service.pkh} ${service.pk}`));
+        load(dapp);
+        service.estimateTransactions(transfer('tz1First'), own.pkh, '', () => {}, own);
+        await settle();
+        service.estimateTransactions(transfer('tz1Second'), own.pkh, '', () => {}, own);
+        await settle();
+        expect(used).toEqual(['tz1Own edpkOwn', 'tz1Own edpkOwn']);
+        expect(preload).toHaveBeenCalledTimes(1);
+      });
+
+      it('Should report an error when that account cannot be loaded', async () => {
+        spyOn(service, 'preLoadData').and.rejectWith(new Error('node unavailable'));
+        const estimate = spyOn<any>(service, '_estimate');
+        const callback = jasmine.createSpy('callback');
+        load(dapp);
+        service.estimateTransactions(transfer('tz1First'), own.pkh, '', callback, own);
+        await settle();
+        expect(callback).toHaveBeenCalledOnceWith({ error: { message: service.tooSlowPreloadError } });
+        expect(estimate).not.toHaveBeenCalled();
+      });
+
+      it('Should count the storage of the right account when another one is loaded during the simulation', async () => {
+        const contents = [
+          {
+            kind: 'transaction',
+            source: own.pkh,
+            destination: 'tz1New',
+            amount: '1',
+            fee: '0',
+            metadata: {
+              operation_result: {
+                status: 'applied',
+                consumed_milligas: '1000000',
+                balance_updates: [
+                  { contract: own.pkh, change: '-1' },
+                  { contract: own.pkh, change: '-64250' }
+                ]
+              }
+            }
+          }
+        ];
+        spyOn(service, 'simulate').and.callFake(() => {
+          load(dapp);
+          return of({ contents });
+        });
+        spyOn((service as any).operationService, 'createTransactionObject').and.returnValue({});
+        spyOn((service as any).operationService, 'localForge').and.returnValue(of('00'));
+        const callback = jasmine.createSpy('callback');
+        load(own);
+        service.estimateTransactions(transfer('tz1New'), own.pkh, '', callback, own);
+        await settle();
+        expect(callback.calls.mostRecent().args[0].storage).toBe(257);
+      });
+    });
+  });
+
+  describe('with real account loading', () => {
+    const own = { pkh: 'tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb', pk: 'edpktubBcCqnS8pUJaYyf7dqqvSR3CgTcLRXKP8L6AubzoZxTjYGpT' };
+    const dapp = { pkh: 'tz1aSkwEot3L2kmUvcoxzjMomb9mvBNuzFK6', pk: 'edpktubBcCqnS8pUJaYyf7dqqvSR3CgTcLRXKP8L6AubzoZxTjYGpT' };
+    const HASH = 'BLZisMgE9cb7nf1yaEHB3QfU53uavjmJyC11DVto5gKmS6zrYe9';
+    const tx = [{ kind: 'transaction', destination: 'tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN', amount: '1' }];
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let op: any;
+    beforeEach(() => {
+      op = (service as any).operationService;
+      service.init(HASH, 'chain', 'proto', 1, null, dapp.pk, dapp.pkh);
+    });
+    it('Should answer when the reload never answers', async () => {
+      spyOn((service as any).utilsService, 'sleep').and.resolveTo();
+      spyOn(op, 'getHeader').and.returnValue(NEVER);
+      spyOn(op, 'getRpc').and.returnValue(NEVER);
+      const first = jasmine.createSpy('first');
+      service.estimateTransactions(structuredClone(tx), own.pkh, '', first, own);
+      await wait(20);
+      expect(first).toHaveBeenCalledOnceWith({ error: { message: service.tooSlowPreloadError } });
+    });
+    it('Should estimate again after one failed reload', async () => {
+      spyOn((service as any).utilsService, 'sleep').and.resolveTo();
+      const header = spyOn(op, 'getHeader').and.returnValue(throwError(() => new Error('offline')));
+      spyOn(op, 'getRpc').and.callFake((u: string) => of(u.endsWith('counter') ? '1' : null));
+      spyOn<any>(service, '_estimate').and.resolveTo({ fee: 1 });
+      const first = jasmine.createSpy('first');
+      const second = jasmine.createSpy('second');
+      service.estimateTransactions(structuredClone(tx), own.pkh, '', first, own);
+      await wait(20);
+      expect(first).toHaveBeenCalledOnceWith({ error: { message: service.tooSlowPreloadError } });
+      header.and.returnValue(of({ hash: HASH, chain_id: 'c', protocol: 'p' }));
+      service.estimateTransactions(structuredClone(tx), own.pkh, '', second, own);
+      await wait(20);
+      expect(second).toHaveBeenCalledOnceWith({ fee: 1 });
+    });
+    it('Should estimate again after the reload for an old counter failed', async () => {
+      spyOn((service as any).utilsService, 'sleep').and.resolveTo();
+      const header = spyOn(op, 'getHeader').and.returnValue(throwError(() => new Error('offline')));
+      spyOn(op, 'getRpc').and.callFake((u: string) => of(u.endsWith('counter') ? '1' : null));
+      const est = spyOn<any>(service, '_estimate').and.rejectWith({ message: 'An operation assumed a contract counter in the past' });
+      service.estimateTransactions(structuredClone(tx), dapp.pkh, '', () => {}, dapp);
+      await wait(20);
+      est.and.resolveTo({ fee: 1 });
+      header.and.returnValue(of({ hash: HASH, chain_id: 'c', protocol: 'p' }));
+      const second = jasmine.createSpy('second');
+      service.estimateTransactions(structuredClone(tx), dapp.pkh, '', second, dapp);
+      await wait(20);
+      expect(second).toHaveBeenCalledOnceWith({ fee: 1 });
+    });
+    for (const draftIsWaiting of [false, true]) {
+      it(`Should leave the operations dialog with bytes to sign, draft estimating: ${draftIsWaiting}`, async () => {
+        spyOn(op, 'getHeader').and.returnValue(timer(5).pipe(map(() => ({ hash: HASH, chain_id: 'c', protocol: 'p' }))));
+        spyOn(op, 'getRpc').and.callFake((u: string) => timer(5).pipe(map(() => (u.endsWith('counter') ? '1' : own.pk))));
+        spyOn<any>(service, '_estimate').and.resolveTo({ fee: 1 });
+        spyOn<any>(service, '_estimateOperations').and.callFake(async () => {
+          if (draftIsWaiting) service.estimateTransactions(structuredClone(tx), own.pkh, '', () => {}, own);
+          await wait(50);
+          return { customLimits: [{ gasLimit: 200, storageLimit: 0 }], fee: 0.0004, burn: 0, gas: 200, storage: 0, reveal: false };
+        });
+        const operations = [{ kind: 'transaction', destination: tx[0].destination, amount: '1' }];
+        const c: any = Object.assign(Object.create(OperationsComponent.prototype), {
+          name: 'operations',
+          operations,
+          account: { ...dapp, address: dapp.pkh },
+          estimateService: service,
+          inputValidationService: TestBed.inject(InputValidationService),
+          operationService: op,
+          externalRequest: { operationRequest: { operationDetails: operations } },
+          customFee: { fee: '', gas: '', storage: '' },
+          messageService: { startSpinner: async () => {}, stopSpinner: async () => {}, addError: () => {} },
+          walletService: { wallet: {} },
+          subscriptions: { add: () => {} },
+          subjectService: { confirmedOp: { subscribe: () => {} } }
+        });
+        expect(await c.estimateFees()).toBeTrue();
+        c.openModal();
+        clearInterval(c.interval);
+        await wait(100);
+        expect(c.opbytes).toMatch(/^03[0-9a-f]+$/);
+        const bytes = c.opbytes;
+        service.init(HASH, 'chain', 'proto', 1, null, own.pk, own.pkh);
+        await c.prepareOperations();
+        expect(c.opbytes).withContext('another account is loaded').toBe(bytes);
+      });
+    }
   });
 });
