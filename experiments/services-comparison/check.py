@@ -181,10 +181,14 @@ def executable_proof(source: str) -> str:
     proof = PROOF_FILE.read_text(encoding="utf-8")
     predicates = proof[proof.index("pub open spec fn no_approval(") : proof.index("pub fn signing_init(")]
     body = re.sub(r"\A(//!.*\n)+", "", source)
-    # Verus sees one build configuration of a rewritten copy. Conditional code, any macro (option_env!, line!)
-    # or a block comment could hide a fault from it.
-    if re.search(r"\b(assume|admit|unsafe|verifier|verus\w*|cfg|cfg_attr|macro_rules)\b|\w!|/\*|\*/", body):
-        raise ValueError(f"{EXECUTABLE_FILE} contains a proof escape or conditional code")
+    # Verus sees one build configuration of a rewritten copy. Conditional code, a macro (option_env!, `line !()`),
+    # a comment, a string or a crate that Cargo.toml can replace (`core`) could hide a fault from it.
+    escapes = (
+        r"\b(assume|admit|unsafe|verifier|verus\w*|cfg|cfg_attr|macro_rules|use|mod|extern|core|std|alloc|vstd|builtin\w*)\b"
+        r"|\w!|!\s*[(\[{]|/[/*]|\""
+    )
+    if re.search(escapes, body):
+        raise ValueError(f"{EXECUTABLE_FILE} contains code that the proof may see differently from Cargo")
     # `Structural` makes `==` on these plain field-by-field types the logical equality.
     body = body.replace("#[derive(Debug, PartialEq, Eq, Clone, Copy)]", "#[derive(Debug, PartialEq, Eq, Clone, Copy, Structural)]")
 
