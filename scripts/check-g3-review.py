@@ -33,6 +33,8 @@ TEZOS_KEY_MAP = {
     'tz4': 'tezos_tz4',
     'tz5': 'tezos_tz5',
 }
+REQUIRED_DECISIONS = ('Q-06', 'Q-08', 'Q-09', 'Q-27', 'Q-28')
+CLOSED_DECISION_STATUSES = frozenset({'decided', 'closed', 'accepted'})
 
 
 def sha256_file(path: Path) -> str:
@@ -299,9 +301,22 @@ def check_gate_invariants(root: Path, manifest: dict[str, Any], readme_text: str
   prereqs_open = any(prereqs.get(gate) != 'passed' for gate in ('G1', 'G2', 'C2', 'C3'))
   signoff_pending = manifest.get('owner_signoff') != 'accepted'
 
-  if verdict == 'pass' and (floor_blocked or prereqs_open or signoff_pending):
+  decisions = manifest.get('architecture_decisions')
+  if not isinstance(decisions, dict):
+    raise TypeError('Manifest missing architecture_decisions')
+  missing_decisions = [d for d in REQUIRED_DECISIONS if d not in decisions]
+  if missing_decisions:
+    raise ValueError(f'Manifest missing required architecture decisions: {missing_decisions}')
+  decisions_open = any(
+      not isinstance(decisions[d], dict)
+      or decisions[d].get('status') not in CLOSED_DECISION_STATUSES
+      for d in REQUIRED_DECISIONS
+  )
+
+  if verdict == 'pass' and (floor_blocked or prereqs_open or signoff_pending or decisions_open):
     raise ValueError(
-        'G3 verdict cannot be "pass" while floor blockers, open prerequisites, or pending owner sign-off remain'
+        'G3 verdict cannot be "pass" while floor blockers, open prerequisites, open decisions, '
+        'or pending owner sign-off remain'
     )
 
   if verdict != 'pass' and manifest.get('phase4_custody_tickets_unblocked') is not False:

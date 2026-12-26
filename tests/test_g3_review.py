@@ -69,6 +69,25 @@ class G3ReviewPacketTests(unittest.TestCase):
     with self.assertRaisesRegex(ValueError, 'cannot be "pass"'):
       self._run_with_mutated_manifest(mutate)
 
+  def test_pass_verdict_rejected_when_architecture_decisions_open(self) -> None:
+    def mutate(manifest: dict) -> None:
+      manifest['verdict'] = 'pass'
+      manifest['owner_signoff'] = 'accepted'
+      for gate in ('G1', 'G2', 'C2', 'C3'):
+        manifest['prerequisite_gates'][gate] = 'passed'
+      for floor_key in ('ed25519_floor', 'secp256k1_floor'):
+        entry = manifest['key_types'][floor_key]
+        entry['production_gate_status'] = 'admitted'
+        entry['open_blockers'] = []
+        entry['critical_advisories'] = []
+        entry['independent_review_booked'] = True
+        entry['iphone_measured'] = True
+        entry['browser_wasm_measured'] = True
+        entry['offline_exit_verified'] = True
+
+    with self.assertRaisesRegex(ValueError, 'open decisions'):
+      self._run_with_mutated_manifest(mutate)
+
   def test_phase4_cannot_unblock_while_g3_blocked(self) -> None:
     def mutate(manifest: dict) -> None:
       manifest['phase4_custody_tickets_unblocked'] = True
