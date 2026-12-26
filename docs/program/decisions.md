@@ -12,6 +12,8 @@ The external-review verdicts in appendix R record review history. Only amendment
 
 [POC-001](poc-scope.md) records the owner's subsequent direction to continue as an unfunded solo PoC, with `dvkam` as the only human reviewer. Production dependencies remain deferred. The baseline decisions above are preserved.
 
+The [P2-05 candidate screen](../../experiments/tz4-screen/README.md) and the [P3-04 experiment](../../experiments/tz4-screen/tz4-admission.md) recommended deferring owned tz4 accounts. On 26 December 2026 the owner decided against that: owned tz4 accounts are not deferred. This does not admit them, and DEC-019 is unchanged. They still need to pass DEC-027. Q-28 stays open until issue #16 selects a library and scheme that create the key shares without a trusted dealer and can produce the proof of possession for a tz4 reveal.
+
 ## Proposals awaiting decisions
 
 Every baseline item labelled Proposal remains proposed. This index groups those items by decision work. It does not approve their implementation.
@@ -30,5 +32,3 @@ Every baseline item labelled Proposal remains proposed. This index groups those 
 | Section 8 property lists, trust boundaries, verification reports, and proof obligations | P0-06 prepares the initial register, issue #6. P2-01 freezes the model-specific obligations, issue #12. P2-10 supplies proof evidence, issue #21. |
 
 The section 8 safety requirements constrain these proposals. Neither a proposal's status nor an approved liveness exception can waive a mandatory safety property. The [question register](owners.md#questions) routes every open choice to its closing ticket. Any new proposal needs a dated decision entry under the [charter's acceptance rules](charter.md#accountability-and-acceptance).
-
-The [P2-05 candidate screen](../../experiments/tz4-screen/README.md) and the [P3-04 experiment](../../experiments/tz4-screen/tz4-admission.md) recommended deferring owned tz4 accounts under POC-001. On 26 December 2026 the owner decided against that: owned tz4 accounts are not deferred. This does not admit them. They still need to pass DEC-027. Q-28 stays open until issue #16 selects a library and scheme that create the key shares without a trusted dealer.
