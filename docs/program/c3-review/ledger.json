@@ -934,7 +934,7 @@
       "id": "optional_tezos_tz3_production_evidence",
       "category": "optional_curve",
       "status": "UNRUN",
-      "description": "No committed P-256 (tz3) evidence JSON exists on production yet (tracked in issue #26 / PR #111)."
+      "description": "Tezos tz3 (P-256) native admission and offline exit merged in PR #111 (cggmp24 0.7.0-alpha.3, recommended deferred), but browser WASM and physical iPhone latency measurements remain UNRUN."
     },
     {
       "id": "optional_tezos_tz4_deferred",
@@ -972,7 +972,7 @@
       "id": "LB-05",
       "owner": "dvkam",
       "targets": ["Q-27", "Q-28", "P3-02 (#25)", "P3-03 (#26)", "P3-04 (#27)", "P3-09 (#32)"],
-      "finding": "Optional Tezos curves: tz2 inherits secp256k1 setup/signing cost and exposed a high-S verifier bug in tezos_crypto_rs 0.6.0; tz3 has no committed evidence on production; tz4 is recommended deferred."
+      "finding": "Optional Tezos curves: tz2 inherits secp256k1 setup/signing cost and exposed a high-S verifier bug in tezos_crypto_rs 0.6.0; tz3 native admission and offline exit merged in PR #111 on cggmp24 0.7.0-alpha.3 (recommended deferred, WASM/iOS unrun); tz4 is recommended deferred."
     },
     {
       "id": "LB-06",
