@@ -4,6 +4,8 @@ This experiment supplies incremental compatibility, proof-of-possession, rogue-k
 
 ## Recommendation: Defer owned `tz4` accounts
 
+> **Owner decision, 26 December 2026:** owned tz4 accounts are not deferred. The recommendation below is kept as the record of this experiment. See the [decision record](../../docs/program/decisions.md).
+
 **Defer owned `tz4` accounts** while keeping `tz4` address recognition, `tz4` recipient transfers, and protocol capability checks in scope and independent of owned-account admission.
 
 - [P2-05 (issue #16)](https://github.com/dvkam/kukai/issues/16) has not selected a vetted, license-clear, Octez-compatible dealerless threshold BLS DKG candidate. All three surveyed candidates (`threshold_crypto 0.4.0`, Celo threshold BLS, and ZenGo `multi-party-bls`) retain compatibility, DKG, license, or audit gaps; see [P2-05 candidate screen](README.md).
