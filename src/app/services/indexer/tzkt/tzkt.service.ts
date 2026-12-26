@@ -490,7 +490,7 @@ export class TzktService implements Indexer {
     generation: number
   ): Promise<any> {
     const { operationsResponse, transfersResponse, ops, transfers } = await this.fetchActivityRows(address, null, null, signal);
-    this.preserveCachedActivityMetadata(this.activityStates.get(address)?.transfers ?? [], transfers);
+    this.preserveCachedActivityMetadata(this.activityStates.get(address)?.transfers ?? [], transfers, this.activityStates.get(address)?.transferCursor ?? -1);
     const result = await this.buildActivityOperations(address, knownTokenIds, wallet, ops, transfers, signal);
     if (generation === this.activitySyncGeneration) {
       if (operationsResponse.tzktLevel !== null && transfersResponse.tzktLevel !== null) {
@@ -510,7 +510,7 @@ export class TzktService implements Indexer {
     return result;
   }
 
-  private preserveCachedActivityMetadata<T extends { id: number }>(cachedRows: T[], incomingRows: T[]): void {
+  private preserveCachedActivityMetadata<T extends { id: number; level: number }>(cachedRows: T[], incomingRows: T[], cursor: number): void {
     const cachedById = new Map<number, T>();
     for (const row of cachedRows) {
       cachedById.set(row.id, row);
@@ -518,10 +518,13 @@ export class TzktService implements Indexer {
     for (const row of incomingRows) {
       const cached = cachedById.get(row.id) as any;
       const incoming = row as any;
-      if (cached?.hash && incoming.hash === undefined) {
+      if (!cached || cached.level > cursor) {
+        continue;
+      }
+      if (cached.hash && incoming.hash === undefined) {
         incoming.hash = cached.hash;
       }
-      if (cached?.block && incoming.block === undefined) {
+      if (cached.block && incoming.block === undefined) {
         incoming.block = cached.block;
       }
     }
@@ -533,7 +536,7 @@ export class TzktService implements Indexer {
     cursor: number,
     hadFull: boolean
   ): { rows: T[]; shrunk: boolean } {
-    this.preserveCachedActivityMetadata(cachedRows, incomingRows);
+    this.preserveCachedActivityMetadata(cachedRows, incomingRows, cursor);
     if (incomingRows.length >= this.ACTIVITY_WINDOW_SIZE) {
       return { rows: incomingRows.slice(0, this.ACTIVITY_WINDOW_SIZE), shrunk: false };
     }
@@ -658,14 +661,14 @@ export class TzktService implements Indexer {
     const unknownTokenIds = [];
     const ops = this.mapNativeActivityOps(nativeRows, address, wallet);
     const txMeta = new Map<number, { hash: string; block: string }>();
-    for (const op of nativeRows) {
-      if (op.type === 'transaction' && op.hash && op.block) {
-        txMeta.set(op.id, { hash: op.hash, block: op.block });
-      }
-    }
     for (const transfer of transferRows) {
       if (transfer.transactionId !== null && transfer.hash && transfer.block) {
         txMeta.set(transfer.transactionId, { hash: transfer.hash, block: transfer.block });
+      }
+    }
+    for (const op of nativeRows) {
+      if (op.type === 'transaction' && op.hash && op.block) {
+        txMeta.set(op.id, { hash: op.hash, block: op.block });
       }
     }
 
@@ -703,8 +706,8 @@ export class TzktService implements Indexer {
     for (const transfer of transferRows) {
       const metadata = transfer.transactionId === null ? undefined : txMeta.get(transfer.transactionId);
       if (metadata) {
-        transfer.hash = transfer.hash ?? metadata.hash;
-        transfer.block = transfer.block ?? metadata.block;
+        transfer.hash = metadata.hash;
+        transfer.block = metadata.block;
       }
     }
 

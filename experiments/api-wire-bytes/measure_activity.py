@@ -110,6 +110,15 @@ def candidate_transfer_transaction_ids(rows):
     return ids
 
 
+def production_transfer_transaction_ids(rows):
+    ids = []
+    for row in rows if isinstance(rows, list) else []:
+        value = row[4] if isinstance(row, list) and len(row) > 4 else None
+        if value is not None:
+            ids.append(int(value))
+    return ids
+
+
 def lookup_path(ids, projected):
     if not ids:
         return None
@@ -154,11 +163,12 @@ def measure_account(label, address):
 
     native_ids = {int(row['id']) for row in payloads['operations_full'] if isinstance(row, dict) and row.get('type') == 'transaction' and row.get('id') is not None}
     legacy_ids = legacy_transfer_transaction_ids(payloads['transfers_legacy_full'])
+    production_ids = production_transfer_transaction_ids(payloads['transfers_production_full'])
     candidate_all_ids = candidate_transfer_transaction_ids(payloads['transfers_candidate_full'])
     candidate_missing_ids = sorted({i for i in candidate_all_ids if i not in native_ids})
 
     endpoints['lookup_legacy_full'], _ = measure_lookup(legacy_ids, projected=False)
-    endpoints['lookup_production_full'], _ = measure_lookup(legacy_ids, projected=True)
+    endpoints['lookup_production_full'], _ = measure_lookup(production_ids, projected=True)
     endpoints['lookup_candidate_full'], _ = measure_lookup(candidate_missing_ids, projected=True)
 
     op_level = endpoints['operations_full']['tzkt_level']
