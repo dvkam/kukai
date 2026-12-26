@@ -9,7 +9,7 @@ Retrieved on 20 November 2026 for P0-03. These are experiment candidates, not an
 | Rust | Release 1.100.0. | Installed in a workspace-local rustup directory. FROST 3.0.0 and CGGMP24 0.7.0 compile for the native host and WASM. No shared wallet toolchain changed. |
 | OCaml and Dune | Releases 5.5.2 and 3.25.0. | Not installed or built here. OCaml 5.5.2 conflicts with Gospel 0.3.1's declared upper bound. |
 | Swift | swift-6.4.2-RELEASE. | Xcode, supported SDKs, deployment target, signing, and physical-device execution remain unconfirmed. Linux Rust compilation supplies no iOS evidence. |
-| TLC | TLA+ tools v1.7.4. | No model run. Java availability alone does not establish a supported runtime/tool combination. |
+| TLC | TLA+ tools v1.7.4. | Runs in CI: the bounded [recovery](../../../experiments/recovery-model/README.md) and [signing approval](../../../experiments/signing-approval-model/README.md) models. A bounded result is not a proof. |
 | Apalache | v0.63.0. | No solver/model run or JVM compatibility check. |
 | Tamarin | 1.12.0. | Maude and prover dependencies have not been installed or tested. |
 | Creusot | v0.14.0. | Its release `rust-toolchain` pins `nightly-2026-08-03`, with rustc-dev and llvm-tools. Run it in its own toolchain context. |

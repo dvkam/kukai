@@ -189,4 +189,37 @@ describe('EstimateService', () => {
       }
     });
   });
+  describe('> Queue ', () => {
+    const transfer = (destination: string) => [{ kind: 'transaction', destination, amount: '1' }];
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    beforeEach(() => spyOn((service as any).utilsService, 'sleep').and.resolveTo());
+
+    it('Should estimate again after a preload timeout', async () => {
+      const estimate = spyOn<any>(service, '_estimate').and.resolveTo({ fee: 1 });
+      const timedOut = jasmine.createSpy('timed out');
+      const waiting = jasmine.createSpy('waiting');
+      const later = jasmine.createSpy('later');
+      service.estimateTransactions(transfer('tz1First'), 'tz1Sender', '', timedOut);
+      service.estimateTransactions(transfer('tz1Second'), 'tz1Sender', '', waiting);
+      await settle();
+      expect(timedOut).toHaveBeenCalledOnceWith({ error: { message: service.tooSlowPreloadError } });
+      expect(waiting).toHaveBeenCalledOnceWith({ error: { message: service.tooSlowPreloadError } });
+      expect(estimate).not.toHaveBeenCalled();
+
+      service.hash = 'BLhead';
+      service.estimateTransactions(transfer('tz1Third'), 'tz1Sender', '', later);
+      await settle();
+      expect(later).toHaveBeenCalledOnceWith({ fee: 1 });
+    });
+
+    it('Should estimate every request with its own token', async () => {
+      service.hash = 'BLhead';
+      const estimate = spyOn<any>(service, '_estimate').and.resolveTo({ fee: 1 });
+      service.estimateTransactions(transfer('tz1First'), 'tz1Sender', '', () => {});
+      service.estimateTransactions(transfer('tz1Second'), 'tz1Sender', 'KT1Token:0', () => {});
+      await settle();
+      expect(estimate.calls.allArgs().map(([, , token]) => token)).toEqual(['', 'KT1Token:0']);
+    });
+  });
 });

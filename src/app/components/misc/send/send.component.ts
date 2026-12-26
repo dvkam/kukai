@@ -168,6 +168,8 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
     gasLimit;
     storageLimit;
   }> {
+    // Opening a send draft replaces activeAccount and tokenTransfer while this request waits.
+    const request = { account: this.activeAccount, tokenTransfer: this.tokenTransfer };
     if (this.template) {
       if (this.template.silent) {
         console.log('Silent signing');
@@ -181,7 +183,7 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
       await this.messageService.startSpinner('Preparing transaction...');
     }
     try {
-      await this.estimateService.preLoadData(this.activeAccount.pkh, this.activeAccount.pk);
+      await this.estimateService.preLoadData(request.account.pkh, request.account.pk);
       const callback = (res) => {
         if (res) {
           if (res.error) {
@@ -224,14 +226,14 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
                 }
               }
             } else {
-              this.confirmTransactions(fullyPrepared, true);
+              this.confirmTransactions(fullyPrepared, true, request);
             }
           }
         } else {
-          throw new Error('No simulation result');
+          this.operationResponse.emit('unknown_error');
         }
       };
-      await this.estimateService.estimateTransactions(JSON.parse(JSON.stringify(txs)), this.activeAccount.pkh, tokenTransfer, callback);
+      await this.estimateService.estimateTransactions(JSON.parse(JSON.stringify(txs)), request.account.pkh, tokenTransfer, callback);
     } catch (e) {
       console.error(e);
       this.operationResponse.emit('unknown_error');
@@ -246,20 +248,25 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
       symbol: this.symbol
     };
   }
-  confirmTransactions(transactions: FullyPreparedTransaction[], externalReq: boolean): void {
+  // A send draft and a dApp request can be open together, so each one brings its own account and token.
+  confirmTransactions(
+    transactions: FullyPreparedTransaction[],
+    externalReq: boolean,
+    { account, tokenTransfer }: Pick<PrepareRequest, 'account' | 'tokenTransfer'>
+  ): void {
     if (this.isLbReq(transactions)) {
       if (!externalReq) {
-        this.activeAccount = this.subjectService.activeAccount.getValue();
+        this.activeAccount = account = this.subjectService.activeAccount.getValue();
       }
       this.confirmSwapLiquidityRequest = {
-        account: this.activeAccount,
+        account,
         transactions,
         externalReq
       };
     } else {
       this.confirmRequest = {
-        account: this.activeAccount,
-        tokenTransfer: this.tokenTransfer,
+        account,
+        tokenTransfer,
         transactions,
         externalReq
       };
@@ -306,9 +313,11 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
     return false;
   }
   handlePrepareResponse(preparedTransactions: FullyPreparedTransaction[]): void {
+    const draft = this.prepareRequest;
     this.prepareRequest = null;
     if (preparedTransactions) {
-      this.confirmTransactions(preparedTransactions, false);
+      // Swap and liquidity report here too, without a send draft.
+      this.confirmTransactions(preparedTransactions, false, draft ?? { account: this.subjectService.activeAccount.getValue(), tokenTransfer: '' });
     }
   }
   handleConfirmResponse(opHash: string): void {
