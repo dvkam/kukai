@@ -31,4 +31,4 @@ Every baseline item labelled Proposal remains proposed. This index groups those 
 
 The section 8 safety requirements constrain these proposals. Neither a proposal's status nor an approved liveness exception can waive a mandatory safety property. The [question register](owners.md#questions) routes every open choice to its closing ticket. Any new proposal needs a dated decision entry under the [charter's acceptance rules](charter.md#accountability-and-acceptance).
 
-The [P2-05 candidate screen](../../experiments/tz4-screen/README.md) recommends deferring owned tz4 accounts under POC-001. Q-28 awaits the owner's decision and specialist review.
+The [P2-05 candidate screen](../../experiments/tz4-screen/README.md) and the [P3-04 experiment](../../experiments/tz4-screen/tz4-admission.md) recommended deferring owned tz4 accounts under POC-001. On 26 December 2026 the owner decided against that: owned tz4 accounts are not deferred. This does not admit them. They still need to pass DEC-027. Q-28 stays open until issue #16 selects a library and scheme that create the key shares without a trusted dealer.

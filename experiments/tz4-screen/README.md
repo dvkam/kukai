@@ -1,5 +1,7 @@
 # Tezos tz4 candidate screen
 
+> **Owner decision, 26 December 2026:** owned tz4 accounts are not deferred. The recommendation below is kept as the record of this experiment. See the [decision record](../../docs/program/decisions.md).
+
 P2-05 recommendation, 21 November 2026, pending acceptance by `dvkam` and review by the cryptography and Tezos reviewers. Defer owned tz4 accounts in the unfunded PoC. Keep tz4 recognition and protocol-aware recipient handling in scope. Q-28 stays open. The minimum Ed25519 and secp256k1 work can continue. [Issue #16](https://github.com/dvkam/kukai/issues/16) · [PoC scope](../../docs/program/poc-scope.md)
 
 ## Ushuaia requirements
