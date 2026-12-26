@@ -341,7 +341,10 @@ def main() -> None:
 
     baseline_src = PROOF_FILE.read_text(encoding="utf-8")
     executable_src = EXECUTABLE_FILE.read_text(encoding="utf-8")
-    if CRATE_FILE.read_text(encoding="utf-8") != CRATE_ROOT or "lib" in tomllib.loads(MANIFEST_FILE.read_text(encoding="utf-8")):
+    manifest = tomllib.loads(MANIFEST_FILE.read_text(encoding="utf-8"))
+    # A build script could rewrite the source before cargo compiles it.
+    has_build_script = "build" in manifest["package"] or (HERE / "rust/build.rs").exists()
+    if CRATE_FILE.read_text(encoding="utf-8") != CRATE_ROOT or "lib" in manifest or has_build_script:
         raise ValueError(f"{CRATE_FILE} or {MANIFEST_FILE} may compile another state machine than {EXECUTABLE_FILE}")
     mutation_results: list[dict[str, Any]] = []
 
