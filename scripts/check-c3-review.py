@@ -227,10 +227,10 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
 
     # 4. Verify every atomic claim against its committed JSON path
     verified_claims = ledger.get("verified_claims", [])
+    seen_claim_ids: set[str] = set()
     if not isinstance(verified_claims, list) or not verified_claims:
         errors.append("Ledger verified_claims must be a non-empty list")
     else:
-        seen_claim_ids: set[str] = set()
         for claim in verified_claims:
             claim_id = claim.get("id", "<unknown>")
             if claim_id in seen_claim_ids:
@@ -336,6 +336,14 @@ def verify_c3_review(root: Path = REPO_ROOT) -> list[str]:
             verdict = row.get("verdict")
             if verdict not in ALLOWED_TARGET_VERDICTS:
                 errors.append(f"Target {tid}: invalid verdict {verdict!r}")
+            evidence_ids = row.get("evidence_ids")
+            if not isinstance(evidence_ids, list):
+                errors.append(f"Target {tid}: evidence_ids must be a list")
+            else:
+                known_evidence_ids = seen_claim_ids | seen_percentile_ids
+                for eid in evidence_ids:
+                    if not isinstance(eid, str) or eid not in known_evidence_ids:
+                        errors.append(f"Target {tid}: unknown evidence_id {eid!r}")
 
         if secp_wasm_total is not None and secp_wasm_total > onboarding_target_ms:
             secp_row = verdict_by_id.get("onboarding_secp256k1_wasm_component")

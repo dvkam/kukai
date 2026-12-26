@@ -127,6 +127,20 @@ class C3ReviewVerificationTests(unittest.TestCase):
                 f"Expected duplicate verdict error, got: {errors}",
             )
 
+    def test_rejects_broken_evidence_id_in_target_verdict(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._copy_workspace(Path(tmp))
+            ledger_path = root / "docs" / "program" / "c3-review" / "ledger.json"
+            ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+            ledger["target_verdicts"][0]["evidence_ids"].append("renamed_missing_metric")
+            ledger_path.write_text(json.dumps(ledger, indent=2), encoding="utf-8")
+
+            errors = check_c3_review.verify_c3_review(root)
+            self.assertTrue(
+                any("unknown evidence_id 'renamed_missing_metric'" in err for err in errors),
+                f"Expected unknown evidence_id error, got: {errors}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
