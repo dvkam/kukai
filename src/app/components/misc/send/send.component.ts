@@ -316,7 +316,8 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
     const draft = this.prepareRequest;
     this.prepareRequest = null;
     if (preparedTransactions) {
-      this.confirmTransactions(preparedTransactions, false, draft);
+      // Swap and liquidity report here too, without a send draft.
+      this.confirmTransactions(preparedTransactions, false, draft ?? { account: this.subjectService.activeAccount.getValue(), tokenTransfer: '' });
     }
   }
   handleConfirmResponse(opHash: string): void {

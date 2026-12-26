@@ -167,9 +167,9 @@ describe('Send draft and dApp requests', () => {
     expect(confirmation().transactions[0].destination).toBe(D);
   });
 
-  for (const [name, res] of [
-    ['was dropped', null],
-    ['failed', { error: { message: 'contract rejected' } }]
+  for (const [name, res, message] of [
+    ['was dropped', null, 'Simulation error'],
+    ['failed', { error: { message: 'contract rejected' } }, 'contract rejected']
   ] as const) {
     it(`does not reuse the estimate of the previous recipient when the new one ${name}`, async () => {
       await open(null);
@@ -180,8 +180,14 @@ describe('Send draft and dApp requests', () => {
       type(q('#prepare-send-recipient'), C);
       fixture.detectChanges();
       preview();
-      expect(prepare().formInvalid).toBe('Simulation error');
+      expect(prepare().formInvalid).toBe(message);
       expect(fixture.componentInstance.confirmRequest).toBeNull();
+
+      estimate.and.callFake((_txs, _from, _token, callback) =>
+        callback({ customLimits: [{ gasLimit: 200, storageLimit: 257 }], fee: 0.0004, burn: 0, gas: 200, storage: 257, reveal: false })
+      );
+      preview();
+      expect(confirmation().transactions[0]).toEqual(jasmine.objectContaining({ destination: C, storageLimit: '257' }));
     });
   }
 
@@ -195,6 +201,14 @@ describe('Send draft and dApp requests', () => {
     fixture.detectChanges();
     expect(estimate).toHaveBeenCalledTimes(1);
     expect(estimate.calls.mostRecent().args[0][0].amount).toBe('2');
+  });
+
+  it('confirms a swap, which has no send draft', () => {
+    subject.activeAccount.next(account);
+    const swap = { kind: 'transaction', destination: fixture.componentInstance.lqdContract, amount: '1', parameters: { entrypoint: 'xtzToToken' } };
+    fixture.debugElement.query((d) => d.name === 'app-swap-liquidity').triggerEventHandler('prepareResponse', [swap]);
+    expect(fixture.componentInstance.confirmSwapLiquidityRequest.account).toBe(account);
+    expect(fixture.componentInstance.confirmSwapLiquidityRequest.transactions).toEqual([swap] as any);
   });
 
   it('answers a dApp request whose estimate was replaced', async () => {
