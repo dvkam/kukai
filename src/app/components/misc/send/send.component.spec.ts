@@ -24,6 +24,7 @@ import { LookupService } from '../../../services/lookup/lookup.service';
 import { LedgerService } from '../../../services/ledger/ledger.service';
 import { TzktService } from '../../../services/indexer/tzkt/tzkt.service';
 import { http_imports, translate_imports, ErrorHandlingService } from '../../../../../spec/helpers/service.helper';
+import { of, Subject } from 'rxjs';
 
 const A = 'tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb';
 const B = 'tz1aSkwEot3L2kmUvcoxzjMomb9mvBNuzFK6';
@@ -392,6 +393,96 @@ describe('Send draft and dApp requests', () => {
       expect(confirmation().transactions[0].destination).toBe(D);
       confirmation().operationResponse.emit('ooDapp');
       expect(response).toHaveBeenCalledOnceWith('ooDapp');
+    });
+  });
+
+  describe('with an earlier request', () => {
+    async function secondDappRequest() {
+      fixture.componentRef.setInput('externalRequest', {
+        selectedAccount: other,
+        operationRequest: { operationDetails: [{ kind: 'transaction', destination: C, amount: '2' }] }
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+    const KEYS = { sk: 's', pk: 'p', pkh: B };
+    it('embedded: shows a second dApp request instead of reporting the first one as aborted', async () => {
+      const response = spyOn(fixture.componentInstance.operationResponse, 'emit');
+      await requestFromDapp();
+      expect(confirmation().isOpen).toBeTrue();
+      await secondDappRequest();
+      expect(response).not.toHaveBeenCalled();
+      expect(confirmation().transactions[0].destination).toBe(C);
+    });
+    it('embedded: the hash of a transfer that is being sent still reaches the page', async () => {
+      const answers: any[] = [];
+      // EmbeddedComponent.operationResponse clears externalRequest, and *ngIf then destroys app-send.
+      fixture.componentInstance.operationResponse.subscribe((a) => {
+        answers.push(a);
+        setTimeout(() => fixture.destroy());
+      });
+      const network = new Subject<any>();
+      spyOn(TestBed.inject(OperationService), 'transfer').and.returnValue(network);
+      (TestBed.inject(WalletService) as any).getKeys = async () => KEYS;
+      (TestBed.inject(CoordinatorService) as any).boost = async () => {};
+      (TestBed.inject(WalletService) as any).addressExists = () => false;
+      await requestFromDapp();
+      await confirmation().inject();
+      expect(network.observers.length > 0).toBeTrue();
+      fixture.componentRef.setInput('externalRequest', {
+        selectedAccount: other,
+        operationRequest: { operationDetails: [{ kind: 'transaction', destination: C, amount: '2' }] }
+      });
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => setTimeout(r, 5));
+      expect(network.observers.length > 0)
+        .withContext('still listening')
+        .toBeTrue();
+      network.next({ success: true, payload: { opHash: 'ooFirst' } });
+      await new Promise((r) => setTimeout(r, 5));
+      expect(answers).toEqual(['ooFirst']);
+    });
+    it('shows the next dApp request when the bookkeeping after the own transfer failed', async () => {
+      const network = new Subject<any>();
+      const response = spyOn(fixture.componentInstance.operationResponse, 'emit');
+      spyOn(TestBed.inject(OperationService), 'transfer').and.returnValue(network);
+      (TestBed.inject(WalletService) as any).getKeys = async () => KEYS;
+      (TestBed.inject(CoordinatorService) as any).boost = () => {
+        throw new Error('quota exceeded');
+      };
+      await draftToken();
+      preview();
+      const c = confirmation();
+      await c.inject();
+      const quiet = (e: PromiseRejectionEvent) => e.preventDefault();
+      window.addEventListener('unhandledrejection', quiet);
+      network.next({ success: true, payload: { opHash: 'ooOwn' } });
+      await new Promise((r) => setTimeout(r, 5));
+      window.removeEventListener('unhandledrejection', quiet);
+      fixture.detectChanges();
+      expect(c.isSubmitting).withContext('reset() was never reached').toBeTrue();
+      await requestFromDapp();
+      expect(response).not.toHaveBeenCalled();
+      expect(confirmation().isOpen).toBeTrue();
+      expect(confirmation().transactions[0].destination).toBe(D);
+    });
+    it('Ledger: shows the next dApp request after the first one could not be prepared', async () => {
+      const response = spyOn(fixture.componentInstance.operationResponse, 'emit');
+      spyOn(TestBed.inject(OperationService), 'transfer').and.returnValue(of({ success: false, payload: { msg: 'node' } }));
+      (TestBed.inject(WalletService) as any).getKeys = async () => KEYS;
+      (TestBed.inject(WalletService) as any).isLedgerWallet = () => true;
+      await requestFromDapp();
+      await confirmation().ledgerRetry();
+      await new Promise((r) => setTimeout(r, 5));
+      expect(response).toHaveBeenCalledOnceWith('broadcast_error');
+      expect(confirmation().isOpen).toBeTrue();
+      fixture.componentRef.setInput('externalRequest', null);
+      fixture.detectChanges();
+      await secondDappRequest();
+      expect(response).toHaveBeenCalledTimes(1);
+      expect(confirmation().transactions[0]?.destination).toBe(C);
     });
   });
 });

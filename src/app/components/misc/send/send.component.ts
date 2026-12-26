@@ -257,7 +257,9 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
     externalReq: boolean,
     { account, tokenTransfer }: Pick<PrepareRequest, 'account' | 'tokenTransfer'>
   ): void {
-    if (externalReq && (this.confirmSend?.busy || this.confirmSwap?.busy)) {
+    // Only the user's own transfer counts, and only until it has its answer.
+    const own = (request: ConfirmRequest | ConfirmSwapRequest, dialog?: { busy: boolean }) => request && !request.externalReq && dialog?.busy;
+    if (externalReq && (own(this.confirmRequest, this.confirmSend) || own(this.confirmSwapLiquidityRequest, this.confirmSwap))) {
       // Showing it now would replace a transfer that the user is confirming or sending.
       this.messageService.addWarning('A dApp request was rejected because another transfer was open. Try it again.');
       this.operationResponse.emit(null);
