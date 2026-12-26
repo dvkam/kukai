@@ -1,13 +1,14 @@
 use alloy_consensus::{SignableTransaction, TxEip1559};
 use alloy_primitives::{Address, Signature, TxKind, B256, U256};
 use cggmp24::{
+  generic_ec::curves::Secp256k1 as Secp256k1Curve,
   key_share::{AnyKeyShare, IncompleteKeyShare},
   signing::{Presignature, PresignaturePublicData},
-  supported_curves::Secp256k1,
+  suite::{Secp256k1, SecurityLevel128},
   DataToSign, KeyShare, PregeneratedPrimes,
 };
 use rand_core::{OsRng, RngCore};
-use sha3::Keccak256;
+use sha3::{Digest, Keccak256};
 
 pub const DEVICE: u16 = 0;
 pub const RECOVERY: u16 = 2;
@@ -35,7 +36,7 @@ pub fn execution_id() -> [u8; 32] {
   id
 }
 
-pub fn dkg() -> Vec<IncompleteKeyShare<Secp256k1>> {
+pub fn dkg() -> Vec<IncompleteKeyShare<Secp256k1Curve>> {
   let id = execution_id();
   let shares = round_based::sim::run(PARTICIPANTS, |i, party| async move {
     cggmp24::keygen::<Secp256k1>(cggmp24::ExecutionId::new(&id), i, PARTICIPANTS)
@@ -54,8 +55,8 @@ pub fn dkg() -> Vec<IncompleteKeyShare<Secp256k1>> {
 }
 
 pub fn complete_key_shares(
-  cores: Vec<IncompleteKeyShare<Secp256k1>>,
-  primes: Vec<PregeneratedPrimes>,
+  cores: Vec<IncompleteKeyShare<Secp256k1Curve>>,
+  primes: Vec<PregeneratedPrimes<SecurityLevel128>>,
 ) -> Vec<KeyShare<Secp256k1>> {
   assert_eq!(cores.len(), usize::from(PARTICIPANTS));
   assert_eq!(primes.len(), usize::from(PARTICIPANTS));
@@ -100,7 +101,7 @@ pub fn exit_fixture_transfer(chain_id: u64, nonce: u64) -> Result<TxEip1559, &'s
 pub fn data_to_sign(tx: &TxEip1559) -> DataToSign<Secp256k1> {
   let mut preimage = Vec::new();
   tx.encode_for_signing(&mut preimage);
-  DataToSign::digest::<Keccak256>(&preimage)
+  DataToSign::from_different_digest(Keccak256::new_with_prefix(&preimage))
 }
 
 pub fn threshold_sign_cggmp(
@@ -129,7 +130,7 @@ pub fn generate_presignatures(
   shares: &[KeyShare<Secp256k1>],
 ) -> (
   Vec<Presignature<Secp256k1>>,
-  PresignaturePublicData<Secp256k1>,
+  PresignaturePublicData<Secp256k1Curve>,
 ) {
   let id = execution_id();
   let indices: Vec<_> = shares.iter().map(|share| share.i).collect();

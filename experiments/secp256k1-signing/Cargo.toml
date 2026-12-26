@@ -11,13 +11,15 @@ crate-type = ["cdylib", "rlib"]
 alloy-consensus = { version = "=2.6.1", features = ["k256"] }
 alloy-primitives = { version = "=1.7.3", features = ["k256"] }
 blake2 = "=0.10.6"
-cggmp24 = { version = "=0.7.0-alpha.3", default-features = false, features = ["std", "backend-num-bigint", "curve-secp256k1", "spof"] }
+cggmp24 = { version = "=0.7.0", default-features = false, features = ["std", "backend-num-bigint", "suite-secp256k1", "spof"] }
 rand_core = { version = "=0.6.4", features = ["getrandom"] }
 round-based = { version = "=0.4.1", features = ["sim"] }
 sha3 = "=0.10.8"
 
 [dev-dependencies]
 alloy-eips = "=2.6.1"
+# Tests only: lets the reuse exploit restore a stored presignature.
+cggmp24 = { version = "=0.7.0", default-features = false, features = ["insecure-possible-presignature-reuse"] }
 k256 = { version = "=0.13.4", features = ["ecdsa"] }
 serde_json = "=1.0.149"
 tezos_crypto_rs = { version = "=0.6.0", default-features = false }

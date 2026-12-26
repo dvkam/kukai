@@ -1,20 +1,18 @@
 {
   "mode": "private_network_namespace",
-  "interfaces": [
-    "lo"
-  ],
+  "interfaces": ["lo"],
   "external_ipv4_route": "unreachable",
-  "openssl_version": "OpenSSL 3.0.2 15 Mar 2022 (Library: OpenSSL 3.0.2 15 Mar 2022)",
-  "signer_sha256": "87457d6483a7bc8cc92cf0d0121029d786323dd5b542ba9b63cb07be77d8137c",
-  "fixture_sha256": "4d3d5fafb1bd9a4a21073f690049c85db0939ec89c84ee0e37c1657dc64cf9ca",
+  "openssl_version": "OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)",
+  "signer_sha256": "50e53aac2216a2be940eceeca8add31cd8e32501f43f59eaad49067adaa56b20",
+  "fixture_sha256": "d1889338e641b9bbbb26d6ec11b2c8d17a7e1b22a61736ee9c4d959177d96214",
   "timings_ms": {
-    "setup_total_ms": 68775,
-    "dkg_ms": 6,
-    "safe_primes_ms": 35335,
-    "auxiliary_ms": 33431,
-    "sign_challenge_ms": 1999,
-    "sign_chain_1_ms": 1952,
-    "sign_chain_8453_ms": 2057
+    "setup_total_ms": 204690,
+    "dkg_ms": 8,
+    "safe_primes_ms": 155984,
+    "auxiliary_ms": 48691,
+    "sign_challenge_ms": 3429,
+    "sign_chain_1_ms": 3246,
+    "sign_chain_8453_ms": 3125
   },
   "cases": {
     "challenge": "k256 and OpenSSL verified without key reconstruction; tampered challenge and wrong key rejected",

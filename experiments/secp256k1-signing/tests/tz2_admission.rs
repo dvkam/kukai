@@ -1,9 +1,9 @@
 use std::time::Instant;
 
 use cggmp24::{
-  generic_ec::Point,
+  generic_ec::{curves::Secp256k1 as Secp256k1Curve, Point},
   key_share::{reconstruct_secret_key, AnyKeyShare},
-  supported_curves::Secp256k1,
+  suite::Secp256k1,
   KeyShare,
 };
 use k256::ecdsa::{
@@ -53,7 +53,7 @@ fn complete_tz2_dkg() -> Vec<KeyShare<Secp256k1>> {
   shares
 }
 
-fn compressed_public_key(point: &Point<Secp256k1>) -> [u8; 33] {
+fn compressed_public_key(point: &Point<Secp256k1Curve>) -> [u8; 33] {
   let bytes = point.to_bytes(true);
   let mut compressed = [0u8; 33];
   compressed.copy_from_slice(&bytes);
