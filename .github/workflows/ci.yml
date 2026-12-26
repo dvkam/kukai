@@ -90,7 +90,13 @@ jobs:
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- "$(command -v python3)" \
             experiments/p256-signing/exit/check_tz3.py experiments/p256-signing/target/release/examples \
             "$(command -v node)" --parent-net-inode "$parent_net"
+      - name: Verify Rust Tezos U025 codec against Taquito 25.1.1 and pinned Octez vectors
+        run: |
+          cargo +1.100.0 build --locked --example tezos_codec_cli \
+            --manifest-path experiments/services-comparison/rust/Cargo.toml
+          node tests/check-rust-tezos-codec.cjs
       - run: npx eslint experiments/browser-prf/probe.js && npx tsc --project experiments/browser-prf/tsconfig.json
+      - run: npx eslint experiments/device-custody-browser/browser/harness.js && npx tsc --project experiments/device-custody-browser/browser/tsconfig.json
 
   program:
     name: PoC lint, typecheck, tests, and records
@@ -110,10 +116,10 @@ jobs:
           node-version: 24.22.1
       - run: python -m pip install -r requirements-ci.txt
       - run: ruff check experiments/token_amounts experiments/signing_policy experiments/web_limits experiments/library-build-check/run.py scripts/check-program-docs.py experiments/browser-prf/run.py experiments/ed25519-signing/browser/run.py experiments/secp256k1-signing/browser/run.py experiments/secp256k1_presignatures tests
-      - run: ruff check experiments/recovery-model/check.py experiments/signing-approval-model/check.py experiments/ed25519-signing/exit/check.py experiments/ed25519-signing/exit/check_tz1.py experiments/secp256k1-signing/exit/check.py experiments/secp256k1-signing/exit/check_tz2.py experiments/secp256k1-signing/exit/check_threshold.py experiments/secp256k1-signing/exit/openssl_verify.py experiments/p256-signing/exit/check_tz3.py
+      - run: ruff check experiments/recovery-model/check.py experiments/signing-approval-model/check.py experiments/services-comparison/check.py experiments/ed25519-signing/exit/check.py experiments/ed25519-signing/exit/check_tz1.py experiments/secp256k1-signing/exit/check.py experiments/secp256k1-signing/exit/check_tz2.py experiments/secp256k1-signing/exit/check_threshold.py experiments/secp256k1-signing/exit/openssl_verify.py experiments/p256-signing/exit/check_tz3.py
       - run: pyright
       - run: python -m unittest discover -s tests -v
-      - run: ruff check experiments/web-wallet-performance experiments/tezos-balance-refresh/run.py
+      - run: ruff check experiments/web-wallet-performance experiments/tezos-balance-refresh/run.py experiments/device-custody-browser/browser/run.py
       - run: python scripts/check-program-docs.py
       - run: python -m unittest discover -s experiments/web-wallet-performance -v
       - run: python experiments/browser-prf/run.py
@@ -132,7 +138,7 @@ jobs:
   crypto-builds:
     name: Pinned crypto native and WASM builds
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -147,6 +153,10 @@ jobs:
       - run: cargo +1.100.0 test --manifest-path experiments/ed25519-signing/Cargo.toml --locked
       - run: python -m pip install -r requirements-ci.txt
       - run: bash experiments/ed25519-signing/browser/check.sh
+      - run: cargo +1.100.0 fmt --manifest-path experiments/device-custody-browser/Cargo.toml -- --check
+      - run: cargo +1.100.0 clippy --manifest-path experiments/device-custody-browser/Cargo.toml --locked --all-targets -- -D warnings
+      - run: cargo +1.100.0 test --manifest-path experiments/device-custody-browser/Cargo.toml --locked
+      - run: bash experiments/device-custody-browser/browser/check.sh
       - name: Test retained Ed25519 shares without network access
         run: |
           cargo +1.100.0 build --locked --examples --manifest-path experiments/ed25519-signing/Cargo.toml
@@ -189,3 +199,11 @@ jobs:
       - run: cargo +1.100.0 fmt --manifest-path experiments/minimum-keys-admission/Cargo.toml -- --check
       - run: cargo +1.100.0 clippy --release --manifest-path experiments/minimum-keys-admission/Cargo.toml --locked --all-targets -- -D warnings
       - run: cargo +1.100.0 test --release --manifest-path experiments/minimum-keys-admission/Cargo.toml --locked -- --test-threads=1 --nocapture
+      - run: cargo +1.100.0 fmt --manifest-path experiments/services-comparison/rust/Cargo.toml -- --check
+      - run: cargo +1.100.0 clippy --manifest-path experiments/services-comparison/rust/Cargo.toml --locked --all-targets -- -D warnings
+      - run: cargo +1.100.0 test --manifest-path experiments/services-comparison/rust/Cargo.toml --locked
+      - run: cargo +1.100.0 check --manifest-path experiments/services-comparison/rust/Cargo.toml --locked --target wasm32-unknown-unknown --lib
+      - name: Verify P3-07 Rust state-machine proofs and mutations with Verus
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          python experiments/services-comparison/check.py

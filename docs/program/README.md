@@ -15,6 +15,7 @@ These records define the program and its execution status.
 - [Custody threat model and shared experiment cases](threat-model/README.md) map candidate paths, attackers and expected results.
 - [Initial verification obligations](verification/README.md) preserve the source properties and propose review and evidence rules.
 - [Ed25519 signing experiment](../../experiments/ed25519-signing/README.md) checks native user-quorum signing through Solana and Tezos verifier libraries.
+- [Browser device-share custody experiment](../../experiments/device-custody-browser/README.md) exercises non-extractable WebCrypto/IndexedDB share storage, revocation/rotation, cutoff races, recovery re-enrollment, and adversarial controls in Chromium WASM.
 - [secp256k1 signing experiment](../../experiments/secp256k1-signing/README.md) checks native user-quorum signing and reconstruction with Ethereum and Base transaction formats.
 - [Phase 0 to 3 tickets](tickets/README.md) record the decision and feasibility backlog.
 - [GitHub issue index](tickets/github-issues.md) links the 32 published tickets.

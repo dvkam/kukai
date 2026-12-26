@@ -1,0 +1,298 @@
+{
+  "schema": "p3-07-services-comparison-vectors-v1",
+  "frozen_requirements_source": "docs/program/verification/initial-obligations-v0.1.json",
+  "attacker_assumptions": [
+    "A-signer: honest threshold signer enforcing state-machine release and recovery guards",
+    "A-client: honest web client displaying the exact payload digest bound in Approve (residual A-client break tracked separately in SigningApproval.tla)",
+    "A-factor: independent recovery factor cannot be forged by a single-device attacker",
+    "A-erase: prior share generation is erased on generation bump"
+  ],
+  "signing_vectors": [
+    {
+      "name": "ordinary_release_succeeds",
+      "obligation": "OBL1 / Witness",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": false },
+      "steps": ["approve", "release"],
+      "expected": "ok_released"
+    },
+    {
+      "name": "ios_gated_release_succeeds",
+      "obligation": "OBL15B / Witness",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": true },
+      "steps": ["approve", "ios_confirm", "release"],
+      "expected": "ok_released"
+    },
+    {
+      "name": "ios_gated_without_confirm_refused",
+      "obligation": "OBL15B",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": true },
+      "steps": ["approve", "release"],
+      "expected": "err:IosConfirmationRequired"
+    },
+    {
+      "name": "payload_mutation_after_approve_refused",
+      "obligation": "OBL7 / OBL15A",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": false },
+      "steps": ["approve", "mutate_payload:2", "release"],
+      "expected": "err:PayloadMismatch"
+    },
+    {
+      "name": "chain_mutation_after_approve_refused",
+      "obligation": "OBL7 / OBL15A",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": false },
+      "steps": ["approve", "mutate_chain:2", "release"],
+      "expected": "err:ChainMismatch"
+    },
+    {
+      "name": "sim_block_drift_after_approve_refused",
+      "obligation": "OBL15A",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": false },
+      "steps": ["approve", "drift_sim_block:2", "release"],
+      "expected": "err:SimBlockMismatch"
+    },
+    {
+      "name": "epoch_switch_after_approve_refused",
+      "obligation": "OBL15A",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": false },
+      "steps": ["approve", "switch_epoch", "release"],
+      "expected": "err:EpochMismatch"
+    },
+    {
+      "name": "expired_approval_refused",
+      "obligation": "OBL15A",
+      "init": { "approval_lifetime": 2, "sim_max_age": 4, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": false },
+      "steps": ["approve", "tick", "tick", "release"],
+      "expected": "err:ApprovalExpired"
+    },
+    {
+      "name": "stale_simulation_refused",
+      "obligation": "OBL15A",
+      "init": { "approval_lifetime": 5, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": false },
+      "steps": ["approve", "tick", "tick", "tick", "release"],
+      "expected": "err:SimulationStale"
+    },
+    {
+      "name": "replay_after_release_refused",
+      "obligation": "OBL4",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": false },
+      "steps": ["approve", "release", "release"],
+      "expected": "err:ReplayAttempt"
+    },
+    {
+      "name": "post_revoke_web_approve_refused",
+      "obligation": "OBL12A",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": false },
+      "steps": ["revoke_web", "approve"],
+      "expected": "err:WebRevoked"
+    },
+    {
+      "name": "web_revocation_before_release_refused",
+      "obligation": "OBL1 / OBL5",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": false },
+      "steps": ["approve", "revoke_web", "release"],
+      "expected": "err:WebRevoked"
+    },
+    {
+      "name": "ios_revocation_before_release_refused",
+      "obligation": "OBL5 / OBL15B",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": true },
+      "steps": ["approve", "ios_confirm", "revoke_ios", "release"],
+      "expected": "err:IosRevoked"
+    },
+    {
+      "name": "generation_bump_invalidates_approval",
+      "obligation": "OBL1 / OBL5 / OBL17",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": false },
+      "steps": ["approve", "bump_gen", "release"],
+      "expected": "err:GenerationMismatch"
+    },
+    {
+      "name": "stale_ios_digest_after_reapprove_refused",
+      "obligation": "OBL15B",
+      "init": { "approval_lifetime": 2, "sim_max_age": 2, "req_chain": 1, "req_payload": 1, "req_sim_block": 1, "requires_ios": true },
+      "steps": ["approve", "ios_confirm", "mutate_payload:2", "approve", "release"],
+      "expected": "err:IosDigestMismatch"
+    }
+  ],
+  "recovery_vectors": [
+    {
+      "name": "ordinary_completion_at_base_delay",
+      "obligation": "REC6BTime / Witness",
+      "init": { "base_delay": 2, "dispute_delay": 3, "has_factor": false },
+      "steps": ["tick", "tick", "complete"],
+      "expected": "ok_completed:2"
+    },
+    {
+      "name": "early_completion_before_base_delay_refused",
+      "obligation": "REC6BTime",
+      "init": { "base_delay": 2, "dispute_delay": 3, "has_factor": false },
+      "steps": ["tick", "complete"],
+      "expected": "err:DeadlineNotReached"
+    },
+    {
+      "name": "disputed_completion_with_factor_succeeds",
+      "obligation": "REC6BTime / REC6CFactor / Witness",
+      "init": { "base_delay": 2, "dispute_delay": 3, "has_factor": true },
+      "steps": ["tick", "object", "tick", "tick", "tick", "complete"],
+      "expected": "ok_completed:4"
+    },
+    {
+      "name": "disputed_completion_without_factor_refused",
+      "obligation": "REC6CFactor",
+      "init": { "base_delay": 2, "dispute_delay": 3, "has_factor": false },
+      "steps": ["tick", "object", "tick", "tick", "tick", "complete"],
+      "expected": "err:DisputeFactorRequired"
+    },
+    {
+      "name": "disputed_completion_before_extended_deadline_refused",
+      "obligation": "REC6BTime",
+      "init": { "base_delay": 2, "dispute_delay": 3, "has_factor": true },
+      "steps": ["tick", "object", "tick", "complete"],
+      "expected": "err:DeadlineNotReached"
+    },
+    {
+      "name": "repeat_objection_does_not_extend_deadline",
+      "obligation": "REC6COnce",
+      "init": { "base_delay": 2, "dispute_delay": 3, "has_factor": true },
+      "steps": ["tick", "object", "tick", "object", "tick", "tick", "complete"],
+      "expected": "ok_completed:4"
+    },
+    {
+      "name": "double_completion_refused",
+      "obligation": "SingleCompletion",
+      "init": { "base_delay": 2, "dispute_delay": 3, "has_factor": false },
+      "steps": ["tick", "tick", "complete", "complete"],
+      "expected": "err:AlreadyCompleted"
+    }
+  ],
+  "tezos_encoding_vectors": [
+    {
+      "name": "synthetic_tz1_to_tz1_transfer",
+      "source_oracle": "experiments/tezos-encoding/synthetic.json (pinned Octez U025 + Taquito 25.1.1)",
+      "operation": {
+        "branch": "BLDTpzk6Gx6PN6at6gBtGREQFqHMKZ6TDCeJadj1XDBNaZHf9v2",
+        "kind": "transaction",
+        "source": "tz1Mk7tsCHsJdcDMxR7StU7EWSmqSh8hdcEP",
+        "fee": "500",
+        "counter": "1",
+        "gas_limit": "1500",
+        "storage_limit": "0",
+        "amount": "1000000",
+        "destination": "tz1ajtd8XhW7Q9Ez21XSLTwRP61ZtkeSKDHt"
+      },
+      "expected_hex": "42424242424242424242424242424242424242424242424242424242424242426c001717171717171717171717171717171717171717f40301dc0b00c0843d0000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a500"
+    },
+    {
+      "name": "synthetic_tz1_to_tz5_transfer",
+      "source_oracle": "experiments/tezos-encoding/synthetic.json (pinned Octez U025 + Taquito 25.1.1)",
+      "operation": {
+        "branch": "BLDTpzk6Gx6PN6at6gBtGREQFqHMKZ6TDCeJadj1XDBNaZHf9v2",
+        "kind": "transaction",
+        "source": "tz1Mk7tsCHsJdcDMxR7StU7EWSmqSh8hdcEP",
+        "fee": "500",
+        "counter": "1",
+        "gas_limit": "1500",
+        "storage_limit": "0",
+        "amount": "1000000",
+        "destination": "tz5c7vUDWabv2uRKQsmdfeng6xJcUBjDVEMX"
+      },
+      "expected_hex": "42424242424242424242424242424242424242424242424242424242424242426c001717171717171717171717171717171717171717f40301dc0b00c0843d0004a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a500"
+    },
+    {
+      "name": "synthetic_tz2_reveal",
+      "source_oracle": "Taquito 25.1.1 U025 + experiments/secp256k1-signing/src/tezos.rs",
+      "operation": {
+        "branch": "BLDTpzk6Gx6PN6at6gBtGREQFqHMKZ6TDCeJadj1XDBNaZHf9v2",
+        "kind": "reveal",
+        "source": "tz2BRiXV32sy4x7U4FMwuVwNYSyR4gVvF7wZ",
+        "fee": "500",
+        "counter": "1",
+        "gas_limit": "1500",
+        "storage_limit": "0",
+        "public_key": "sppk7aEFdrScsCDxdaQ7Ev1JxpWZESrEK6UsWRhr79JfGKkPYGTsudN",
+        "proof": null
+      },
+      "expected_hex": "42424242424242424242424242424242424242424242424242424242424242426b012222222222222222222222222222222222222222f40301dc0b00010279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f8179800"
+    },
+    {
+      "name": "synthetic_tz2_to_tz1_transfer",
+      "source_oracle": "Taquito 25.1.1 U025 + experiments/secp256k1-signing/src/tezos.rs",
+      "operation": {
+        "branch": "BLDTpzk6Gx6PN6at6gBtGREQFqHMKZ6TDCeJadj1XDBNaZHf9v2",
+        "kind": "transaction",
+        "source": "tz2BRiXV32sy4x7U4FMwuVwNYSyR4gVvF7wZ",
+        "fee": "500",
+        "counter": "2",
+        "gas_limit": "1500",
+        "storage_limit": "0",
+        "amount": "1000000",
+        "destination": "tz1ajtd8XhW7Q9Ez21XSLTwRP61ZtkeSKDHt"
+      },
+      "expected_hex": "42424242424242424242424242424242424242424242424242424242424242426c012222222222222222222222222222222222222222f40302dc0b00c0843d0000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a500"
+    },
+    {
+      "name": "octez_tz4_reveal_with_proof",
+      "source_oracle": "Octez U025 regression row reveal-with-proof at 8a624bed (experiments/tezos-encoding/references.json) + Taquito 25.1.1",
+      "operation": {
+        "branch": "BL8ct3tLE4fqU7dJVxBWTTXvi6iXzU8ZEoFkBGecYc8LBLaSVjY",
+        "kind": "reveal",
+        "source": "tz4MvCEiLgK6vYRSkug9Nz64UNTbT4McNq8m",
+        "fee": "734",
+        "counter": "11",
+        "gas_limit": "3252",
+        "storage_limit": "0",
+        "public_key": "BLpk1oMu38Jfc6nAvxqudMyqr5BHWAaQXzAJkJqh6aPwn1vcRenuceokhfUC4v3oWq4TaXymK8V7",
+        "proof": "BLsigB1UxGiXYQv6XHKw2torEoyvoAJ2dnkGMWSLLCMC4Yds5Db2oFVKVkSV3cuuvb8hjPdAHp8adWWnvyXFQpCbc7mQLo5b3v6FtwqgU2jZojEDjgpSB7Uo1F2fjhgZCz6H6zjpuoxCoo"
+      },
+      "expected_hex": "374296a79e69dc5c1f0c36da9d5229f8ce48412baa12799c1d17e7ee8e5e92036b038da4c2c8975ce0aac74c7168b52ee994993e56fede050bb41900038b51bf866c75b94acd428773fcddb1e9f008547590471a547cd5e30411a34040138350f32088eefcd34d136a6983e29dff00000060a6ac135bd4c0d9bfa24a3c94f2a77d0fd7188988ea207d89f6f3bf6959dadbeb28622a2fe2377635e9c7f84f116e524508d3c37720cbf3230abd0c7db9e7559bd250b062e65d6b854967176b4ebc715e8b506dc262a8aa554eb407b3ae9a6fc7"
+    },
+    {
+      "name": "octez_tz1_reveal",
+      "source_oracle": "Octez U025 regression row reveal at 8a624bed (experiments/tezos-encoding/references.json) + Taquito 25.1.1",
+      "operation": {
+        "branch": "BKpbfCvh777DQHnXjU2sqHvVUNZ7dBAdqEfKkdw8EGSkD9LSYXb",
+        "kind": "reveal",
+        "source": "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
+        "fee": "33",
+        "counter": "732",
+        "gas_limit": "9451117",
+        "storage_limit": "57024931117",
+        "public_key": "edpkuBknW28nW72KG6RoHtYW7p12T6GKc7nAbwYX5m8Wd9sDVC9yav",
+        "proof": null
+      },
+      "expected_hex": "0e5751c026e543b2e8ab2eb06099daa1d1e5df47778f7787faab45cdf12fe3a86b0002298c03ed7d454a101eb7022bc95f7e5f41ac7821dc05edecc004adcacdb7d401004798d2cc98473d7e250c898885718afd2e4efbcb1a1595ab9730761ed830de0f00"
+    },
+    {
+      "name": "synthetic_tz3_reveal",
+      "source_oracle": "Taquito 25.1.1 U025",
+      "operation": {
+        "branch": "BLDTpzk6Gx6PN6at6gBtGREQFqHMKZ6TDCeJadj1XDBNaZHf9v2",
+        "kind": "reveal",
+        "source": "tz3PSXUovu1WTaZmUWSCuTPkMorvqWdNEYHV",
+        "fee": "500",
+        "counter": "1",
+        "gas_limit": "1500",
+        "storage_limit": "0",
+        "public_key": "p2pk67L57Q7vcgLkMrKXctFRKs5JSLR6qjiw1riJaFyakWpTv9QSkRf",
+        "proof": null
+      },
+      "expected_hex": "42424242424242424242424242424242424242424242424242424242424242426b022222222222222222222222222222222222222222f40301dc0b0002036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c29600"
+    },
+    {
+      "name": "synthetic_tz3_to_kt1_transfer",
+      "source_oracle": "Taquito 25.1.1 U025",
+      "operation": {
+        "branch": "BLDTpzk6Gx6PN6at6gBtGREQFqHMKZ6TDCeJadj1XDBNaZHf9v2",
+        "kind": "transaction",
+        "source": "tz3PSXUovu1WTaZmUWSCuTPkMorvqWdNEYHV",
+        "fee": "500",
+        "counter": "1",
+        "gas_limit": "1500",
+        "storage_limit": "0",
+        "amount": "1000000",
+        "destination": "KT1PgdVn1ZNeV5T5CuqCNpdSDeMBdJXfBHfq"
+      },
+      "expected_hex": "42424242424242424242424242424242424242424242424242424242424242426c022222222222222222222222222222222222222222f40301dc0b00c0843d01a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a50000"
+    }
+  ]
+}

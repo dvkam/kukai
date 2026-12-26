@@ -11,7 +11,10 @@
       "extends": ["plugin:prettier/recommended", "plugin:@angular-eslint/template/process-inline-templates"]
     },
     {
-      "files": ["experiments/browser-prf/probe.js"],
+      "files": [
+        "experiments/browser-prf/probe.js",
+        "experiments/device-custody-browser/browser/harness.js"
+      ],
       "env": {"browser": true, "es2022": true},
       "extends": ["eslint:recommended"],
       "parserOptions": {"ecmaVersion": 2022}
