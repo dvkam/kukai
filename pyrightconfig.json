@@ -11,6 +11,7 @@
     "experiments/secp256k1-signing/exit/openssl_verify.py",
     "experiments/p256-signing/exit/check_tz3.py",
     "experiments/tz4-screen/exit/check_tz4.py",
+    "scripts/check-g3-review.py",
     "scripts/check-program-docs.py",
     "tests",
     "experiments/web_limits",
