@@ -1,6 +1,6 @@
-// Contracts for rust/src/state_machine.rs. check.py attaches them to every transition of that file
+// Contracts for rust/src/state_machine.rs. check.py attaches them to every constructor and transition of that file
 // and verifies the result together with the obligation predicates from state_machine_proof.rs.
-// Each `*_spec` is the matching action of SigningApproval.tla or Recovery.tla: the guard, then the exact next state.
+// Each `*_spec` is Init or the matching action of SigningApproval.tla or Recovery.tla: the guard, then the exact next state.
 
 pub open spec fn approval_digest(s: SigningState) -> ApprovalDigest {
     ApprovalDigest {
@@ -20,6 +20,37 @@ pub open spec fn approval_digest(s: SigningState) -> ApprovalDigest {
 impl SigningState {
     pub open spec fn inv(self) -> bool {
         signing_safety_inv(self)
+    }
+
+    pub open spec fn new_spec(
+        approval_lifetime: u64,
+        sim_max_age: u64,
+        req_chain: u64,
+        req_payload: u64,
+        req_sim_block: u64,
+        requires_ios: bool,
+        next: Self,
+    ) -> bool {
+        next == (Self {
+            approval_lifetime,
+            sim_max_age,
+            now: 0,
+            epoch: 1,
+            gen: 1,
+            prev_gen: 1,
+            web_revoked: false,
+            ios_revoked: false,
+            approved_after_revoke: false,
+            req_chain,
+            req_payload,
+            req_sim_block,
+            req_sim_time: 0,
+            requires_ios,
+            approved: no_approval(),
+            ios_confirmed: no_ios(),
+            release_count: 0,
+            released: no_release(),
+        })
     }
 
     pub open spec fn pending(self) -> bool {
@@ -128,6 +159,19 @@ impl RecoveryState {
                 &&& self.deadline == vstd::math::max(self.base_delay as int, f + self.dispute_delay)
             },
         }
+    }
+
+    pub open spec fn new_spec(base_delay: u64, dispute_delay: u64, has_factor: bool, next: Self) -> bool {
+        next == (Self {
+            base_delay,
+            dispute_delay,
+            now: 0,
+            disputed: false,
+            deadline: base_delay,
+            first_objection: None,
+            completed_at: None,
+            has_factor,
+        })
     }
 
     pub open spec fn tick_spec(self, next: Self) -> bool {

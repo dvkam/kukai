@@ -10,6 +10,7 @@ import re
 import stat
 import subprocess
 import tempfile
+import tomllib
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -19,6 +20,10 @@ HERE = Path(__file__).resolve().parent
 PROOF_FILE = HERE / "rust/verus/state_machine_proof.rs"
 EXECUTABLE_FILE = HERE / "rust/src/state_machine.rs"
 CONTRACTS_FILE = HERE / "rust/verus/executable_contracts.rs"
+CRATE_FILE = HERE / "rust/src/lib.rs"
+MANIFEST_FILE = HERE / "rust/Cargo.toml"
+# The proof reads state_machine.rs only, so cargo has to compile that file. main() also refuses other ways to swap it.
+CRATE_ROOT = "#![forbid(unsafe_code)]\n\npub mod state_machine;\npub mod tezos_codec;\n"
 EVIDENCE_FILE = HERE / "evidence/run.json"
 
 VERUS_VERSION = "0.2026.11.02.8bf68ee"
@@ -100,7 +105,7 @@ MUTATIONS: list[tuple[str, str, str, str]] = [
     ),
 ]
 
-# The same kind of guard faults, placed in the code that runs. The last three pass every frozen vector.
+# The same kind of guard faults, placed in the code that runs. The last four pass every frozen vector.
 EXECUTABLE_MUTATIONS: list[tuple[str, str, str, str]] = [
     (
         "executable_allow_replay",
@@ -162,30 +167,50 @@ EXECUTABLE_MUTATIONS: list[tuple[str, str, str, str]] = [
         "      extended.max(self.base_delay)\n",
         "      extended\n",
     ),
+    (
+        "executable_constructor_caps_dispute_delay",
+        "REC6BTime",
+        "      dispute_delay,\n",
+        "      dispute_delay: if dispute_delay > 3 { 3 } else { dispute_delay },\n",
+    ),
 ]
 
 
 def executable_proof(source: str) -> str:
     """Attach the contracts to every public function of src/state_machine.rs, whose code stays as written."""
     proof = PROOF_FILE.read_text(encoding="utf-8")
-    predicates = proof[proof.index("pub open spec fn obl1_") : proof.index("pub fn signing_init(")]
-    body = "\n".join(line for line in source.splitlines() if not line.startswith("//!"))
-    # Verus sees one build configuration only, so conditional code could hide a fault from it.
-    if re.search(r"\b(assume|admit|unsafe|verifier|verus\w*|cfg|cfg_attr|macro_rules)\b|\binclude\w*!", body):
-        raise ValueError(f"{EXECUTABLE_FILE} contains a proof escape or conditional code")
+    predicates = proof[proof.index("pub open spec fn no_approval(") : proof.index("pub fn signing_init(")]
+    body = re.sub(r"\A(//!.*\n)+", "", source)
+    # Verus sees one build configuration of a rewritten copy. Conditional code, a macro (option_env!, `line !()`),
+    # a comment, a string or a crate that Cargo.toml can replace (`core`) could hide a fault from it. So could a
+    # character that Rust reads as whitespace, but Python does not (U+200E).
+    escapes = (
+        r"\b(assume|admit|unsafe|verifier|verus\w*|cfg|cfg_attr|macro_rules|use|mod|extern|core|std|alloc|vstd|builtin\w*)\b"
+        r"|\w!|!\s*[(\[{]|/[/*]|\"|[^\x00-\x7f]"
+    )
+    if re.search(escapes, body):
+        raise ValueError(f"{EXECUTABLE_FILE} contains code that the proof may see differently from Cargo")
     # `Structural` makes `==` on these plain field-by-field types the logical equality.
     body = body.replace("#[derive(Debug, PartialEq, Eq, Clone, Copy)]", "#[derive(Debug, PartialEq, Eq, Clone, Copy, Structural)]")
-    body, constructors = re.subn(
-        r"(pub fn new\([^)]*\)) -> Self \{", r"\1 -> (result: Self) ensures result.inv() {", body
-    )
+
+    def names(parameters: str) -> str:
+        return "".join(f"{p.split(':')[0].strip()}, " for p in parameters.split(",") if p.strip())
+
+    def constructor(match: re.Match[str]) -> str:
+        parameters = match[1]
+        return (
+            f"pub fn new({parameters}) -> (result: Self)\n"
+            f"    ensures result.inv() && Self::new_spec({names(parameters)}result),\n  {{"
+        )
+
+    body, constructors = re.subn(r"pub fn new\(([^)]*)\) -> Self \{", constructor, body)
 
     def transition(match: re.Match[str]) -> str:
         name, parameters = match.groups()
-        arguments = "".join(f"{p.split(':')[0].strip()}, " for p in parameters.split(",") if p.strip())
         return (
             f"pub fn {name}(self{parameters}) -> (result: Result<Self, TransitionError>)\n"
             "    requires self.inv(),\n"
-            f"    ensures result matches Ok(next) ==> next.inv() && self.{name}_spec({arguments}next),\n  {{"
+            f"    ensures result matches Ok(next) ==> next.inv() && self.{name}_spec({names(parameters)}next),\n  {{"
         )
 
     body, transitions = re.subn(
@@ -195,7 +220,7 @@ def executable_proof(source: str) -> str:
     runtime_check = "pub fn safety_invariants_hold(&self) -> bool {"
     checks = body.count(runtime_check)
     body = body.replace(runtime_check, f"#[verifier::external]\n  {runtime_check}")
-    if constructors + transitions + checks != len(re.findall(r"\bfn ", source)):
+    if constructors + transitions + checks != len(re.findall(r"\bfn\b", source)):
         raise ValueError(f"A function in {EXECUTABLE_FILE} has no contract")
     contracts = CONTRACTS_FILE.read_text(encoding="utf-8")
     return f"use vstd::prelude::*;\nverus! {{\n{body}\n{predicates}\n{contracts}\nfn main() {{}}\n}}\n"
@@ -321,6 +346,26 @@ def main() -> None:
 
     baseline_src = PROOF_FILE.read_text(encoding="utf-8")
     executable_src = EXECUTABLE_FILE.read_text(encoding="utf-8")
+    manifest = tomllib.loads(MANIFEST_FILE.read_text(encoding="utf-8"))
+    # A build script could rewrite the source before cargo compiles it.
+    has_build_script = "build" in manifest["package"] or (HERE / "rust/build.rs").exists()
+    # A dependency named `std` or `core` replaces the real crate, also its prelude.
+    unknown_tables = manifest.keys() - {"package", "dependencies", "dev-dependencies", "test"}
+    crates = manifest["dependencies"].keys() | manifest["dev-dependencies"].keys()
+    unknown_crates = crates - {"blake2", "bs58", "sha2", "serde_json"}
+    # An inherent method in another file would win over a derived one, such as `clone`.
+    sources = {path.name for path in CRATE_FILE.parent.rglob("*")}
+    other_files = sources != {"lib.rs", "state_machine.rs", "tezos_codec.rs"}
+    codec = (CRATE_FILE.parent / "tezos_codec.rs").read_text(encoding="utf-8")
+    if (
+        CRATE_FILE.read_text(encoding="utf-8") != CRATE_ROOT
+        or unknown_tables
+        or unknown_crates
+        or other_files
+        or "state_machine" in codec
+        or has_build_script
+    ):
+        raise ValueError(f"{CRATE_FILE} or {MANIFEST_FILE} may compile another state machine than {EXECUTABLE_FILE}")
     mutation_results: list[dict[str, Any]] = []
 
     with tempfile.TemporaryDirectory(prefix="p3-07-verus-work-") as work_dir:
