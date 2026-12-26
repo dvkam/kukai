@@ -244,6 +244,17 @@ def check_empirical_counts(root: Path, manifest: dict[str, Any]) -> None:
   )
 
 
+def _key_admission_unmet(entry: dict[str, Any]) -> bool:
+  return bool(
+      entry.get('open_blockers')
+      or entry.get('critical_advisories')
+      or entry.get('independent_review_booked') is not True
+      or entry.get('iphone_measured') is not True
+      or entry.get('browser_wasm_measured') is not True
+      or entry.get('offline_exit_verified') is not True
+  )
+
+
 def check_gate_invariants(root: Path, manifest: dict[str, Any], readme_text: str) -> None:
   if manifest.get('g5_audit_required') is not True:
     raise ValueError('G3 record must explicitly preserve g5_audit_required=true')
@@ -284,17 +295,20 @@ def check_gate_invariants(root: Path, manifest: dict[str, Any], readme_text: str
         f'Default Tezos account recommendation {default_tz!r} cannot select a deferred key type'
     )
 
+  # Any key marked admitted must satisfy all admission evidence requirements.
+  for key_name in REQUIRED_KEY_TYPES:
+    entry = key_types[key_name]
+    if entry.get('production_gate_status') == 'admitted' and _key_admission_unmet(entry):
+      raise ValueError(
+          f'{key_name} cannot be marked admitted while blockers, advisories, hardware/browser '
+          'measurements, independent review, or offline exit evidence remain unmet'
+      )
+
   # Determine whether G3 is eligible to pass.
   floor_blocked = False
   for floor_key in ('ed25519_floor', 'secp256k1_floor'):
     entry = key_types[floor_key]
-    if (
-        entry.get('production_gate_status') != 'admitted'
-        or entry.get('open_blockers')
-        or entry.get('critical_advisories')
-        or entry.get('independent_review_booked') is not True
-        or entry.get('iphone_measured') is not True
-    ):
+    if entry.get('production_gate_status') != 'admitted' or _key_admission_unmet(entry):
       floor_blocked = True
 
   prereqs = manifest.get('prerequisite_gates', {})

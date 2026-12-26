@@ -129,6 +129,27 @@ class G3ReviewPacketTests(unittest.TestCase):
     with self.assertRaisesRegex(ValueError, 'missing required key types'):
       self._run_with_mutated_manifest(mutate)
 
+  def test_optional_key_cannot_be_admitted_without_required_evidence(self) -> None:
+    def mutate(manifest: dict) -> None:
+      manifest['key_types']['tezos_tz2']['production_gate_status'] = 'admitted'
+
+    with self.assertRaisesRegex(ValueError, 'tezos_tz2 cannot be marked admitted'):
+      self._run_with_mutated_manifest(mutate)
+
+  def test_floor_key_cannot_be_admitted_without_offline_exit(self) -> None:
+    def mutate(manifest: dict) -> None:
+      entry = manifest['key_types']['ed25519_floor']
+      entry['production_gate_status'] = 'admitted'
+      entry['open_blockers'] = []
+      entry['critical_advisories'] = []
+      entry['independent_review_booked'] = True
+      entry['iphone_measured'] = True
+      entry['browser_wasm_measured'] = True
+      entry['offline_exit_verified'] = False
+
+    with self.assertRaisesRegex(ValueError, 'ed25519_floor cannot be marked admitted'):
+      self._run_with_mutated_manifest(mutate)
+
 
 if __name__ == '__main__':
   unittest.main()
