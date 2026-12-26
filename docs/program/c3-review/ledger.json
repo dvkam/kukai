@@ -42,7 +42,7 @@
     {
       "id": "device_custody_browser",
       "path": "experiments/device-custody-browser/evidence/browser-results.json",
-      "sha256": "7d4918736a4e62b07e8c7fcb22f13ff275695c744b35720b6498ca42719bbc5a",
+      "sha256": "5419e48c1c9c28c12eb2aabf1d93c5fccb399dc8ef015d589f2ec4135f07f136",
       "category": "custody_browser"
     },
     {
@@ -651,9 +651,9 @@
         "secret_leakage_audit",
         "secret_needles_checked"
       ],
-      "expected": 71,
+      "expected": 81,
       "unit": "count",
-      "markdown_token": "0/71 secret leaks",
+      "markdown_token": "0/81 secret leaks",
       "readme_row_prefix": "| **Recovery** |"
     },
     {
