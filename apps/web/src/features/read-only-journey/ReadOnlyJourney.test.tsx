@@ -100,11 +100,18 @@ describe('ReadOnlyJourney interactions', () => {
     expect(rowButtons).toHaveLength(4);
     expect(rowButtons[0]?.getAttribute('aria-label')).toBeNull();
     expect(rowButtons[0]?.getAttribute('aria-labelledby')).toBe('tx-row-label-tx-tz-04');
+    expect(rowButtons[0]?.textContent).toContain('Pending');
+    expect(rowButtons[0]?.textContent).not.toContain('Confirmed');
     expect(rowButtons[0]?.textContent).toContain('Tezos (synthetic)');
     expect(rowButtons[0]?.textContent).toContain('To tz1aSkwE...NuzFK6');
+    expect(rowButtons[0]?.textContent).not.toContain('From tz1aSkwE...NuzFK6');
 
     const receivedRow = rowButtons[1];
     expect(receivedRow).toBeInstanceOf(HTMLButtonElement);
+    expect(receivedRow?.textContent).toContain('Confirmed');
+    expect(receivedRow?.textContent).not.toContain('Pending');
+    expect(receivedRow?.textContent).toContain('From tz1aSkwE...NuzFK6');
+    expect(receivedRow?.textContent).not.toContain('To tz1aSkwE...NuzFK6');
     act(() => {
       if (receivedRow instanceof HTMLButtonElement) {
         receivedRow.click();
@@ -115,6 +122,8 @@ describe('ReadOnlyJourney interactions', () => {
     expect(detailPanel?.textContent).toContain('Confirmed');
     expect(detailPanel?.textContent).not.toContain('Pending');
     expect(detailPanel?.textContent).toContain('+42.500000 XTZ');
+    expect(detailPanel?.textContent).toContain('Fromtz1aSkwEot3L2kmUvcoxzjMomb9mvBNuzFK6');
+    expect(detailPanel?.textContent).toContain('Totz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb');
     expect(detailPanel?.textContent).toContain(
       'oo7x9kLmPq2vR5sT8wY1zB4nC6dF3gH2jK2mN5pQ8rS1tU4vW7x'
     );
