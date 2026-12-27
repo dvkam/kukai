@@ -75,9 +75,14 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
       this.reset();
       this.operations = structuredClone(request.operationRequest.operationDetails);
       this.account = request.selectedAccount;
+      let aborted = false;
+      this.syncSub = this.subjectService.beaconResponse.subscribe((response) => {
+        aborted = true;
+        this.closeModalAction(response ? 'silent' : '');
+      });
       this.estimateFees()
         .then((success) => {
-          if (this.destroyed || this.externalRequest !== request) {
+          if (this.destroyed || aborted || this.externalRequest !== request) {
             return;
           }
           if (success) {
@@ -88,17 +93,12 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
               return;
             }
             this.openModal();
-            this.syncSub = this.subjectService.beaconResponse.subscribe((response) => {
-              if (response) {
-                this.closeModalAction('silent');
-              }
-            });
           } else {
             throw new Error('Failed to estimate fee');
           }
         })
         .catch((e) => {
-          if (this.destroyed || this.externalRequest !== request) {
+          if (this.destroyed || aborted || this.externalRequest !== request) {
             return;
           }
           console.error(e);

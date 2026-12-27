@@ -1,3 +1,4 @@
+import { Subject } from 'rxjs';
 import { OperationsComponent } from './operations.component';
 import { ModalComponent } from '../modal.component';
 
@@ -88,6 +89,7 @@ describe('OperationsComponent', () => {
         operationRequest: { operationDetails: [{ kind: 'origination', balance: '0', script: { code: [], storage: [] } }] }
       },
       messageService: { addWarning },
+      subjectService: { beaconResponse: new Subject<boolean>() },
       operationResponse: { emit: (value: any) => emitted.push(value) },
       estimateFees: () => new Promise<boolean>((resolve) => (resolveEstimate = resolve)),
       openModal,
@@ -107,5 +109,48 @@ describe('OperationsComponent', () => {
     expect(openModal).not.toHaveBeenCalled();
     expect(reset).toHaveBeenCalledTimes(2);
     expect(ModalComponent.currentModel.value.name).toBe('confirm-send');
+  });
+
+  it('aborts before opening if another tab resolves or rejects the request during fee estimation', async () => {
+    for (const [signal, expectedEmit] of [
+      [false, ''],
+      [true, 'silent']
+    ] as const) {
+      const beaconResponse = new Subject<boolean>();
+      let resolveEstimate!: (ok: boolean) => void;
+      const emitted: any[] = [];
+      const openModal = jasmine.createSpy('openModal');
+      const component: any = {
+        name: 'operation',
+        isOpen: false,
+        destroyed: false,
+        operations: [],
+        externalRequest: {
+          selectedAccount: { pkh: 'tz1Source', pk: 'edpk' },
+          operationRequest: { operationDetails: [{ kind: 'origination', balance: '0', script: { code: [], storage: [] } }] }
+        },
+        messageService: { spinnerOn: false, addWarning: jasmine.createSpy('addWarning') },
+        subjectService: { beaconResponse },
+        operationResponse: { emit: (value: any) => emitted.push(value) },
+        estimateFees: () => new Promise<boolean>((resolve) => (resolveEstimate = resolve)),
+        openModal,
+        close: jasmine.createSpy('close'),
+        reset: jasmine.createSpy('reset').and.callFake(() => {
+          component.operations = [];
+          component.syncSub?.unsubscribe();
+          component.syncSub = undefined;
+        }),
+        closeModalAction: OperationsComponent.prototype.closeModalAction
+      };
+
+      OperationsComponent.prototype.ngOnChanges.call(component, {});
+      beaconResponse.next(signal);
+      resolveEstimate(true);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(openModal).not.toHaveBeenCalled();
+      expect(emitted).toEqual([expectedEmit]);
+    }
   });
 });
