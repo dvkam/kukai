@@ -51,6 +51,18 @@ describe('synthetic account lookup and formatting', () => {
 
     const unknown = lookupSyntheticAccount('tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN', 'tezos');
     expect(unknown.transactions).toEqual([]);
+
+    // Base58 Tezos addresses are case-sensitive: changing the final 'b' to 'B' must not match.
+    const wrongCaseTezos = lookupSyntheticAccount('tz1VSUr8wwNhLAzempoch5d6hLRiTh8CjcjB', 'tezos');
+    expect(wrongCaseTezos.address).toBe('tz1VSUr8wwNhLAzempoch5d6hLRiTh8CjcjB');
+    expect(wrongCaseTezos.transactions).toEqual([]);
+
+    // EVM hex addresses are case-insensitive.
+    const lowercaseEvm = lookupSyntheticAccount(
+      '0x71c7656ec7ab88b098defb751b7401b5f6d8976f',
+      'ethereum'
+    );
+    expect(lowercaseEvm.transactions.length).toBe(2);
   });
 
   it('abbreviates long addresses and labels networks as synthetic', () => {

@@ -154,12 +154,19 @@ export const SYNTHETIC_ACCOUNTS: readonly SyntheticAccountRecord[] = [
 export const DEFAULT_SYNTHETIC_ACCOUNT: SyntheticAccountRecord = TEZOS_SAMPLE_ACCOUNT;
 export const EMPTY_SYNTHETIC_ACCOUNT: SyntheticAccountRecord = EMPTY_SAMPLE_ACCOUNT;
 
+function addressesMatch(candidate: string, query: string, network: NetworkKind): boolean {
+  if (network === 'ethereum' || network === 'base') {
+    return candidate.toLowerCase() === query.toLowerCase();
+  }
+  return candidate === query;
+}
+
 export function lookupSyntheticAccount(
   address: string,
   network: NetworkKind
 ): SyntheticAccountRecord {
   const exact = SYNTHETIC_ACCOUNTS.find(
-    (account) => account.address.toLowerCase() === address.toLowerCase()
+    (account) => account.network === network && addressesMatch(account.address, address, network)
   );
   if (exact !== undefined) {
     return exact;
