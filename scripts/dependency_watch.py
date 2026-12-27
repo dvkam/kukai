@@ -1,0 +1,156 @@
+"""Read-only lockfile and upstream advisory scan; publish only from trusted CI."""
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+SCANNER = 'https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64'
+SHA256 = '57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f'
+LOCKS = (':(glob)**/package-lock.json', ':(glob)**/pnpm-lock.yaml', ':(glob)**/Cargo.lock',
+         'experiments/library-build-check/locks/*.lock', ':(glob)**/requirements*.txt')
+SIGNING_REPOS = (
+  'LFDT-Lockness/cggmp21', 'ZcashFoundation/frost', 'supranational/blst',
+  'RustCrypto/elliptic-curves', 'dalek-cryptography/curve25519-dalek', 'poanetwork/threshold_crypto',
+)
+MARKER = '<!-- kukai-dependency-watch -->'
+
+
+def scanner(directory: Path) -> Path:
+  binary = directory / 'osv-scanner'
+  subprocess.run(['curl', '-fsSL', '--retry', '3', '-o', binary, SCANNER], check=True)
+  if hashlib.sha256(binary.read_bytes()).hexdigest() != SHA256:
+    raise ValueError('OSV-Scanner checksum mismatch')
+  binary.chmod(0o700)
+  return binary
+
+
+def lockfiles() -> list[Path]:
+  names = subprocess.check_output(['git', 'ls-files', '-z', '--', *LOCKS], text=True)
+  return [Path(name) for name in names.split('\0') if name]
+
+
+def scan(binary: Path, files: list[Path]) -> list[str]:
+  args = [str(binary), 'scan', 'source', '--format', 'json', '--all-packages', '--all-vulns']
+  sources = {}
+  with TemporaryDirectory() as tmp:
+    for index, source in enumerate(files):
+      # OSV infers the parser from the basename, including for retained Cargo locks.
+      name = 'Cargo.lock' if source.suffix == '.lock' else source.name
+      copy = Path(tmp) / str(index) / name
+      copy.parent.mkdir()
+      shutil.copyfile(source, copy)
+      sources[str(copy)] = source
+      args.extend(['-L', str(copy)])
+    if not sources:
+      raise ValueError('No dependency files found')
+    env = os.environ.copy()
+    env.pop('GH_TOKEN', None)
+    result = subprocess.run(args, cwd=tmp, env=env, stdout=subprocess.PIPE, text=True, check=False)
+    if result.returncode not in (0, 1):  # 1 means vulnerabilities, not a scanner failure.
+      result.check_returncode()
+
+  checked = set()
+  findings = set()
+  for entry in json.loads(result.stdout)['results']:
+    source = sources[entry['source']['path']]
+    if entry['packages']:
+      checked.add(source)
+    print(f"{source}: {len(entry['packages'])} packages ({entry['source']['type']})")
+    for item in entry['packages']:
+      package = item['package']
+      for group in item.get('groups', []):
+        ids = ', '.join(sorted(group['ids']))
+        score = group.get('max_severity') or 'unscored'
+        findings.add(f"{source}  {package['name']}@{package['version']}  {score}  {ids}")
+  missing = set(files) - checked
+  if missing or (result.returncode == 1 and not findings):
+    raise ValueError(f'Incomplete OSV report; missing inputs: {missing}')
+  return sorted(findings)
+
+
+def github_list(path: str) -> list[dict]:
+  pages = subprocess.check_output(['gh', 'api', '--paginate', '--slurp', path], text=True)
+  return [record for page in json.loads(pages) for record in page]
+
+
+def upstream() -> list[str]:
+  advisories = []
+  for repo in SIGNING_REPOS:
+    entries = github_list(f'repos/{repo}/security-advisories?state=published&per_page=100')
+    print(f'{repo}: {len(entries)} published advisories')
+    for entry in entries:
+      if not entry['withdrawn_at']:
+        url = f"https://github.com/{repo}/security/advisories/{entry['ghsa_id']}"
+        advisories.append(f"- {entry['severity']} {url} (updated {entry['updated_at']})")
+  return sorted(advisories)
+
+
+def report(findings: list[str], advisories: list[str]) -> str:
+  return '\n'.join([
+    '### Upstream signing advisories',
+    'All published, non-withdrawn notices, **not** necessarily applicable to our versions.',
+    '', *advisories, '',
+    f'### OSV: {len(findings)} matches (including development dependencies)',
+    'File, package@version, maximum score, advisory IDs. Check reachability before acting.',
+    '', *[f'    {line}' for line in findings],
+  ])
+
+
+def publish(content: str, has_findings: bool) -> None:
+  endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/issues"
+  issues = github_list(f'{endpoint}?creator=github-actions%5Bbot%5D&state=all&per_page=100')
+  existing = next((issue for issue in issues if 'pull_request' not in issue
+                   and issue['user']['login'] == 'github-actions[bot]'
+                   and (issue['body'] or '').startswith(MARKER)), None)
+  fingerprint = f"{MARKER}\n<!-- {hashlib.sha256(content.encode()).hexdigest()} -->"
+  if existing and existing['body'].startswith(fingerprint):
+    return
+  if not existing and not has_findings:
+    return
+
+  run = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+  body = f'{fingerprint}\n[Scan and complete results]({run}) · R-13 (#123). Keep triage in comments.\n\n'
+  if existing:
+    old = set(existing['body'].splitlines())
+    added = [line for line in content.splitlines() if line.startswith(('- ', '    ')) and line not in old]
+    if added:
+      body += f"### Added or changed ({len(added)}, first 10)\n\n" + '\n'.join(added[:10]) + '\n\n'
+  body += content
+  if len(body) > 64000:
+    body = body[:64000].rsplit('\n', 1)[0] + '\n\nTruncated; see complete results above.'
+  payload = {'body': body}
+  if existing:
+    endpoint += f"/{existing['number']}"
+    method = 'PATCH'
+    payload['state'] = 'open' if has_findings else 'closed'
+  else:
+    method = 'POST'
+    payload['title'] = 'Dependency watch: review lockfile and signing-library advisories'
+  subprocess.run(['gh', 'api', '--method', method, endpoint, '--input', '-', '--jq', '.html_url'],
+                 input=json.dumps(payload), text=True, check=True)
+
+
+def main() -> None:
+  parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument('--publish', action='store_true', help='Update the GitHub Actions tracking issue')
+  args = parser.parse_args()
+  with TemporaryDirectory() as tmp:
+    binary = scanner(Path(tmp))
+    findings = scan(binary, lockfiles())
+  advisories = upstream()
+  content = report(findings, advisories)
+  print(content)
+  if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
+    with open(summary, 'a') as output:
+      print(content, file=output)
+  if args.publish:
+    publish(content, bool(findings or advisories))
+
+
+if __name__ == '__main__':
+  main()
