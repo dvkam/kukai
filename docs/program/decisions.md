@@ -14,6 +14,8 @@ The external-review verdicts in appendix R record review history. Only amendment
 
 On 27 December 2026 the owner accepted [POC-002](poc-scope.md#finish-line-and-order-of-work): the finish line and order of work for the PoC, and the rule that the inherited Angular wallet only gets security and loss-of-funds fixes. The proposed time limits were not accepted. They need real-world testing and clarification first.
 
+[POC-003](react-web-layout.md) (27 December 2026, owner `dvkam`) records the `apps/web` folder layout, coexistence with the inherited Angular app, pinned React 19 / TypeScript 7 / Vite 8 / pnpm 12 toolchain, and the provisional first read-only journey (public address history and transaction detail with synthetic data, no login, no signing, and no live providers) for milestone M4a ([issue #92](https://github.com/dvkam/kukai/issues/92)). Layout and navigation stay provisional until G1 ([issue #11](https://github.com/dvkam/kukai/issues/11)).
+
 The [P2-05 candidate screen](../../experiments/tz4-screen/README.md) and the [P3-04 experiment](../../experiments/tz4-screen/tz4-admission.md) recommended deferring owned tz4 accounts. On 26 December 2026 the owner decided against that: owned tz4 accounts are not deferred. This does not admit them, and DEC-019 is unchanged. They still need to pass DEC-027. Q-28 stays open until issue #16 selects a library and scheme that create the key shares without a trusted dealer and can produce the proof of possession for a tz4 reveal.
 
 ## Proposals awaiting decisions

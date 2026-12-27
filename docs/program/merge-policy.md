@@ -10,6 +10,7 @@ The CI workflow runs on every pull request and every push to `production`, witho
 | --- | --- |
 | Wallet lint, typecheck, and tests | Existing Angular lint, application and test TypeScript checks, the complete headless Karma test suite, and a regression check that focused tests cannot hide failures. |
 | PoC lint, typecheck, tests, and records | Ruff, Pyright, Python regression tests, and program-record integrity checks. |
+| React web app lint, format, typecheck, tests, and build | The `apps/web` React application with its pinned pnpm 12 lockfile and supply-chain policies: Oxlint (Rust `tsrs`), Oxfmt, CSS declaration and TypeScript 7 checks, Vitest, and the normal and profiling builds. |
 | React fixture lint, format, typecheck, tests, and build | The isolated React toolchain fixture with its pinned pnpm lockfile: Oxlint, format, type checks, tests, and the normal and profiling builds. |
 | Pinned crypto native and WASM builds | All four checksum-pinned library compilation checks, using retained dependency locks. Native Ed25519 and secp256k1 experiment formatting, Clippy type and lint checks, and the complete test suites. |
 
