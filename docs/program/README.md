@@ -10,6 +10,7 @@ These records define the program and its execution status.
 - [Merge policy](merge-policy.md) requires green GitHub CI and an interrogate round for every future PR.
 - [Charter](charter.md) records accepted scope, exclusions, research gaps, and decision authority.
 - [Owner register](owners.md) assigns the 33 open questions and 27 risks to `dvkam`.
+- [Dependency watch](dependency-watch.md) covers weekly and PR advisory checks and the inherited wallet triage for R-13.
 - [Decision record](decisions.md) separates accepted decisions from proposals.
 - [Provenance inventory](provenance/README.md) pins inherited sources and records the PoC reuse boundary.
 - [Capability survey](capabilities/README.md) records cryptographic APIs, audit limits, build evidence, and toolchain conflicts.
