@@ -112,8 +112,15 @@ def report_lines(text: str) -> list[str]:
   return [line for line in text.splitlines() if line.startswith(('- ', '    '))]
 
 
+def render(lines: list[str]) -> str:
+  # Indented lines after a list belong to the list. Without the fence, `@angular/core` would be a mention.
+  notices = [line for line in lines if line.startswith('- ')]
+  findings = [line for line in lines if not line.startswith('- ')]
+  return '\n'.join([*notices, *(['', '```text', *findings, '```'] if findings else [])])
+
+
 def changes(title: str, lines: list[str]) -> str:
-  return f'### {title} ({len(lines)}, first 10)\n\n' + '\n'.join(lines[:10]) + '\n\n' if lines else ''
+  return f'### {title} ({len(lines)}, first 10)\n\n{render(lines[:10])}\n\n' if lines else ''
 
 
 def shorten(text: str) -> str:
@@ -157,7 +164,7 @@ def publish(content: str, has_findings: bool) -> None:
   if added:
     # GitHub sends no notification for an edited body. Comment first: if the edit below fails,
     # the next run repeats the notice instead of losing it. Name every line: the next run knows them all.
-    notice = f'[Complete results]({run})\n\n### Added or changed ({len(added)})\n\n' + '\n'.join(added)
+    notice = f'[Complete results]({run})\n\n### Added or changed ({len(added)})\n\n{render(added)}'
     write_issue('POST', f'{endpoint}/comments', {'body': shorten(notice)})
   is_open = has_findings and (bool(added) or existing['state'] == 'open')
   write_issue('PATCH', endpoint, {'body': body, 'state': 'open' if is_open else 'closed'})

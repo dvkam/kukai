@@ -133,6 +133,9 @@ class DependencyWatchTests(unittest.TestCase):
     comment, edit = self.run_publish(watch.report(['old'], []), watch.report(['old', *new], [advisory]), 'open')
     for line in (advisory, *(f'    {name}' for name in new)):
       self.assertIn(line, comment[2]['body'].splitlines())
+    self.assertIn(f'{advisory}\n\n```text\n    new00\n', comment[2]['body'])  # Findings aren't part of the list.
+    self.assertTrue(comment[2]['body'].endswith('    new11\n```'))
+    self.assertIn('/actions/runs/123', comment[2]['body'])
     summary = edit[2]['body'].partition('### Upstream')[0]
     self.assertIn(advisory, summary)
     self.assertIn('new08', summary)
@@ -149,7 +152,7 @@ class DependencyWatchTests(unittest.TestCase):
       writes = self.run_publish(watch.report(['old', 'gone'], []), watch.report(['old'], []), state)
       self.assertEqual([write[0] for write in writes], ['PATCH'])
       self.assertEqual(writes[0][2]['state'], state)
-      self.assertIn('### Removed or changed (1, first 10)\n\n    gone', writes[0][2]['body'])
+      self.assertIn('### Removed or changed (1, first 10)\n\n\n```text\n    gone\n```', writes[0][2]['body'])
 
   def test_empty_report_closes_the_issue(self):
     writes = self.run_publish(watch.report(['old'], []), watch.report([], []), 'open', has_findings=False)
