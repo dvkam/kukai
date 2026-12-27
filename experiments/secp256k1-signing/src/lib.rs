@@ -177,3 +177,5 @@ pub mod tezos;
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
+#[cfg(target_arch = "wasm32")]
+mod device;

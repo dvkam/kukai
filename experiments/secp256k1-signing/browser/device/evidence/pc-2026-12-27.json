@@ -1,0 +1,1359 @@
+{
+ "host": {
+  "cpu_model": "AMD Ryzen 5 3600 6-Core Processor",
+  "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+  "chromium": "156.0.8078.4",
+  "load_average_start": [
+   2.72314453125,
+   2.29443359375,
+   1.794921875
+  ],
+  "load_average_end": [
+   1.0,
+   1.16455078125,
+   1.80712890625
+  ]
+ },
+ "started": "2026-12-27T04:50:27.510Z",
+ "user_agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.8078.4 Safari/537.36",
+ "logical_cpus": 12,
+ "memory_gb": 32,
+ "prime_workers": 11,
+ "hidden_ms": 0,
+ "setups": [
+  {
+   "primes_ms": 13962.399999976158,
+   "each_prime_ms": [
+    1401.300000011921,
+    8066.299999982119,
+    12290,
+    13899.300000011921
+   ],
+   "protocol": {
+    "device": {
+     "done_after_ms_by_one_way_delay": [
+      {
+       "delay_ms": 0,
+       "done_ms": 83271.40000000596
+      },
+      {
+       "delay_ms": 20,
+       "done_ms": 83331.40000000596
+      },
+      {
+       "delay_ms": 50,
+       "done_ms": 83421.40000000596
+      },
+      {
+       "delay_ms": 150,
+       "done_ms": 83771.69999998808
+      }
+     ],
+     "json_bytes_received": 845316,
+     "json_bytes_sent": 638864,
+     "messages_received": 8,
+     "messages_sent": 5,
+     "own_ms": 83271.09999999404
+    },
+    "others_own_ms": [
+     82345.80000001192,
+     82575.20000001788
+    ]
+   }
+  },
+  {
+   "primes_ms": 114336.90000000596,
+   "each_prime_ms": [
+    33824.5,
+    42066.30000001192,
+    78958,
+    72190.5
+   ],
+   "protocol": {
+    "device": {
+     "done_after_ms_by_one_way_delay": [
+      {
+       "delay_ms": 0,
+       "done_ms": 83391.4999999702
+      },
+      {
+       "delay_ms": 20,
+       "done_ms": 83453.9999999702
+      },
+      {
+       "delay_ms": 50,
+       "done_ms": 83573.9999999702
+      },
+      {
+       "delay_ms": 150,
+       "done_ms": 83973.9999999702
+      }
+     ],
+     "json_bytes_received": 845320,
+     "json_bytes_sent": 638964,
+     "messages_received": 8,
+     "messages_sent": 5,
+     "own_ms": 83391.39999997616
+    },
+    "others_own_ms": [
+     82666.69999998808,
+     82537.80000001192
+    ]
+   }
+  },
+  {
+   "primes_ms": 43574,
+   "each_prime_ms": [
+    24748.69999998808,
+    33822.69999998808,
+    43209.79999998212,
+    43467.90000000596
+   ],
+   "protocol": {
+    "device": {
+     "done_after_ms_by_one_way_delay": [
+      {
+       "delay_ms": 0,
+       "done_ms": 83181.89999997616
+      },
+      {
+       "delay_ms": 20,
+       "done_ms": 83261.89999997616
+      },
+      {
+       "delay_ms": 50,
+       "done_ms": 83381.89999997616
+      },
+      {
+       "delay_ms": 150,
+       "done_ms": 83781.89999997616
+      }
+     ],
+     "json_bytes_received": 845288,
+     "json_bytes_sent": 638895,
+     "messages_received": 8,
+     "messages_sent": 5,
+     "own_ms": 83101.20000001788
+    },
+    "others_own_ms": [
+     82493.59999999404,
+     82577.79999998212
+    ]
+   }
+  },
+  {
+   "primes_ms": 68925.30000001192,
+   "each_prime_ms": [
+    3415.4000000059605,
+    43084.79999998212,
+    64688.90000000596,
+    68860
+   ],
+   "protocol": {
+    "device": {
+     "done_after_ms_by_one_way_delay": [
+      {
+       "delay_ms": 0,
+       "done_ms": 83444.89999994636
+      },
+      {
+       "delay_ms": 20,
+       "done_ms": 83504.79999995232
+      },
+      {
+       "delay_ms": 50,
+       "done_ms": 83594.79999995232
+      },
+      {
+       "delay_ms": 150,
+       "done_ms": 83894.79999995232
+      }
+     ],
+     "json_bytes_received": 845303,
+     "json_bytes_sent": 638859,
+     "messages_received": 8,
+     "messages_sent": 5,
+     "own_ms": 83444.79999998212
+    },
+    "others_own_ms": [
+     82311.5,
+     82275.19999998808
+    ]
+   }
+  },
+  {
+   "primes_ms": 23933,
+   "each_prime_ms": [
+    1353.199999988079,
+    3335.5999999940395,
+    5891.4000000059605,
+    23850.59999999404
+   ],
+   "protocol": {
+    "device": {
+     "done_after_ms_by_one_way_delay": [
+      {
+       "delay_ms": 0,
+       "done_ms": 83419.9999999702
+      },
+      {
+       "delay_ms": 20,
+       "done_ms": 83499.89999997616
+      },
+      {
+       "delay_ms": 50,
+       "done_ms": 83619.89999997616
+      },
+      {
+       "delay_ms": 150,
+       "done_ms": 84019.89999997616
+      }
+     ],
+     "json_bytes_received": 845299,
+     "json_bytes_sent": 638843,
+     "messages_received": 8,
+     "messages_sent": 5,
+     "own_ms": 83056.90000000596
+    },
+    "others_own_ms": [
+     82321.90000000596,
+     82617.30000001192
+    ]
+   }
+  },
+  {
+   "primes_ms": 72083.30000001192,
+   "each_prime_ms": [
+    242.80000001192093,
+    12293.199999988079,
+    62999.90000000596,
+    72002.19999998808
+   ],
+   "protocol": {
+    "device": {
+     "done_after_ms_by_one_way_delay": [
+      {
+       "delay_ms": 0,
+       "done_ms": 83107.80000001192
+      },
+      {
+       "delay_ms": 20,
+       "done_ms": 83187.80000001192
+      },
+      {
+       "delay_ms": 50,
+       "done_ms": 83307.80000001192
+      },
+      {
+       "delay_ms": 150,
+       "done_ms": 83707.80000001192
+      }
+     ],
+     "json_bytes_received": 845319,
+     "json_bytes_sent": 638916,
+     "messages_received": 8,
+     "messages_sent": 5,
+     "own_ms": 83024.39999997616
+    },
+    "others_own_ms": [
+     82370.5000000298,
+     82087.5
+    ]
+   }
+  },
+  {
+   "primes_ms": 41099.69999998808,
+   "each_prime_ms": [
+    10716.799999982119,
+    17543.5,
+    7240.0999999940395,
+    41043.20000001788
+   ],
+   "protocol": {
+    "device": {
+     "done_after_ms_by_one_way_delay": [
+      {
+       "delay_ms": 0,
+       "done_ms": 83110.90000000596
+      },
+      {
+       "delay_ms": 20,
+       "done_ms": 83170.90000000596
+      },
+      {
+       "delay_ms": 50,
+       "done_ms": 83260.90000000596
+      },
+      {
+       "delay_ms": 150,
+       "done_ms": 83560.90000000596
+      }
+     ],
+     "json_bytes_received": 845309,
+     "json_bytes_sent": 638908,
+     "messages_received": 8,
+     "messages_sent": 5,
+     "own_ms": 83110.80000001192
+    },
+    "others_own_ms": [
+     82295.79999998212,
+     82080.89999997616
+    ]
+   }
+  },
+  {
+   "primes_ms": 68063.09999999404,
+   "each_prime_ms": [
+    5245.200000017881,
+    22320.40000000596,
+    32924.90000000596,
+    68019.69999998808
+   ],
+   "protocol": {
+    "device": {
+     "done_after_ms_by_one_way_delay": [
+      {
+       "delay_ms": 0,
+       "done_ms": 83474.40000000596
+      },
+      {
+       "delay_ms": 20,
+       "done_ms": 83554.30000001192
+      },
+      {
+       "delay_ms": 50,
+       "done_ms": 83674.30000001192
+      },
+      {
+       "delay_ms": 150,
+       "done_ms": 84074.30000001192
+      }
+     ],
+     "json_bytes_received": 845290,
+     "json_bytes_sent": 638937,
+     "messages_received": 8,
+     "messages_sent": 5,
+     "own_ms": 83353.30000001192
+    },
+    "others_own_ms": [
+     82688.80000001192,
+     82561.80000001192
+    ]
+   }
+  },
+  {
+   "primes_ms": 41687.5,
+   "each_prime_ms": [
+    8510.300000011921,
+    13586.299999982119,
+    14499.5,
+    41610.59999999404
+   ],
+   "protocol": {
+    "device": {
+     "done_after_ms_by_one_way_delay": [
+      {
+       "delay_ms": 0,
+       "done_ms": 83205.59999999404
+      },
+      {
+       "delay_ms": 20,
+       "done_ms": 83285.59999999404
+      },
+      {
+       "delay_ms": 50,
+       "done_ms": 83405.59999999404
+      },
+      {
+       "delay_ms": 150,
+       "done_ms": 83805.59999999404
+      }
+     ],
+     "json_bytes_received": 845297,
+     "json_bytes_sent": 638891,
+     "messages_received": 8,
+     "messages_sent": 5,
+     "own_ms": 83099.59999999404
+    },
+    "others_own_ms": [
+     82370.59999999404,
+     82436.59999999404
+    ]
+   }
+  },
+  {
+   "primes_ms": 42653.30000001192,
+   "each_prime_ms": [
+    35250.5,
+    38814.69999998808,
+    39852.5,
+    42573.19999998808
+   ],
+   "protocol": {
+    "device": {
+     "done_after_ms_by_one_way_delay": [
+      {
+       "delay_ms": 0,
+       "done_ms": 83047.10000002384
+      },
+      {
+       "delay_ms": 20,
+       "done_ms": 83107.10000002384
+      },
+      {
+       "delay_ms": 50,
+       "done_ms": 83197.10000002384
+      },
+      {
+       "delay_ms": 150,
+       "done_ms": 83528.70000001788
+      }
+     ],
+     "json_bytes_received": 845303,
+     "json_bytes_sent": 638901,
+     "messages_received": 8,
+     "messages_sent": 5,
+     "own_ms": 83047.10000002384
+    },
+    "others_own_ms": [
+     82168.29999998212,
+     82192.19999998808
+    ]
+   }
+  }
+ ],
+ "signatures": [
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8627.5
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8702
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8822
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9302
+     }
+    ],
+    "json_bytes_received": 45496,
+    "json_bytes_sent": 45499,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8581.699999988079
+   },
+   "others_own_ms": [
+    8593.100000023842
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8672.800000011921
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8750.40000000596
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8870.40000000596
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9307.799999982119
+     }
+    ],
+    "json_bytes_received": 45501,
+    "json_bytes_sent": 45501,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8608.5
+   },
+   "others_own_ms": [
+    8619.300000041723
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8596.100000023842
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8682.09999999404
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8832.09999999404
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9332.09999999404
+     }
+    ],
+    "json_bytes_received": 45497,
+    "json_bytes_sent": 45488,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8543.600000023842
+   },
+   "others_own_ms": [
+    8582.699999988079
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8618.100000053644
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8718.100000053644
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8868.100000053644
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9368.100000053644
+     }
+    ],
+    "json_bytes_received": 45501,
+    "json_bytes_sent": 45496,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8603.600000023842
+   },
+   "others_own_ms": [
+    8578.800000011921
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8609.899999976158
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8687.09999999404
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8830.999999970198
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9330.999999970198
+     }
+    ],
+    "json_bytes_received": 45502,
+    "json_bytes_sent": 45498,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8590.699999988079
+   },
+   "others_own_ms": [
+    8597.40000000596
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8585.199999988079
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8664.09999999404
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8798.199999958277
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9298.199999958277
+     }
+    ],
+    "json_bytes_received": 45501,
+    "json_bytes_sent": 45502,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8575.399999976158
+   },
+   "others_own_ms": [
+    8556.90000000596
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8585.09999999404
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8673.199999988079
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8823.199999988079
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9323.199999988079
+     }
+    ],
+    "json_bytes_received": 45506,
+    "json_bytes_sent": 45506,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8583.700000017881
+   },
+   "others_own_ms": [
+    8574.59999999404
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8635.40000000596
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8702.299999952316
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8852.299999952316
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9352.299999952316
+     }
+    ],
+    "json_bytes_received": 45498,
+    "json_bytes_sent": 45500,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8561.90000000596
+   },
+   "others_own_ms": [
+    8635.09999999404
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8663.700000017881
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8750.100000023842
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8900.100000023842
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9400.100000023842
+     }
+    ],
+    "json_bytes_received": 45508,
+    "json_bytes_sent": 45502,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8581.500000059605
+   },
+   "others_own_ms": [
+    8602.300000011921
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8845.100000023842
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8920.600000023842
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 9040.600000023842
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9536.699999958277
+     }
+    ],
+    "json_bytes_received": 45499,
+    "json_bytes_sent": 45497,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8814.799999982119
+   },
+   "others_own_ms": [
+    8812.5
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8779.500000029802
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8842.000000029802
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8962.000000029802
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9460.600000023842
+     }
+    ],
+    "json_bytes_received": 45499,
+    "json_bytes_sent": 45494,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8718.000000029802
+   },
+   "others_own_ms": [
+    8754.299999982119
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8648.400000035763
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8715.900000035763
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8863.90000000596
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9363.90000000596
+     }
+    ],
+    "json_bytes_received": 45501,
+    "json_bytes_sent": 45500,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8577.700000047684
+   },
+   "others_own_ms": [
+    8626.199999988079
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8713.699999928474
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8793.699999928474
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8928.999999940395
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9428.999999940395
+     }
+    ],
+    "json_bytes_received": 45493,
+    "json_bytes_sent": 45500,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8713.499999970198
+   },
+   "others_own_ms": [
+    8590.699999988079
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8593.800000011921
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8670.300000011921
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8810.899999976158
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9310.899999976158
+     }
+    ],
+    "json_bytes_received": 45501,
+    "json_bytes_sent": 45498,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8590.299999982119
+   },
+   "others_own_ms": [
+    8509.999999970198
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8727.40000000596
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8787.299999982119
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8893.099999964237
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9393.099999964237
+     }
+    ],
+    "json_bytes_received": 45496,
+    "json_bytes_sent": 45493,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8549.59999999404
+   },
+   "others_own_ms": [
+    8727.400000035763
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8729.300000011921
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8789.400000035763
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8933.099999964237
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9433.099999964237
+     }
+    ],
+    "json_bytes_received": 45495,
+    "json_bytes_sent": 45494,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8684.59999999404
+   },
+   "others_own_ms": [
+    8707.499999970198
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8596.999999970198
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8676.90000000596
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8796.90000000596
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9280
+     }
+    ],
+    "json_bytes_received": 45501,
+    "json_bytes_sent": 45499,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8596.999999970198
+   },
+   "others_own_ms": [
+    8517.799999982119
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8687.299999982119
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8755.09999999404
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8904.099999934435
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9404.099999934435
+     }
+    ],
+    "json_bytes_received": 45506,
+    "json_bytes_sent": 45504,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8660.799999982119
+   },
+   "others_own_ms": [
+    8668.300000011921
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8578.699999988079
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8638.699999988079
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8775.90000000596
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9275.90000000596
+     }
+    ],
+    "json_bytes_received": 45501,
+    "json_bytes_sent": 45488,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8519.59999999404
+   },
+   "others_own_ms": [
+    8562.500000029802
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8665.499999970198
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8765.399999976158
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8915.399999976158
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9415.399999976158
+     }
+    ],
+    "json_bytes_received": 45504,
+    "json_bytes_sent": 45499,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8584.199999928474
+   },
+   "others_own_ms": [
+    8627.000000029802
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8694.900000065565
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8794.900000065565
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8944.900000065565
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9444.900000065565
+     }
+    ],
+    "json_bytes_received": 45498,
+    "json_bytes_sent": 45493,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8641.299999982119
+   },
+   "others_own_ms": [
+    8678.000000059605
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8605.799999982119
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8693.700000047684
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8843.700000047684
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9343.700000047684
+     }
+    ],
+    "json_bytes_received": 45501,
+    "json_bytes_sent": 45506,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8599.40000000596
+   },
+   "others_own_ms": [
+    8579.100000023842
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8597.500000059605
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8682.400000035763
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8832.400000035763
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9332.400000035763
+     }
+    ],
+    "json_bytes_received": 45506,
+    "json_bytes_sent": 45504,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8582.799999982119
+   },
+   "others_own_ms": [
+    8548.900000035763
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8645.5
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8721.200000017881
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8848.59999999404
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9348.59999999404
+     }
+    ],
+    "json_bytes_received": 45491,
+    "json_bytes_sent": 45497,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8623.90000000596
+   },
+   "others_own_ms": [
+    8615.799999952316
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8673.100000053644
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8768.600000083447
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8918.600000083447
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9418.600000083447
+     }
+    ],
+    "json_bytes_received": 45495,
+    "json_bytes_sent": 45499,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8607.200000017881
+   },
+   "others_own_ms": [
+    8640.300000011921
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8614.400000035763
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8664.500000029802
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8799.599999964237
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9299.599999964237
+     }
+    ],
+    "json_bytes_received": 45497,
+    "json_bytes_sent": 45497,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8531.40000000596
+   },
+   "others_own_ms": [
+    8602.700000017881
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8707
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8786.999999970198
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8912.09999999404
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9412.09999999404
+     }
+    ],
+    "json_bytes_received": 45500,
+    "json_bytes_sent": 45499,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8707
+   },
+   "others_own_ms": [
+    8635.000000029802
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8686.500000029802
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8775.59999999404
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8925.59999999404
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9425.59999999404
+     }
+    ],
+    "json_bytes_received": 45497,
+    "json_bytes_sent": 45500,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8675
+   },
+   "others_own_ms": [
+    8600.700000047684
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8672.799999982119
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8749.999999970198
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8888.899999976158
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9388.899999976158
+     }
+    ],
+    "json_bytes_received": 45499,
+    "json_bytes_sent": 45493,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8637.899999976158
+   },
+   "others_own_ms": [
+    8641.899999976158
+   ]
+  },
+  {
+   "device": {
+    "done_after_ms_by_one_way_delay": [
+     {
+      "delay_ms": 0,
+      "done_ms": 8656.5
+     },
+     {
+      "delay_ms": 20,
+      "done_ms": 8736.399999976158
+     },
+     {
+      "delay_ms": 50,
+      "done_ms": 8859.699999958277
+     },
+     {
+      "delay_ms": 150,
+      "done_ms": 9359.699999958277
+     }
+    ],
+    "json_bytes_received": 45499,
+    "json_bytes_sent": 45495,
+    "messages_received": 6,
+    "messages_sent": 6,
+    "own_ms": 8585.100000053644
+   },
+   "others_own_ms": [
+    8572.399999976158
+   ]
+  }
+ ],
+ "summary": {
+  "primes_ms": {
+   "runs": 10,
+   "median": 42653.30000001192,
+   "p90": 72083.30000001192,
+   "slowest": 114336.90000000596
+  },
+  "setup_own_work_ms": {
+   "runs": 10,
+   "median": 83101.20000001788,
+   "p90": 83391.39999997616,
+   "slowest": 83444.79999998212
+  },
+  "key_ready_50ms_delay_ms": {
+   "runs": 10,
+   "median": 125850.40000003576,
+   "p90": 155391.10000002384,
+   "slowest": 197910.89999997616
+  },
+  "sign_own_work_ms": {
+   "runs": 30,
+   "median": 8590.699999988079,
+   "p90": 8707,
+   "slowest": 8814.799999982119
+  },
+  "sign_50ms_delay_ms": {
+   "runs": 30,
+   "median": 8863.90000000596,
+   "p90": 8933.099999964237,
+   "slowest": 9040.600000023842
+  }
+ }
+}
