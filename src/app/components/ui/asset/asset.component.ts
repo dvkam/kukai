@@ -20,7 +20,7 @@ enum Size {
   'raw' = 'raw'
 }
 
-const MIMETYPE_OVERLOADS = ['unknown', 'image/gif', 'application/octet-stream', 'application/ogg'];
+const MIMETYPE_OVERLOADS = ['unknown', 'image/gif', 'application/octet-stream', 'application/ogg', 'application/x-ogg'];
 
 const URL_OVERRIDE_LIST = {
   'https://data.mantodev.com/media/medium/ipfs/QmeixniZcQoDBe9gyNFhk87xyzdFyrK7ngk9whi4nL7FH2':

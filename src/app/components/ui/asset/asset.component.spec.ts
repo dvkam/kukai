@@ -85,7 +85,7 @@ describe('3D collectible renderer', () => {
     component.requires = ['audio'];
     const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': 'audio/ogg' } }));
 
-    await component.determineMime({ uri: 'https://example.test/asset', mimeType: 'application/octet-stream' });
+    await component.determineMime({ uri: 'https://example.test/asset', mimeType: 'application/x-ogg' });
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(component.mimeType).toBe('audio/ogg');

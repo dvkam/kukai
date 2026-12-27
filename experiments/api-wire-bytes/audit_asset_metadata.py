@@ -83,7 +83,7 @@ def collect_candidates():
             if not isinstance(uri, str) or not uri.startswith(('ipfs://', 'https://')):
                 continue
             mime_type = metadata_mime(uri, formats)
-            if mime_type in ('unknown', 'image/gif', 'application/octet-stream', 'application/ogg') or mime_type.startswith(('audio/', 'model/')):
+            if mime_type in ('unknown', 'image/gif', 'application/octet-stream', 'application/ogg', 'application/x-ogg') or mime_type.startswith(('audio/', 'model/')):
                 continue
             url = raw_url(uri)
             dedupe_key = (url, mime_type)
