@@ -1,4 +1,4 @@
-import { Component, OnInit, Input, Output, EventEmitter, OnChanges, SimpleChanges, OnDestroy } from '@angular/core';
+import { Component, OnInit, Input, Output, EventEmitter, OnChanges, SimpleChanges, OnDestroy, ViewChild } from '@angular/core';
 import { Account, EmbeddedTorusWallet } from '../../../services/wallet/wallet';
 import {
   PrepareRequest,
@@ -37,6 +37,8 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
   @Input() externalRequest: ExternalRequest;
   @Input() template: Template;
   @Output() operationResponse = new EventEmitter();
+  @ViewChild('confirmSend') private confirmSend?: { busy: boolean };
+  @ViewChild('confirmSwap') private confirmSwap?: { busy: boolean };
   prepareRequest: PrepareRequest = null;
   confirmRequest: ConfirmRequest = null;
   templateRequest: TemplateRequest = null;
@@ -230,10 +232,11 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
             }
           }
         } else {
+          this.messageService.addError('Simulation error', 0);
           this.operationResponse.emit('unknown_error');
         }
       };
-      await this.estimateService.estimateTransactions(JSON.parse(JSON.stringify(txs)), request.account.pkh, tokenTransfer, callback);
+      await this.estimateService.estimateTransactions(JSON.parse(JSON.stringify(txs)), request.account.pkh, tokenTransfer, callback, request.account);
     } catch (e) {
       console.error(e);
       this.operationResponse.emit('unknown_error');
@@ -254,6 +257,14 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
     externalReq: boolean,
     { account, tokenTransfer }: Pick<PrepareRequest, 'account' | 'tokenTransfer'>
   ): void {
+    // Only the user's own transfer counts, and only until it has its answer.
+    const own = (request: ConfirmRequest | ConfirmSwapRequest, dialog?: { busy: boolean }) => request && !request.externalReq && dialog?.busy;
+    if (externalReq && (own(this.confirmRequest, this.confirmSend) || own(this.confirmSwapLiquidityRequest, this.confirmSwap))) {
+      // Showing it now would replace a transfer that the user is confirming or sending.
+      this.messageService.addWarning('A dApp request was rejected because another transfer was open. Try it again.');
+      this.operationResponse.emit(null);
+      return;
+    }
     if (this.isLbReq(transactions)) {
       if (!externalReq) {
         this.activeAccount = account = this.subjectService.activeAccount.getValue();
@@ -320,10 +331,12 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
       this.confirmTransactions(preparedTransactions, false, draft ?? { account: this.subjectService.activeAccount.getValue(), tokenTransfer: '' });
     }
   }
-  handleConfirmResponse(opHash: string): void {
-    this.confirmRequest = null;
-    this.confirmSwapLiquidityRequest = null;
-    this.operationResponse.emit(opHash);
+  // Both dialogs can hold a request at once, so each one answers and clears only its own.
+  handleConfirmResponse(opHash: string, request: ConfirmRequest | ConfirmSwapRequest): void {
+    if (this.confirmRequest === request) this.confirmRequest = null;
+    if (this.confirmSwapLiquidityRequest === request) this.confirmSwapLiquidityRequest = null;
+    // The user's own transfer must not answer a dApp request that is still waiting.
+    if (request?.externalReq) this.operationResponse.emit(opHash);
   }
   handleTemplateApproval(ops: FullyPreparedTransaction[]): void {
     if (ops) {

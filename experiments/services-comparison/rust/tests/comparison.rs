@@ -338,6 +338,71 @@ fn tezos_codec_rejects_malformed_and_non_canonical_inputs() {
     assert_eq!(with(fee, counter, amount), Err(CodecError::ZarithOverflow));
   }
 
+  // Gas is bounded in both operation kinds, and a reveal has the same fee limit.
+  let max_gas = ((1 << 62) - 2) / 1000;
+  let reveal = |fee, gas_limit| {
+    let op = UnsignedManagerOp::Reveal(RevealOp {
+      branch: tx.branch,
+      source: tx.source,
+      fee,
+      counter: 1,
+      gas_limit,
+      storage_limit: 0,
+      public_key: PublicKey::Bls([0x44; 48]),
+      proof: Some([0x55; 96]),
+    });
+    encode_unsigned_op(&op)
+  };
+  let transfer = |gas_limit, destination| {
+    encode_unsigned_op(&UnsignedManagerOp::Transaction(TransactionOp {
+      gas_limit,
+      destination,
+      ..tx.clone()
+    }))
+  };
+  for (accepted, refused) in [
+    (reveal(max_mutez, 1), reveal(max_mutez + 1, 1)),
+    (reveal(1, max_gas), reveal(1, max_gas + 1)),
+    (
+      transfer(max_gas, tx.destination),
+      transfer(max_gas + 1, tx.destination),
+    ),
+  ] {
+    assert!(decode_unsigned_op_strict(&accepted).is_ok());
+    assert_eq!(
+      decode_unsigned_op_strict(&refused),
+      Err(CodecError::ZarithOverflow)
+    );
+  }
+
+  // KT1 padding, proof length and unsupported parameters.
+  let mut padded = transfer(1, ContractAddress::Originated([0xa5; 20]));
+  let padding = padded.len() - 2;
+  padded[padding] = 0x01;
+  assert_eq!(
+    decode_unsigned_op_strict(&padded),
+    Err(CodecError::NonZeroKt1Padding)
+  );
+  let mut long_proof = reveal(1, 1);
+  let length = long_proof.len() - 97;
+  long_proof[length] = 97;
+  long_proof.push(0x55);
+  assert_eq!(
+    decode_unsigned_op_strict(&long_proof),
+    Err(CodecError::InvalidProofLength(97))
+  );
+  let mut call = transfer_bytes[..transfer_bytes.len() - 1].to_vec();
+  call.extend_from_slice(&[0xff, 0x02, 0x00, 0x00, 0x00, 0x02, 0x03, 0x0b]);
+  assert_eq!(
+    decode_unsigned_op_strict(&call),
+    Err(CodecError::UnsupportedParameters)
+  );
+  // Blake2b-256(0x03 || bytes), computed with Python hashlib.
+  assert_eq!(
+    encode_hex(&tezos_generic_digest(&transfer_bytes)),
+    "66c934765afa7fe74e501bb6515ecfdd3fd7688e6bdbef4e7c8fff3f80d6bfa7"
+  );
+
   // 6. Unknown implicit source tag (0x05).
   let mut bad_tag = transfer_bytes.clone();
   bad_tag[33] = 0x05;

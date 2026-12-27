@@ -317,7 +317,7 @@ export class PrepareSendComponent extends ModalComponent implements OnInit, OnCh
               this.formInvalid = res.error.message;
               this.latestSimError = res.error.message;
               this.defaultTransactionParams = zeroTxParams;
-              this.prevEquiClass = '';
+              if (this.prevEquiClass === equiClass) this.prevEquiClass = '';
             } else {
               this.defaultTransactionParams = res;
               this.formInvalid = '';
@@ -335,7 +335,13 @@ export class PrepareSendComponent extends ModalComponent implements OnInit, OnCh
           }
           this.simSemaphore--;
         };
-        this.estimateService.estimateTransactions(JSON.parse(JSON.stringify(txs)), this.activeAccount.address, this.tokenTransfer, callback);
+        this.estimateService.estimateTransactions(
+          JSON.parse(JSON.stringify(txs)),
+          this.activeAccount.address,
+          this.tokenTransfer,
+          callback,
+          this.activeAccount
+        );
       } else {
         this.latestSimError = prevSimError;
         if (!this.invalidField) this.formInvalid = this.latestSimError;

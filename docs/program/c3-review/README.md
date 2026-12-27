@@ -2,7 +2,7 @@
 
 - **Baseline**: [Program Plan v0.5.1](../program-plan-v0.5.1.md) (`SHA-256: 8d3c20806b3dc566811d6f464c6c6bcd76fc8d38bb4aea8fd0a3d0b471c1ddf6`)
 - **Ticket**: [P3-08](../tickets/p3-08.md) — **Accountable owner**: `dvkam` — **Owner acceptance**: `Not claimed`
-- **Machine-readable ledger**: [`ledger.json`](ledger.json) — verified against 22 selected JSON files (out of 36 evidence/observation JSON files under `experiments/`) by [`scripts/check-c3-review.py`](../../../scripts/check-c3-review.py)
+- **Machine-readable ledger**: [`ledger.json`](ledger.json) — verified against 22 selected JSON files (out of 37 evidence/observation JSON files under `experiments/`) by [`scripts/check-c3-review.py`](../../../scripts/check-c3-review.py)
 - **Overall C3 verdict**: `BLOCKED_FAIL_SECP256K1_ONBOARDING` — **BLOCKED / FAIL on secp256k1 WASM onboarding latency.** Physical iPhone, WebKit, distributed transport, and human-usability gates remain **UNRUN** (no production gate has passed; see [poc-scope.md](../poc-scope.md) and [v1-done.md](../v1-done.md)).
 
 ---
@@ -107,6 +107,7 @@ The following 14 evidence/observation JSON files exist on this branch and are in
 - `experiments/secp256k1-signing/browser/evidence/run.json`
 - `experiments/secp256k1-signing/exit/evidence/local-smoke.json`
 - `experiments/secp256k1-signing/exit/evidence/namespace-2026-12-25.json`
+| `experiments/secp256k1-signing/browser/device/evidence/pc-2026-12-27.json` | Post-C3 milestone M1 single-device desktop Chromium measurement from PR #134 (key ready p90 `155.4 s` at 50 ms delay, signature ready p90 `8.9 s`; tracked under #122 M1, does not alter C3 verdict) |
 - `experiments/services-comparison/evidence/run.json`
 - `experiments/solana-fees/evidence/recipient-account-run.json`
 - `experiments/solana-fees/evidence/run.json`

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Key speed on this device</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root { color-scheme: light dark; font: 1rem/1.5 system-ui, sans-serif; }
+      body { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+      h1 { font-size: 1.5rem; line-height: 1.2; text-wrap: balance; }
+      fieldset { display: grid; gap: 0.75rem; border: 0; margin: 1.5rem 0; padding: 0; }
+      label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+      input { font: inherit; width: 6rem; padding: 0.5rem; }
+      button { font: inherit; font-weight: 600; min-height: 2.75rem; padding: 0.5rem 1.25rem; }
+      table { border-collapse: collapse; width: 100%; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+      th, td { padding: 0.5rem 0.25rem; text-align: right; border-bottom: 1px solid #8886; }
+      th:first-child { text-align: left; font-weight: 400; }
+      textarea { box-sizing: border-box; width: 100%; height: 8rem; font: 0.8rem/1.4 ui-monospace, monospace; }
+      #status { min-height: 3rem; }
+    </style>
+  </head>
+  <body>
+    <h1>How fast does this device create a key and sign?</h1>
+    <p>
+      The page measures only what this device has to compute itself. It uses temporary test keys and sends nothing
+      anywhere. It assumes that another machine does the work
+      of the recovery participant. Keep the screen on. Results stay on this page until you close it.
+    </p>
+    <form>
+      <fieldset>
+        <label>Key setups <input name="setups" type="number" min="1" max="100" value="3" required /></label>
+        <label>Signatures <input name="signatures" type="number" min="1" max="500" value="10" required /></label>
+        <label>Processor cores for the search <input name="workers" type="number" min="1" max="64" required /></label>
+        <button>Start</button>
+      </fieldset>
+    </form>
+    <p id="status" role="status"></p>
+    <section id="results" hidden>
+      <h2>Results in seconds</h2>
+      <table>
+        <thead>
+          <tr><th scope="col">Step</th><th scope="col">Runs</th><th scope="col">Middle</th><th scope="col">9 of 10</th><th scope="col">Slowest</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <p>
+        "9 of 10" means that 9 of 10 runs took this long or less. "With delay" adds a calculated network delay of 50 ms per
+        message, as if the other participants were as fast as this device.
+      </p>
+      <h2><label for="raw">All values</label></h2>
+      <textarea id="raw" readonly></textarea>
+      <button id="select" type="button">Select all values</button>
+    </section>
+    <script type="module">
+      import { measure } from './measure.js';
+
+      const ROWS = {
+        primes_ms: 'Prime numbers',
+        setup_own_work_ms: 'Creating the key',
+        key_ready_50ms_delay_ms: 'Key ready, with delay',
+        sign_own_work_ms: 'Signing',
+        sign_50ms_delay_ms: 'Signature ready, with delay',
+      };
+      const form = document.querySelector('form');
+      const fields = document.querySelector('fieldset');
+      const status = document.querySelector('#status');
+      const raw = document.querySelector('#raw');
+      const seconds = (value) => (value === undefined ? '' : (value / 1000).toFixed(1));
+
+      function show(step, result) {
+        status.textContent = step;
+        document.querySelector('#results').hidden = result.setups.length === 0;
+        document.querySelector('tbody').replaceChildren(
+          ...Object.entries(ROWS).map(([key, name]) => {
+            const row = document.createElement('tr');
+            const head = document.createElement('th');
+            head.scope = 'row';
+            head.textContent = name;
+            const { runs, median, p90, slowest } = result.summary[key];
+            row.append(head, ...[runs, seconds(median), seconds(p90), seconds(slowest)].map((text) => {
+              const cell = document.createElement('td');
+              cell.textContent = text;
+              return cell;
+            }));
+            return row;
+          }),
+        );
+        raw.value = JSON.stringify(result, null, 1);
+      }
+
+      form.elements.workers.value = Math.max(1, (navigator.hardwareConcurrency || 2) - 1);
+      document.querySelector('#select').addEventListener('click', () => { raw.focus(); raw.select(); });
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const { setups, signatures, workers } = Object.fromEntries(
+          [...new FormData(form)].map(([name, value]) => [name, Number(value)]),
+        );
+        fields.disabled = true;
+        try {
+          await measure({ setups, signatures, workers, onProgress: show });
+        } catch (error) {
+          status.textContent = `Stopped: ${error.message}`;
+        } finally {
+          fields.disabled = false;
+          // Disabling the form dropped the focus. Give it back unless the reader has moved on.
+          if (document.activeElement === document.body) event.submitter?.focus({ preventScroll: true });
+        }
+      });
+    </script>
+  </body>
+</html>

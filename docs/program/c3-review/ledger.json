@@ -148,6 +148,7 @@
     "experiments/ed25519-signing/evidence/lifecycle/run.json",
     "experiments/ed25519-signing/evidence/native-results.json",
     "experiments/ed25519-signing/exit/evidence/run.json",
+    "experiments/secp256k1-signing/browser/device/evidence/pc-2026-12-27.json",
     "experiments/secp256k1-signing/browser/evidence/latency-2026-12-24.json",
     "experiments/secp256k1-signing/browser/evidence/run.json",
     "experiments/secp256k1-signing/exit/evidence/local-smoke.json",

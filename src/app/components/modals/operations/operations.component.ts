@@ -41,6 +41,7 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
   balanceChange: string = '';
   hash: string;
   counter: number;
+  manager: string;
   interval: any;
 
   private subscriptions: Subscription = new Subscription();
@@ -106,6 +107,7 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
       if (this.estimateService.pkh === this.account.pkh) {
         this.hash = this.estimateService.hash;
         this.counter = this.estimateService.counter;
+        this.manager = this.estimateService.manager;
       }
       this.subscriptions.add(
         this.subjectService.confirmedOp.subscribe((opHash) => {
@@ -124,11 +126,16 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
       this.interval = setInterval(() => {
         this.refreshCounter();
       }, 30000);
-      this.prepareOperations();
+      if (this.hash) {
+        this.prepareOperations();
+      } else {
+        // A send draft has loaded its own account meanwhile.
+        this.refreshCounter();
+      }
     }
   }
   private async refreshCounter() {
-    if (this.estimateService.counter === undefined && this.estimateService.pk) {
+    if (this.estimateService.counter === undefined && this.estimateService.pkh === this.account.pkh) {
       return; // pending preload already - debounce
     }
     await this.estimateService.preLoadData(this.account.pkh, this.account.pk);
@@ -138,6 +145,7 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
     if (this.estimateService.pkh === this.account.pkh) {
       this.hash = this.estimateService.hash;
       this.counter = this.estimateService.counter;
+      this.manager = this.estimateService.manager;
     }
     this.prepareOperations();
   }
@@ -174,15 +182,7 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
       for (let n = 0; n < this.operations.length; n++) {
         preparedOps.push({ ...this.operations[n], gas_limit: gasLimits[n], storage_limit: storageLimits[n] });
       }
-      const obj = this.operationService.createOperationObject(
-        this.hash,
-        this.counter,
-        this.estimateService.manager,
-        preparedOps,
-        this.account.pkh,
-        this.account.pk,
-        fee
-      );
+      const obj = this.operationService.createOperationObject(this.hash, this.counter, this.manager, preparedOps, this.account.pkh, this.account.pk, fee);
       this.updateBalanceChange(obj);
       this.opbytes = await localForger.forge(obj).then((bytes) => {
         return `03${bytes}`;
@@ -313,6 +313,7 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
     this.operations = [];
     this.hash = undefined;
     this.counter = undefined;
+    this.manager = undefined;
     this.opbytes = '';
     this.balanceChange = '';
     this.subscriptions.unsubscribe();

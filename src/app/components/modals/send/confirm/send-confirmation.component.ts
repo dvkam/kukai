@@ -68,6 +68,9 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
   pwdInvalid = '';
   advancedForm = false;
   isSubmitting = false;
+  get busy(): boolean {
+    return this.isOpen || this.isSubmitting;
+  }
   name = 'confirm-send';
   token = null;
   domain = undefined;
