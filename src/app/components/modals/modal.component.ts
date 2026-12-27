@@ -19,8 +19,18 @@ export class ModalComponent implements OnInit, OnDestroy {
     name: '',
     data: null
   });
+  private static instances = new Set<ModalComponent>();
+  static hasOwnConfirmationBusy(): boolean {
+    for (const instance of ModalComponent.instances) {
+      if (instance.isOwnConfirmationBusy()) {
+        return true;
+      }
+    }
+    return false;
+  }
   private modalSub: Subscription = new Subscription();
   constructor(@Optional() public cd?: ChangeDetectorRef) {
+    ModalComponent.instances.add(this);
     this.cd = cd;
     this.modalSub = ModalComponent.currentModel.subscribe((load) => {
       load.forceClose = load.forceClose === undefined ? true : load.forceClose;
@@ -43,7 +53,12 @@ export class ModalComponent implements OnInit, OnDestroy {
   ngOnInit(): void {}
 
   ngOnDestroy(): void {
+    ModalComponent.instances.delete(this);
     this.modalSub.unsubscribe();
+  }
+
+  protected isOwnConfirmationBusy(): boolean {
+    return false;
   }
 
   willOpen(): void {}

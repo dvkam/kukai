@@ -51,6 +51,9 @@ export class SwapLiquidityConfirmComponent extends ModalComponent implements OnI
   get busy(): boolean {
     return this.isOpen || this.isSubmitting;
   }
+  protected override isOwnConfirmationBusy(): boolean {
+    return Boolean(this.confirmRequest && !this.externalReq && this.busy);
+  }
 
   defaultTransactionParams: DefaultTransactionParams = zeroTxParams;
 
@@ -157,6 +160,8 @@ export class SwapLiquidityConfirmComponent extends ModalComponent implements OnI
   }
   ngOnDestroy(): void {
     this.subscriptions.unsubscribe();
+    this.syncSub?.unsubscribe();
+    super.ngOnDestroy();
   }
   open(): void {
     super.open();
@@ -237,7 +242,10 @@ export class SwapLiquidityConfirmComponent extends ModalComponent implements OnI
       this.isSubmitting = true;
       await this.broadCastLedgerTransaction();
       this.sendResponse = null;
-      ModalComponent.currentModel.next({ name: '', data: null });
+      this.close();
+      if (ModalComponent.currentModel.value.name === this.name) {
+        ModalComponent.currentModel.next({ name: '', data: null });
+      }
     } else {
       if (!this.inputValidationService.fee(this.getTotalFee().toString())) {
         this.messageService.addError('Invalid fee');
@@ -257,7 +265,10 @@ export class SwapLiquidityConfirmComponent extends ModalComponent implements OnI
         this.pwdInvalid = '';
         this.messageService.startSpinner('Sending transaction...');
         await this.sendTransaction(keys);
-        ModalComponent.currentModel.next({ name: '', data: null });
+        this.close();
+        if (ModalComponent.currentModel.value.name === this.name) {
+          ModalComponent.currentModel.next({ name: '', data: null });
+        }
       } else {
         this.isSubmitting = false;
         this.messageService.stopSpinner();
@@ -374,15 +385,23 @@ export class SwapLiquidityConfirmComponent extends ModalComponent implements OnI
       this.operationService.broadcast(this.sendResponse.payload.signedOperation).subscribe(async (ans: any) => {
         this.sendResponse = ans;
         if (ans.success && this.activeAccount) {
+          const activeAccount = this.activeAccount;
+          const transactions = this.transactions;
           const metadata = {
-            transactions: this.transactions,
+            transactions,
             opHash: ans.payload.opHash
           };
-          await this.coordinatorService.boost(this.activeAccount.address, metadata);
-          if (this.walletService.addressExists(this.transactions[0].destination)) {
-            await this.coordinatorService.boost(this.transactions[0].destination);
-          }
           this.operationResponse.emit(ans.payload.opHash);
+          try {
+            await this.coordinatorService.boost(activeAccount.address, metadata);
+            if (this.walletService.addressExists(transactions[0]?.destination)) {
+              await this.coordinatorService.boost(transactions[0].destination);
+            }
+          } finally {
+            console.log('ans: ' + JSON.stringify(ans));
+            this.reset();
+          }
+          return;
         } else {
           console.log('sendResponse', JSON.stringify(this.sendResponse));
           this.operationResponse.emit('broadcast_error');
@@ -395,7 +414,10 @@ export class SwapLiquidityConfirmComponent extends ModalComponent implements OnI
   closeModalAction(emit: string = null): void {
     // It cannot be taken back anymore, and closing would give its answer to the next request.
     if (emit === null && this.isSubmitting) return;
-    ModalComponent.currentModel.next({ name: '', data: null });
+    this.close();
+    if (ModalComponent.currentModel.value.name === this.name) {
+      ModalComponent.currentModel.next({ name: '', data: null });
+    }
     this.operationResponse.emit(emit);
     this.reset();
   }

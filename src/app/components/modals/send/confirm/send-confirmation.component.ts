@@ -71,6 +71,9 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
   get busy(): boolean {
     return this.isOpen || this.isSubmitting;
   }
+  protected override isOwnConfirmationBusy(): boolean {
+    return Boolean(this.confirmRequest && !this.externalReq && this.busy);
+  }
   name = 'confirm-send';
   token = null;
   domain = undefined;
@@ -392,7 +395,10 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
       this.isSubmitting = true;
       await this.broadCastLedgerTransaction();
       this.sendResponse = null;
-      ModalComponent.currentModel.next({ name: '', data: null });
+      this.close();
+      if (ModalComponent.currentModel.value.name === this.name) {
+        ModalComponent.currentModel.next({ name: '', data: null });
+      }
     } else {
       if (!this.inputValidationService.fee(this.getTotalFee().toString())) {
         this.messageService.addError('Invalid fee');
@@ -412,7 +418,10 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
         this.pwdInvalid = '';
         this.messageService.startSpinner('Sending transaction...');
         await this.sendTransaction(keys);
-        ModalComponent.currentModel.next({ name: '', data: null });
+        this.close();
+        if (ModalComponent.currentModel.value.name === this.name) {
+          ModalComponent.currentModel.next({ name: '', data: null });
+        }
       } else {
         this.isSubmitting = false;
         this.messageService.stopSpinner();
@@ -529,19 +538,30 @@ export class ConfirmSendComponent extends ModalComponent implements OnInit, OnCh
       this.operationService.broadcast(this.sendResponse.payload.signedOperation).subscribe(async (ans: any) => {
         this.sendResponse = ans;
         if (ans.success && this.activeAccount) {
+          const activeAccount = this.activeAccount;
+          const transactions = this.transactions;
+          const tokenTransfer = this.tokenTransfer;
           const metadata = {
-            transactions: this.transactions,
+            transactions,
             opHash: ans.payload.opHash,
-            tokenTransfer: this.tokenTransfer
+            tokenTransfer
           };
-          if (this.transactions[0].meta) {
-            this.torusNotification(this.transactions[0]);
-          }
-          await this.coordinatorService.boost(this.activeAccount.address, metadata);
-          if (this.walletService.addressExists(this.transactions[0].destination)) {
-            await this.coordinatorService.boost(this.transactions[0].destination);
-          }
           this.operationResponse.emit(ans.payload.opHash);
+          try {
+            if (transactions[0]?.meta) {
+              this.torusNotification(transactions[0]);
+            }
+            await this.coordinatorService.boost(activeAccount.address, metadata);
+            for (const transaction of transactions) {
+              if (this.walletService.addressExists(transaction.destination)) {
+                await this.coordinatorService.boost(transaction.destination);
+              }
+            }
+          } finally {
+            console.log('ans: ' + JSON.stringify(ans));
+            this.reset();
+          }
+          return;
         } else {
           console.log('sendResponse', JSON.stringify(this.sendResponse));
           this.messageService.addError(ans.payload.msg, 0);

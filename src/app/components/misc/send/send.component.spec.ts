@@ -394,6 +394,16 @@ describe('Send draft and dApp requests', () => {
       confirmation().operationResponse.emit('ooDapp');
       expect(response).toHaveBeenCalledOnceWith('ooDapp');
     });
+
+    it('rejects a dApp transfer while another own confirmation (e.g. delegation) is busy', async () => {
+      const response = spyOn(fixture.componentInstance.operationResponse, 'emit');
+      ModalComponent.currentModel.next({ name: 'delegate-confirm', data: null });
+      spyOn(ModalComponent, 'hasOwnConfirmationBusy').and.returnValue(true);
+      await requestFromDapp();
+      expect(response).toHaveBeenCalledOnceWith(null);
+      expect(confirmation().isOpen).toBeFalse();
+      expect(ModalComponent.currentModel.value.name).toBe('delegate-confirm');
+    });
   });
 
   describe('with an earlier request', () => {

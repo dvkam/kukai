@@ -45,6 +45,7 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
   interval: any;
 
   private subscriptions: Subscription = new Subscription();
+  private destroyed = false;
 
   constructor(
     private walletService: WalletService,
@@ -64,13 +65,28 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
     this.invokedDialog = new InvokedDialog(this.dialog.nativeElement, this.content.nativeElement);
   }
   ngOnChanges(changes: SimpleChanges): void {
-    if (shouldHandleOperations(this.externalRequest?.operationRequest?.operationDetails, this.name)) {
+    const request = this.externalRequest;
+    if (shouldHandleOperations(request?.operationRequest?.operationDetails, this.name)) {
+      if (ModalComponent.hasOwnConfirmationBusy()) {
+        this.messageService.addWarning('A dApp request was rejected because another transfer was open. Try it again.');
+        this.operationResponse.emit(null);
+        return;
+      }
       this.reset();
-      this.operations = structuredClone(this.externalRequest.operationRequest.operationDetails);
-      this.account = this.externalRequest.selectedAccount;
+      this.operations = structuredClone(request.operationRequest.operationDetails);
+      this.account = request.selectedAccount;
       this.estimateFees()
         .then((success) => {
+          if (this.destroyed || this.externalRequest !== request) {
+            return;
+          }
           if (success) {
+            if (ModalComponent.hasOwnConfirmationBusy()) {
+              this.messageService.addWarning('A dApp request was rejected because another transfer was open. Try it again.');
+              this.operationResponse.emit(null);
+              this.reset();
+              return;
+            }
             this.openModal();
             this.syncSub = this.subjectService.beaconResponse.subscribe((response) => {
               if (response) {
@@ -82,12 +98,16 @@ export class OperationsComponent extends ModalComponent implements OnInit, OnCha
           }
         })
         .catch((e) => {
+          if (this.destroyed || this.externalRequest !== request) {
+            return;
+          }
           console.error(e);
           this.closeModalAction();
         });
     }
   }
   override ngOnDestroy(): void {
+    this.destroyed = true;
     this.invokedDialog?.close();
     this.reset();
     super.ngOnDestroy();
