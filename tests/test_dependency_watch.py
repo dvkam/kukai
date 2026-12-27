@@ -111,7 +111,7 @@ class DependencyWatchTests(unittest.TestCase):
           patch('subprocess.run') as write, patch.object(watch, 'github_list', return_value=[]) as issues):
       watch.publish(before, True)
       body = json.loads(write.call_args.kwargs['input'])['body']
-      issues.return_value = [{'user': {'login': 'github-actions[bot]'}, 'body': body, 'number': 7, 'state': state}]
+      issues.return_value = [{'user': {'login': 'github-actions[bot]'}, 'body': body, 'number': 42, 'state': state}]
       write.reset_mock()
       watch.publish(after, has_findings)
       self.assertIn('state=all', issues.call_args.args[0])  # Otherwise a closed issue gets a duplicate.
@@ -122,10 +122,27 @@ class DependencyWatchTests(unittest.TestCase):
   def test_new_result_is_a_comment_before_the_edit(self):
     for state in ('open', 'closed'):
       comment, edit = self.run_publish(watch.report(['old'], []), watch.report(['old', 'new'], []), state)
-      self.assertEqual(comment[:2], ('POST', 'repos/org/repo/issues/7/comments'))
+      self.assertEqual(comment[:2], ('POST', 'repos/org/repo/issues/42/comments'))
       self.assertIn('    new', comment[2]['body'])
       self.assertNotIn('    old', comment[2]['body'])
       self.assertEqual((edit[0], edit[2]['state']), ('PATCH', 'open'))
+
+  def test_comment_names_every_new_line_and_the_issue_only_ten(self):
+    new = [f'new{number:02}' for number in range(12)]
+    advisory = '- critical https://example.org/GHSA-new'
+    comment, edit = self.run_publish(watch.report(['old'], []), watch.report(['old', *new], [advisory]), 'open')
+    for line in (advisory, *(f'    {name}' for name in new)):
+      self.assertIn(line, comment[2]['body'].splitlines())
+    summary = edit[2]['body'].partition('### Upstream')[0]
+    self.assertIn(advisory, summary)
+    self.assertIn('new08', summary)
+    self.assertNotIn('new09', summary)
+
+  def test_long_texts_fit_and_say_that_they_are_shortened(self):
+    long = [f'{number:05} {"x" * 80}' for number in range(1000)]
+    for write in self.run_publish(watch.report(['old'], []), watch.report(['old', *long], []), 'open'):
+      self.assertLess(len(write[2]['body']), 65536)
+      self.assertTrue(write[2]['body'].endswith('Truncated; see complete results above.'))
 
   def test_removed_result_is_listed_without_comment_or_reopening(self):
     for state in ('open', 'closed'):
@@ -152,7 +169,9 @@ class DependencyWatchTests(unittest.TestCase):
   def test_main_publishes_only_when_asked(self):
     for argv, times in (([], 0), (['--publish'], 1)):
       with (patch('sys.argv', ['dependency_watch.py', *argv]), patch.dict(os.environ, GITHUB_STEP_SUMMARY=''),
-            patch.object(watch, 'scanner'), patch.object(watch, 'scan', return_value=['old']),
-            patch.object(watch, 'upstream', return_value=[]), patch.object(watch, 'publish') as publish):
+            patch.object(watch, 'scanner'), patch.object(watch, 'scan', return_value=[]),
+            patch.object(watch, 'upstream', return_value=['- notice']), patch.object(watch, 'publish') as publish):
         watch.main()
       self.assertEqual(publish.call_count, times)
+      if times:
+        self.assertTrue(publish.call_args.args[1])  # An upstream notice alone counts as a finding.

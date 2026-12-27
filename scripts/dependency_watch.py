@@ -116,6 +116,10 @@ def changes(title: str, lines: list[str]) -> str:
   return f'### {title} ({len(lines)}, first 10)\n\n' + '\n'.join(lines[:10]) + '\n\n' if lines else ''
 
 
+def shorten(text: str) -> str:
+  return text if len(text) <= 64000 else text[:64000].rsplit('\n', 1)[0] + '\n\nTruncated; see complete results above.'
+
+
 def write_issue(method: str, endpoint: str, payload: dict[str, str]) -> None:
   subprocess.run(['gh', 'api', '--method', method, endpoint, '--input', '-', '--jq', '.html_url'],
                  input=json.dumps(payload), text=True, check=True)
@@ -143,9 +147,7 @@ def publish(content: str, has_findings: bool) -> None:
     added = [line for line in new if line not in old]
     body += changes('Added or changed', added)
     body += changes('Removed or changed', [line for line in old if line not in new])
-  body += content
-  if len(body) > 64000:
-    body = body[:64000].rsplit('\n', 1)[0] + '\n\nTruncated; see complete results above.'
+  body = shorten(body + content)
   if not existing:
     title = 'Dependency watch: review lockfile and signing-library advisories'
     write_issue('POST', endpoint, {'title': title, 'body': body})
@@ -154,9 +156,9 @@ def publish(content: str, has_findings: bool) -> None:
   endpoint += f"/{existing['number']}"
   if added:
     # GitHub sends no notification for an edited body. Comment first: if the edit below fails,
-    # the next run repeats the notice instead of losing it.
-    write_issue('POST', f'{endpoint}/comments',
-                {'body': changes('Added or changed', added) + f'[Complete results]({run})'})
+    # the next run repeats the notice instead of losing it. Name every line: the next run knows them all.
+    notice = f'[Complete results]({run})\n\n### Added or changed ({len(added)})\n\n' + '\n'.join(added)
+    write_issue('POST', f'{endpoint}/comments', {'body': shorten(notice)})
   is_open = has_findings and (bool(added) or existing['state'] == 'open')
   write_issue('PATCH', endpoint, {'body': body, 'state': 'open' if is_open else 'closed'})
 
