@@ -1,8 +1,8 @@
 # React web app layout and first read-only journey
 
-Execution decision POC-003. Accountable owner: `dvkam`. Date: 27 December 2026. Execution ticket: [issue #92](https://github.com/dvkam/kukai/issues/92). Program milestone: [M4a](poc-scope.md#finish-line-and-order-of-work).
+Execution proposal POC-003 (**Proposed, not accepted**). Accountable owner: `dvkam`. Drafted: 27 December 2026. Execution ticket: [issue #92](https://github.com/dvkam/kukai/issues/92). Program milestone: [M4a](poc-scope.md#finish-line-and-order-of-work).
 
-This decision records the `apps/web` directory layout, package boundaries, coexistence with the inherited Angular wallet, and the provisional first read-only journey. It builds on [POC-001 and POC-002](poc-scope.md), [DEC-014 and Appendix W](program-plan-v0.5.1.md#appendix-w-web-foundation-carried-from-plan-v2), and the verified toolchain fixture in [PR #91](https://github.com/dvkam/kukai/pull/91). It passes no production gate (G0 through G5).
+This proposal records the `apps/web` directory layout, package boundaries, coexistence with the inherited Angular wallet, and the provisional first read-only journey for owner acceptance. It builds on [POC-001 and POC-002](poc-scope.md), [DEC-014 and Appendix W](program-plan-v0.5.1.md#appendix-w-web-foundation-carried-from-plan-v2), and the verified toolchain fixture in [PR #91](https://github.com/dvkam/kukai/pull/91). It is not accepted until the owner records an acceptance date, and it passes no production gate (G0 through G5).
 
 ## Repository layout and coexistence
 
@@ -59,8 +59,8 @@ apps/web/
 
 ## Pinned toolchain, styling, and profiling
 
-- **Toolchain pins:** Node 26.13.1 in CI (`>=26.13.0 <27.0.0`), pnpm 12.23.0, React 19.3.1, Vite 8.3.8 with `@vitejs/plugin-react` 6.3.0 and `oxc-transform-react` 0.156.0 (native React Compiler), TypeScript 7.0.2, Oxlint 1.95.0 with Rust `tsrs` (`7.1.0-beta.tsrs5`), Oxfmt 0.80.0, Vitest 5.1.1, and `typed-css-modules` 0.9.1.
-- **Guarded rules:** Oxlint enables all 62 type-aware rules, native React and React Compiler rules, `jsx-a11y`, `vitest`, `typescript/no-explicit-any`, and restricts `useEffect`, `useLayoutEffect`, and `useInsertionEffect` both as imports (`no-restricted-imports`) and member calls (`no-restricted-properties`); `check-lint-exceptions.ts` enforces `-- ADR-NNNN: reason` pointing at an accepted ADR on any suppression of a guarded rule (per Appendix W).
+- **Toolchain pins:** Node 26.13.1 in CI (`>=26.13.0 <27.0.0`), pnpm 12.23.0, React 19.3.1, Vite 8.3.8 with `@vitejs/plugin-react` 6.3.0 and `oxc-transform-react` 0.156.0 (native React Compiler), TypeScript 7.0.2, Oxlint 1.95.0 with Rust `tsrs` (`7.1.0-beta.tsrs5`), Oxfmt 0.80.0, Vitest 5.1.1 with `happy-dom` 21.0.4 for DOM interaction tests, and `typed-css-modules` 0.9.1.
+- **Guarded rules:** Oxlint enables all 62 type-aware rules, native React and React Compiler rules, `jsx-a11y`, `vitest`, `typescript/no-explicit-any`, restricts `useEffect`, `useLayoutEffect`, and `useInsertionEffect` both as imports (`no-restricted-imports`) and member calls (`no-restricted-properties`), and blocks imports from `experiments/`; `check-lint-exceptions.ts` enforces `-- ADR-NNNN: reason` pointing at an accepted ADR on any suppression of a guarded rule (per Appendix W).
 - **Styling and browsers:** CSS Modules for component styles with shared design tokens imported as CSS custom properties (`src/styles/tokens.css`). CI verifies CSS declaration freshness (`check-css-declarations.ts`, `tcm --listDifferent`, `tsc --noEmit`). TypeScript 7.1 Content Mappers will be revisited after stable release with editor, bundler, and lint parity. Browser target is Baseline 2025 (Chrome and Edge 140, Firefox 140 ESR, Safari and iOS 18.4) with no global polyfills.
 - **Profiling:** `pnpm run build:profile` runs `vite build --mode profile` with `react-dom/profiling` and wraps the app in React `Profiler`, recording render durations in both `window.__PERF__` and `performance.measure`. Regular production builds omit the profiler wrapper and `window.__PERF__`. Pair profiling runs with uninstrumented browser journey measurements at p50, p90, p95, and p99 when latency measurements run.
 

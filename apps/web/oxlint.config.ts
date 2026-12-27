@@ -17,6 +17,12 @@ export default defineConfig({
             importNames: ['useEffect', 'useLayoutEffect', 'useInsertionEffect'],
             message: 'Effect hooks are disallowed in apps/web without an accepted ADR (Appendix W).'
           }
+        ],
+        patterns: [
+          {
+            group: ['*experiments*', '**/experiments/**'],
+            message: 'apps/web must not import from experiments/ before G3 (POC-002).'
+          }
         ]
       }
     ],

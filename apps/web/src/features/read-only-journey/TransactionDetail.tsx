@@ -15,7 +15,7 @@ export function TransactionDetail({ transaction }: TransactionDetailProps) {
     >
       <div className={styles.header}>
         <div>
-          <h2 className={styles.heading} id="tx-detail-heading">
+          <h2 className={styles.heading} id="tx-detail-heading" tabIndex={-1}>
             Transaction detail
           </h2>
           <p className={styles.summary}>{transaction.summary}</p>
@@ -54,7 +54,9 @@ export function TransactionDetail({ transaction }: TransactionDetailProps) {
 
         <div className={styles.row}>
           <dt className={styles.term}>Timestamp</dt>
-          <dd className={styles.value}>{transaction.timestampUtc}</dd>
+          <dd className={styles.value}>
+            <time dateTime={transaction.timestampIso}>{transaction.timestampUtc}</time>
+          </dd>
         </div>
 
         <div className={styles.row}>

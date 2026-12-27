@@ -10,6 +10,7 @@ declare const styles: {
   readonly "list": string;
   readonly "rowButton": string;
   readonly "rowButtonSelected": string;
+  readonly "rowContent": string;
   readonly "rowFooter": string;
   readonly "rowMeta": string;
   readonly "rowTop": string;

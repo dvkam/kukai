@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { formatNetworkLabel, validatePublicAddress } from '../../domain/address';
+import { flushSync } from 'react-dom';
+import { abbreviateAddress, formatNetworkLabel, validatePublicAddress } from '../../domain/address';
 import {
   DEFAULT_SYNTHETIC_ACCOUNT,
   EMPTY_SYNTHETIC_ACCOUNT,
@@ -28,6 +29,26 @@ const VIEW_STATES: readonly Readonly<{ id: JourneyViewState; label: string }>[] 
   { id: 'error', label: 'Error' }
 ];
 
+const NARROW_VIEWPORT_QUERY = '(max-width: 55.999rem)';
+
+function isNarrowViewport(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia(NARROW_VIEWPORT_QUERY).matches
+  );
+}
+
+function focusElementById(id: string): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  const element = document.getElementById(id);
+  if (element instanceof HTMLElement) {
+    element.focus();
+  }
+}
+
 export function ReadOnlyJourney({
   initialState = 'ready',
   initialAccount = DEFAULT_SYNTHETIC_ACCOUNT
@@ -39,8 +60,9 @@ export function ReadOnlyJourney({
   const [selectedTransactionId, setSelectedTransactionId] = useState<string | null>(
     initialAccount.transactions[0]?.id ?? null
   );
+  const [statusAnnouncement, setStatusAnnouncement] = useState<string>('');
 
-  const openValidatedAddress = (rawAddress: string) => {
+  const openValidatedAddress = (rawAddress: string, focusResult: boolean) => {
     const result = validatePublicAddress(rawAddress);
     if (!result.valid) {
       setValidationError(result.reason);
@@ -48,19 +70,60 @@ export function ReadOnlyJourney({
     }
 
     const nextAccount = lookupSyntheticAccount(result.normalized, result.network);
-    setValidationError(null);
-    setAccount(nextAccount);
-    setInputValue(nextAccount.address);
-    setSelectedTransactionId(nextAccount.transactions[0]?.id ?? null);
-    setViewState(nextAccount.transactions.length === 0 ? 'empty' : 'ready');
+    const nextState: JourneyViewState = nextAccount.transactions.length === 0 ? 'empty' : 'ready';
+    const announcement =
+      nextAccount.transactions.length === 0
+        ? `No synthetic sample data for ${abbreviateAddress(nextAccount.address)}.`
+        : `Loaded ${String(nextAccount.transactions.length)} synthetic transactions for ${abbreviateAddress(nextAccount.address)}.`;
+
+    flushSync(() => {
+      setValidationError(null);
+      setAccount(nextAccount);
+      setInputValue(nextAccount.address);
+      setSelectedTransactionId(nextAccount.transactions[0]?.id ?? null);
+      setViewState(nextState);
+      setStatusAnnouncement(announcement);
+    });
+
+    if (focusResult) {
+      focusElementById(nextState === 'ready' ? 'tx-history-heading' : 'state-empty-heading');
+    }
   };
 
   const handleOpenDefaultSample = () => {
-    openValidatedAddress(DEFAULT_SYNTHETIC_ACCOUNT.address);
+    openValidatedAddress(DEFAULT_SYNTHETIC_ACCOUNT.address, true);
   };
 
   const handleRetry = () => {
-    setViewState(account.transactions.length === 0 ? 'empty' : 'ready');
+    const nextState: JourneyViewState = account.transactions.length === 0 ? 'empty' : 'ready';
+    const announcement =
+      nextState === 'ready'
+        ? `Loaded ${String(account.transactions.length)} synthetic transactions for ${abbreviateAddress(account.address)}.`
+        : `No synthetic sample data for ${abbreviateAddress(account.address)}.`;
+
+    flushSync(() => {
+      setViewState(nextState);
+      setStatusAnnouncement(announcement);
+    });
+
+    focusElementById(nextState === 'ready' ? 'tx-history-heading' : 'state-empty-heading');
+  };
+
+  const handleSelectTransaction = (transactionId: string) => {
+    const chosen = account.transactions.find((item) => item.id === transactionId);
+    const announcement =
+      chosen === undefined
+        ? ''
+        : `Selected ${chosen.kindLabel} ${chosen.amount} ${chosen.symbol}, ${chosen.status}, ${chosen.timestampUtc}.`;
+
+    flushSync(() => {
+      setSelectedTransactionId(transactionId);
+      setStatusAnnouncement(announcement);
+    });
+
+    if (isNarrowViewport()) {
+      focusElementById('tx-detail-heading');
+    }
   };
 
   const effectiveState: JourneyViewState =
@@ -76,6 +139,10 @@ export function ReadOnlyJourney({
       <a className={styles.skipLink} href="#main-content">
         Skip to main content
       </a>
+
+      <output className={styles.srOnly} aria-live="polite" aria-atomic="true">
+        {statusAnnouncement}
+      </output>
 
       <header className={styles.header}>
         <div className={styles.headerInner}>
@@ -104,14 +171,15 @@ export function ReadOnlyJourney({
                 aria-pressed={isActive}
                 onClick={() => {
                   if (item.id === 'ready' && account.transactions.length === 0) {
-                    handleOpenDefaultSample();
+                    openValidatedAddress(DEFAULT_SYNTHETIC_ACCOUNT.address, false);
                     return;
                   }
                   if (item.id === 'empty' && account.transactions.length > 0) {
-                    openValidatedAddress(EMPTY_SYNTHETIC_ACCOUNT.address);
+                    openValidatedAddress(EMPTY_SYNTHETIC_ACCOUNT.address, false);
                     return;
                   }
                   setViewState(item.id);
+                  setStatusAnnouncement(`Previewing ${item.label.toLowerCase()} state.`);
                 }}
               >
                 {item.label}
@@ -134,10 +202,10 @@ export function ReadOnlyJourney({
             }
           }}
           onSubmitAddress={() => {
-            openValidatedAddress(inputValue);
+            openValidatedAddress(inputValue, true);
           }}
           onSelectSample={(address) => {
-            openValidatedAddress(address);
+            openValidatedAddress(address, true);
           }}
         />
 
@@ -147,9 +215,7 @@ export function ReadOnlyJourney({
               address={account.address}
               transactions={account.transactions}
               selectedId={selectedTransaction.id}
-              onSelectTransaction={(transactionId) => {
-                setSelectedTransactionId(transactionId);
-              }}
+              onSelectTransaction={handleSelectTransaction}
             />
             <TransactionDetail transaction={selectedTransaction} />
           </div>

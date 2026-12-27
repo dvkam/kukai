@@ -7,6 +7,7 @@ declare const styles: {
   readonly "page": string;
   readonly "provisionalBanner": string;
   readonly "skipLink": string;
+  readonly "srOnly": string;
   readonly "stateButton": string;
   readonly "stateButtonActive": string;
   readonly "stateButtons": string;

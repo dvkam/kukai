@@ -64,6 +64,13 @@
   background: var(--color-bg-selected);
 }
 
+.rowContent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+
 .rowTop,
 .rowMeta,
 .rowFooter {

@@ -13,6 +13,7 @@ export type SyntheticTransaction = Readonly<{
   amount: string;
   symbol: string;
   fee: string;
+  timestampIso: string;
   timestampUtc: string;
   status: TransactionStatus;
   from: string;
@@ -34,14 +35,32 @@ const TEZOS_SAMPLE_ACCOUNT: SyntheticAccountRecord = {
   network: 'tezos',
   transactions: [
     {
+      id: 'tx-tz-04',
+      hash: 'op3z1yXwVu9tS7rQ5pN3nM1kK9jH7hG5fE3dC1bA9zY7xW5vU3t',
+      network: 'tezos',
+      direction: 'sent',
+      kindLabel: 'Sent',
+      amount: '-3.250000',
+      symbol: 'XTZ',
+      fee: '0.000405 XTZ',
+      timestampIso: '2026-12-27T10:18Z',
+      timestampUtc: '2026-12-27 10:18 UTC',
+      status: 'pending',
+      from: 'tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb',
+      to: 'tz1aSkwEot3L2kmUvcoxzjMomb9mvBNuzFK6',
+      blockNumber: 7_418_390,
+      summary: 'Synthetic pending transfer awaiting block finality.'
+    },
+    {
       id: 'tx-tz-01',
-      hash: 'oo7x9kLmPq2vR5sT8wY1zB4nC6dF3gH0jK2mN5pQ8rS1tU4vW7x',
+      hash: 'oo7x9kLmPq2vR5sT8wY1zB4nC6dF3gH2jK2mN5pQ8rS1tU4vW7x',
       network: 'tezos',
       direction: 'received',
       kindLabel: 'Received',
       amount: '+42.500000',
       symbol: 'XTZ',
       fee: '0.000412 XTZ',
+      timestampIso: '2026-12-27T09:42Z',
       timestampUtc: '2026-12-27 09:42 UTC',
       status: 'confirmed',
       from: 'tz1aSkwEot3L2kmUvcoxzjMomb9mvBNuzFK6',
@@ -51,13 +70,14 @@ const TEZOS_SAMPLE_ACCOUNT: SyntheticAccountRecord = {
     },
     {
       id: 'tx-tz-02',
-      hash: 'op9a2bCdEf4gH6iJ8kL0mN2oP4qR6sT8uV0wX2yZ4aB6cD8eF0g',
+      hash: 'op9a2bCdEf4gH6iJ8kL2mN2oP4qR6sT8uV2wX2yZ4aB6cD8eF2g',
       network: 'tezos',
       direction: 'sent',
       kindLabel: 'Sent',
       amount: '-12.000000',
       symbol: 'XTZ',
       fee: '0.000398 XTZ',
+      timestampIso: '2026-12-26T18:15Z',
       timestampUtc: '2026-12-26 18:15 UTC',
       status: 'confirmed',
       from: 'tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb',
@@ -74,28 +94,13 @@ const TEZOS_SAMPLE_ACCOUNT: SyntheticAccountRecord = {
       amount: '0.000000',
       symbol: 'XTZ',
       fee: '0.000350 XTZ',
+      timestampIso: '2026-12-24T11:04Z',
       timestampUtc: '2026-12-24 11:04 UTC',
       status: 'confirmed',
       from: 'tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb',
       to: 'tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN',
       blockNumber: 7_391_040,
       summary: 'Synthetic baker delegation update (read-only fixture).'
-    },
-    {
-      id: 'tx-tz-04',
-      hash: 'op3z1yXwVu9tS7rQ5pO3nM1lK9jI7hG5fE3dC1bA9zY7xW5vU3t',
-      network: 'tezos',
-      direction: 'sent',
-      kindLabel: 'Sent',
-      amount: '-3.250000',
-      symbol: 'XTZ',
-      fee: '0.000405 XTZ',
-      timestampUtc: '2026-12-27 10:18 UTC',
-      status: 'pending',
-      from: 'tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb',
-      to: 'tz1aSkwEot3L2kmUvcoxzjMomb9mvBNuzFK6',
-      blockNumber: 7_418_390,
-      summary: 'Synthetic pending transfer awaiting block finality.'
     }
   ]
 };
@@ -111,7 +116,7 @@ export const SYNTHETIC_ACCOUNTS: readonly SyntheticAccountRecord[] = [
   TEZOS_SAMPLE_ACCOUNT,
   {
     address: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
-    label: 'Ethereum sample (2 transactions)',
+    label: 'Ethereum / Base sample (2 transactions)',
     network: 'ethereum',
     transactions: [
       {
@@ -123,6 +128,7 @@ export const SYNTHETIC_ACCOUNTS: readonly SyntheticAccountRecord[] = [
         amount: '+0.4500',
         symbol: 'ETH',
         fee: '0.00031 ETH',
+        timestampIso: '2026-12-27T08:10Z',
         timestampUtc: '2026-12-27 08:10 UTC',
         status: 'confirmed',
         from: '0x2546BcD3c84621e976D8185a91A922aE77ECEc30',
@@ -139,6 +145,7 @@ export const SYNTHETIC_ACCOUNTS: readonly SyntheticAccountRecord[] = [
         amount: '-0.0800',
         symbol: 'ETH',
         fee: '0.00028 ETH',
+        timestampIso: '2026-12-25T14:27Z',
         timestampUtc: '2026-12-25 14:27 UTC',
         status: 'confirmed',
         from: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',

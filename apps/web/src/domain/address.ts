@@ -87,7 +87,7 @@ export function validatePublicAddress(rawInput: string): AddressValidationResult
 
 const NETWORK_LABELS: Readonly<Record<NetworkKind, string>> = {
   tezos: 'Tezos (synthetic)',
-  ethereum: 'Ethereum (synthetic)',
+  ethereum: 'Ethereum / Base (synthetic)',
   base: 'Base (synthetic)',
   solana: 'Solana (synthetic)'
 };

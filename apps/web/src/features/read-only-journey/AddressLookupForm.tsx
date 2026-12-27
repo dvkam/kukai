@@ -72,7 +72,8 @@ export function AddressLookupForm({
         </div>
 
         <p className={styles.hint} id="address-input-hint">
-          Read-only synthetic lookup. No sign-in, no signing, and no live network calls.
+          Read-only synthetic lookup. Checks address format only; checksums are not verified until
+          live providers are connected.
         </p>
 
         {hasError ? (
