@@ -33,6 +33,19 @@ class G3ReviewPacketTests(unittest.TestCase):
         readme_path.write_text(readme_mutator(readme_path.read_text(encoding='utf-8')), encoding='utf-8')
       g3.verify_g3_packet(ROOT, packet_dir)
 
+  def _copy_required_lockfiles(self, tmp_root: Path, manifest: dict) -> None:
+    lock_paths = {
+        lock_rel for lock_rel, _, _ in g3.LOCKFILE_ADVISORY_CHECKS
+    } | {
+        entry['lockfile']
+        for entry in manifest['key_types'].values()
+        if entry.get('lockfile') is not None
+    }
+    for rel in lock_paths:
+      dst = tmp_root / rel
+      dst.parent.mkdir(parents=True, exist_ok=True)
+      shutil.copyfile(ROOT / rel, dst)
+
   def test_committed_g3_review_packet_passes(self) -> None:
     with contextlib.redirect_stdout(io.StringIO()):
       g3.main()
@@ -52,11 +65,18 @@ class G3ReviewPacketTests(unittest.TestCase):
       self._run_with_mutated_packet(mutate)
 
   def test_omitted_required_exit_artifact_fails(self) -> None:
-    def mutate(manifest: dict) -> None:
-      del manifest['artifacts']['experiments/ed25519-signing/exit/evidence/run.json']
+    for rel in (
+        'experiments/ed25519-signing/exit/evidence/run.json',
+        'experiments/secp256k1-signing/exit/evidence/namespace-2026-12-25.json',
+        'experiments/secp256k1-signing/exit/evidence/threshold-namespace-run.json',
+        'experiments/secp256k1-signing/exit/evidence/tz2-local-namespace.json',
+    ):
+      with self.subTest(rel=rel):
+        def mutate(manifest: dict, target: str = rel) -> None:
+          del manifest['artifacts'][target]
 
-    with self.assertRaisesRegex(ValueError, 'Manifest missing required artifacts'):
-      self._run_with_mutated_packet(mutate)
+        with self.assertRaisesRegex(ValueError, 'Manifest missing required artifacts'):
+          self._run_with_mutated_packet(mutate)
 
   def test_drifted_empirical_count_fails(self) -> None:
     for field, bad_value in [
@@ -79,6 +99,7 @@ class G3ReviewPacketTests(unittest.TestCase):
     def mutate_manifest(manifest: dict) -> None:
       manifest['verdict'] = 'pass'
       manifest['owner_signoff'] = 'accepted'
+      manifest['phase4_custody_tickets_unblocked'] = True
       for gate in ('G1', 'G2', 'C2', 'C3'):
         manifest['prerequisite_gates'][gate]['status'] = 'passed'
       for dec in manifest['architecture_decisions'].values():
@@ -97,6 +118,90 @@ class G3ReviewPacketTests(unittest.TestCase):
     with self.assertRaisesRegex(ValueError, 'requires an evidence file path'):
       self._run_with_mutated_packet(mutate_manifest, mutate_readme)
 
+  def test_fabricated_g3_pass_reusing_cargo_lock_fails(self) -> None:
+    fake_ev = 'experiments/secp256k1-signing/Cargo.lock'
+
+    def mutate_manifest(manifest: dict) -> None:
+      manifest['verdict'] = 'pass'
+      manifest['owner_signoff'] = 'accepted'
+      manifest['owner_signoff_evidence'] = fake_ev
+      manifest['phase4_custody_tickets_unblocked'] = True
+      manifest['default_tezos_account_status'] = 'decided'
+      for gate in ('G1', 'G2', 'C2', 'C3'):
+        manifest['prerequisite_gates'][gate] = {'status': 'passed', 'evidence': fake_ev}
+      for dec in manifest['architecture_decisions'].values():
+        dec['status'] = 'decided'
+        dec['evidence'] = fake_ev
+      for floor_key in ('ed25519_floor', 'secp256k1_floor'):
+        entry = manifest['key_types'][floor_key]
+        entry['production_gate_status'] = 'admitted'
+        entry['open_blockers'] = []
+        entry['critical_advisories'] = []
+        entry['independent_review_booked'] = True
+        entry['iphone_measured'] = True
+        entry['evidence']['independent_review_booked'] = fake_ev
+        entry['evidence']['iphone_measured'] = fake_ev
+
+    def mutate_readme(readme: str) -> str:
+      return readme.replace('`BLOCKED`', '`PASS`').replace('| **Blocked**:', '| **Admitted**:', 2)
+
+    with self.assertRaisesRegex(ValueError, 'structured JSON evidence record'):
+      self._run_with_mutated_packet(mutate_manifest, mutate_readme)
+
+  def test_closed_decision_contradicting_owners_md_fails(self) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+      tmp_root = Path(tmp)
+      owners_dst = tmp_root / 'docs/program/owners.md'
+      owners_dst.parent.mkdir(parents=True, exist_ok=True)
+      shutil.copyfile(ROOT / 'docs/program/owners.md', owners_dst)
+
+      manifest = self._load_manifest()
+      for rel in (
+          'experiments/ed25519-signing/Cargo.lock',
+          'experiments/ed25519-signing/browser/evidence/latency-2026-11-25.json',
+          'experiments/ed25519-signing/exit/evidence/run.json',
+          'experiments/secp256k1-signing/Cargo.lock',
+          'experiments/secp256k1-signing/browser/evidence/latency-2026-12-25.json',
+          'experiments/secp256k1-signing/exit/evidence/namespace-2026-12-25.json',
+          'experiments/secp256k1-signing/exit/evidence/tz2-local-namespace.json',
+      ):
+        dst = tmp_root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, dst)
+
+      q27_rel = 'docs/program/g3-review/q27-decision.json'
+      q27_path = tmp_root / q27_rel
+      q27_path.parent.mkdir(parents=True, exist_ok=True)
+      q27_payload = json.dumps({
+          'record_type': 'architecture_decision',
+          'question': 'Q-27',
+          'status': 'decided',
+          'owner': 'dvkam',
+          'decision': 'tz1',
+      })
+      q27_path.write_text(q27_payload, encoding='utf-8')
+      manifest['artifacts'][q27_rel] = hashlib.sha256(q27_payload.encode('utf-8')).hexdigest()
+      manifest['architecture_decisions']['Q-27']['status'] = 'decided'
+      manifest['architecture_decisions']['Q-27']['evidence'] = q27_rel
+
+      readme_text = (ROOT / 'docs/program/g3-review/README.md').read_text(encoding='utf-8')
+      with self.assertRaisesRegex(ValueError, 'still \'Open\' in docs/program/owners.md'):
+        g3.check_gate_invariants(tmp_root, manifest, readme_text)
+
+  def test_mixed_case_admitted_status_rejected(self) -> None:
+    def mutate_manifest(manifest: dict) -> None:
+      manifest['key_types']['tezos_tz4']['production_gate_status'] = 'Admitted'
+
+    def mutate_readme(readme: str) -> str:
+      return readme.replace(
+          '**In scope by owner decision, not admitted**; no library without a dealer selected yet | **Blocked**:',
+          '**In scope by owner decision, not admitted**; no library without a dealer selected yet | **Admitted**:',
+          1,
+      )
+
+    with self.assertRaisesRegex(ValueError, "Invalid production_gate_status 'Admitted'"):
+      self._run_with_mutated_packet(mutate_manifest, mutate_readme)
+
   def test_made_up_library_version_fails_against_cargo_lock(self) -> None:
     def mutate_version(manifest: dict) -> None:
       manifest['key_types']['secp256k1_floor']['pinned_version'] = '9.9.9'
@@ -105,36 +210,95 @@ class G3ReviewPacketTests(unittest.TestCase):
     with self.assertRaisesRegex(ValueError, 'does not match'):
       self._run_with_mutated_packet(mutate_version)
 
+  def test_nulling_expected_pinned_crate_or_version_fails(self) -> None:
+    for key_name in ('secp256k1_floor', 'tezos_tz2', 'tezos_tz3', 'ed25519_floor'):
+      with self.subTest(key_name=key_name):
+        def mutate(manifest: dict, k: str = key_name) -> None:
+          manifest['key_types'][k]['pinned_crate'] = None
+          manifest['key_types'][k]['pinned_version'] = None
+
+        with self.assertRaisesRegex(ValueError, 'must pin expected crate'):
+          self._run_with_mutated_packet(mutate)
+
   def test_affected_cggmp24_lockfile_without_advisories_fails(self) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-      tmp_root = Path(tmp)
-      manifest = self._load_manifest()
-      for entry in manifest['key_types'].values():
-        rel = entry.get('lockfile')
-        if rel is not None:
-          dst = tmp_root / rel
-          dst.parent.mkdir(parents=True, exist_ok=True)
-          shutil.copyfile(ROOT / rel, dst)
+    for lock_rel in (
+        'experiments/secp256k1-signing/Cargo.lock',
+        'experiments/minimum-keys-admission/Cargo.lock',
+    ):
+      with self.subTest(lock_rel=lock_rel), tempfile.TemporaryDirectory() as tmp:
+        tmp_root = Path(tmp)
+        manifest = self._load_manifest()
+        self._copy_required_lockfiles(tmp_root, manifest)
 
-      lock_rel = 'experiments/secp256k1-signing/Cargo.lock'
-      lock_path = tmp_root / lock_rel
-      lock_src = lock_path.read_text(encoding='utf-8')
-      self.assertIn('name = "cggmp24"\nversion = "0.7.0"', lock_src)
-      vuln_lock = lock_src.replace(
-          'name = "cggmp24"\nversion = "0.7.0"',
-          'name = "cggmp24"\nversion = "0.7.0-alpha.3"',
-          1,
-      )
-      lock_path.write_text(vuln_lock, encoding='utf-8')
+        lock_path = tmp_root / lock_rel
+        lock_src = lock_path.read_text(encoding='utf-8')
+        self.assertIn('name = "cggmp24"\nversion = "0.7.0"', lock_src)
+        vuln_lock = lock_src.replace(
+            'name = "cggmp24"\nversion = "0.7.0"',
+            'name = "cggmp24"\nversion = "0.7.0-alpha.3"',
+            1,
+        )
+        lock_path.write_text(vuln_lock, encoding='utf-8')
+        manifest['artifacts'][lock_rel] = hashlib.sha256(vuln_lock.encode('utf-8')).hexdigest()
 
-      manifest['artifacts'][lock_rel] = hashlib.sha256(vuln_lock.encode('utf-8')).hexdigest()
-      manifest['key_types']['secp256k1_floor']['pinned_version'] = '0.7.0-alpha.3'
-      manifest['key_types']['secp256k1_floor']['pinned_implementation'] = 'cggmp24 0.7.0-alpha.3'
-      manifest['key_types']['secp256k1_floor']['critical_advisories'] = []
+        if lock_rel == 'experiments/secp256k1-signing/Cargo.lock':
+          for k in ('secp256k1_floor', 'tezos_tz2'):
+            manifest['key_types'][k]['pinned_version'] = '0.7.0-alpha.3'
+            manifest['key_types'][k]['pinned_implementation'] = 'cggmp24 0.7.0-alpha.3'
+            manifest['key_types'][k]['critical_advisories'] = []
 
-      readme_text = (ROOT / 'docs/program/g3-review/README.md').read_text(encoding='utf-8')
-      with self.assertRaisesRegex(ValueError, 'must list critical advisories'):
-        g3.check_lockfile_versions_and_advisories(tmp_root, manifest, readme_text)
+        readme_text = (ROOT / 'docs/program/g3-review/README.md').read_text(encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'must list critical advisories'):
+          g3.check_lockfile_versions_and_advisories(tmp_root, manifest, readme_text)
+
+  def test_stale_or_unrelated_exit_citations_rejected(self) -> None:
+    alpha_exit = 'experiments/secp256k1-signing/exit/evidence/run.json'
+    alpha_sha = hashlib.sha256((ROOT / alpha_exit).read_bytes()).hexdigest()
+    cases = [
+        (
+            'secp256k1_alpha_exit',
+            'secp256k1_floor',
+            alpha_exit,
+            alpha_sha,
+            'does not establish current secp256k1 offline exit',
+        ),
+        (
+            'tz2_alpha_evm_exit',
+            'tezos_tz2',
+            alpha_exit,
+            alpha_sha,
+            'does not establish tz2 offline exit',
+        ),
+        (
+            'tz3_verify_md_instructions',
+            'tezos_tz3',
+            'experiments/p256-signing/verify.md',
+            None,
+            'structured JSON evidence record',
+        ),
+        (
+            'tz4_candidate_screen_run',
+            'tezos_tz4',
+            'experiments/tz4-screen/evidence/run.json',
+            None,
+            'does not establish private-namespace offline exit',
+        ),
+    ]
+    for label, key_name, ev_path, extra_sha, err_pat in cases:
+      with self.subTest(label=label):
+        def mutate(
+            manifest: dict,
+            k: str = key_name,
+            p: str = ev_path,
+            s: str | None = extra_sha,
+        ) -> None:
+          if s is not None:
+            manifest['artifacts'][p] = s
+          manifest['key_types'][k]['offline_exit_verified'] = True
+          manifest['key_types'][k]['evidence']['offline_exit_verified'] = p
+
+        with self.assertRaisesRegex(ValueError, err_pat):
+          self._run_with_mutated_packet(mutate)
 
   def test_single_field_claims_without_evidence_fail(self) -> None:
     cases = [
@@ -160,8 +324,26 @@ class G3ReviewPacketTests(unittest.TestCase):
         ),
     ]
     for label, mutator in cases:
-      with self.subTest(label=label), self.assertRaisesRegex(ValueError, 'requires an evidence file path'):
+      with self.subTest(label=label), self.assertRaisesRegex(
+          ValueError, 'requires an evidence file path|still \'Open\' in docs/program/owners.md'
+      ):
         self._run_with_mutated_packet(mutator)
+
+  def test_default_tezos_status_decided_without_q27_evidence_fails(self) -> None:
+    def mutate(manifest: dict) -> None:
+      manifest['default_tezos_account_status'] = 'decided'
+
+    with self.assertRaisesRegex(ValueError, 'requires closed Q-27 evidence'):
+      self._run_with_mutated_packet(mutate)
+
+  def test_blocked_tz4_and_deferred_tezos_types_cannot_be_default(self) -> None:
+    for tz_type in ('tz2', 'tz3', 'tz4', 'tz5'):
+      with self.subTest(tz_type=tz_type):
+        def mutate(manifest: dict, t: str = tz_type) -> None:
+          manifest['default_tezos_account_recommendation'] = t
+
+        with self.assertRaisesRegex(ValueError, 'cannot select a deferred or unadmitted/unselected'):
+          self._run_with_mutated_packet(mutate)
 
   def test_readme_default_tezos_and_key_table_tampering_fails(self) -> None:
     cases = [
@@ -173,8 +355,8 @@ class G3ReviewPacketTests(unittest.TestCase):
         ),
         (
             'tz4_admitted',
-            '| **Tezos `tz4`** (`BLS12-381` MinPk) | Optional | None selected (`blst 0.3.17` trusted-dealer reference only; [tz4 lock](../../../experiments/tz4-screen/Cargo.lock)) | P2-05 candidate screen rejected `threshold_crypto 0.4.0` (domain mismatch), Celo (BLS12-377, DKG removed), and ZenGo (GPL-3.0, MinSig). P3-04 isolated U025 reveal-with-proof (210 B), rogue-key/PoP resistance, `BLsk` little-endian byte order, `tz1 -> tz4` recipient transfer, and offline exit + 9 refusals ([P3-04](../../../experiments/tz4-screen/tz4-admission.md)). | **Unavailable** (no dealerless DKG) | **In scope by owner decision, not admitted**; no library without a dealer selected yet | **Blocked**:',
-            '| **Tezos `tz4`** (`BLS12-381` MinPk) | Optional | None selected (`blst 0.3.17` trusted-dealer reference only; [tz4 lock](../../../experiments/tz4-screen/Cargo.lock)) | P2-05 candidate screen rejected `threshold_crypto 0.4.0` (domain mismatch), Celo (BLS12-377, DKG removed), and ZenGo (GPL-3.0, MinSig). P3-04 isolated U025 reveal-with-proof (210 B), rogue-key/PoP resistance, `BLsk` little-endian byte order, `tz1 -> tz4` recipient transfer, and offline exit + 9 refusals ([P3-04](../../../experiments/tz4-screen/tz4-admission.md)). | **Unavailable** (no dealerless DKG) | **In scope by owner decision, not admitted**; no library without a dealer selected yet | **Admitted**:',
+            '**In scope by owner decision, not admitted**; no library without a dealer selected yet | **Blocked**:',
+            '**In scope by owner decision, not admitted**; no library without a dealer selected yet | **Admitted**:',
             'G3 status for tezos_tz4 out of sync',
         ),
         (
@@ -182,6 +364,18 @@ class G3ReviewPacketTests(unittest.TestCase):
             '| **Unavailable** (no production refresh; compromise requires L3 migration) |',
             '| **Verified** (production refresh ready) |',
             'L2 refresh for secp256k1_floor out of sync',
+        ),
+        (
+            'floor_tier_changed_to_optional',
+            '| **secp256k1** (Ethereum, Base) | **Floor** |',
+            '| **secp256k1** (Ethereum, Base) | Optional |',
+            'tier cell for secp256k1_floor out of sync',
+        ),
+        (
+            'chain_replaced_ethereum_with_solana',
+            '| **secp256k1** (Ethereum, Base) | **Floor** |',
+            '| **secp256k1** (Solana, Base) | **Floor** |',
+            'key/chains cell for secp256k1_floor out of sync',
         ),
     ]
     for name, old_text, bad_text, expected_err in cases:
@@ -199,6 +393,7 @@ class G3ReviewPacketTests(unittest.TestCase):
         ('36,705', '36,700'),
         ('17,588.5 ms ETH', '12,000.0 ms ETH'),
         ('**11/11** planted leaks caught', '**7/7** planted leaks caught'),
+        ('(**26** verified, **19/19** mutations caught)', '(**26** verified, **18/18** mutations caught)'),
     ]:
       with self.subTest(old_text=old_text):
         def mutate_readme(readme: str, old: str = old_text, new: str = bad_text) -> str:
@@ -219,31 +414,7 @@ class G3ReviewPacketTests(unittest.TestCase):
     def mutate(manifest: dict) -> None:
       manifest['verdict'] = 'pass'
 
-    with self.assertRaisesRegex(ValueError, 'cannot be "pass"'):
-      self._run_with_mutated_packet(mutate)
-
-  def test_pass_verdict_rejected_when_architecture_decisions_open(self) -> None:
-    dummy_evidence = 'docs/program/decisions.md'
-
-    def mutate(manifest: dict) -> None:
-      manifest['verdict'] = 'pass'
-      manifest['owner_signoff'] = 'accepted'
-      manifest['owner_signoff_evidence'] = dummy_evidence
-      for gate in ('G1', 'G2', 'C2', 'C3'):
-        manifest['prerequisite_gates'][gate] = {'status': 'passed', 'evidence': dummy_evidence}
-      for floor_key in ('ed25519_floor', 'secp256k1_floor'):
-        entry = manifest['key_types'][floor_key]
-        entry['production_gate_status'] = 'admitted'
-        entry['open_blockers'] = []
-        entry['critical_advisories'] = []
-        entry['independent_review_booked'] = True
-        entry['iphone_measured'] = True
-        entry['browser_wasm_measured'] = True
-        entry['offline_exit_verified'] = True
-        entry['evidence']['independent_review_booked'] = dummy_evidence
-        entry['evidence']['iphone_measured'] = dummy_evidence
-
-    with self.assertRaisesRegex(ValueError, 'open decisions'):
+    with self.assertRaisesRegex(ValueError, 'G3 verdict "pass" requires|cannot be "pass"'):
       self._run_with_mutated_packet(mutate)
 
   def test_phase4_cannot_unblock_while_g3_blocked(self) -> None:
@@ -257,7 +428,7 @@ class G3ReviewPacketTests(unittest.TestCase):
     for key_name in ('secp256k1_floor', 'tezos_tz2', 'tezos_tz3', 'tezos_tz4'):
       with self.subTest(key_name=key_name):
         def mutate(manifest: dict, k: str = key_name) -> None:
-          manifest['key_types'][k]['l2_refresh_status'] = 'passed'
+          manifest['key_types'][k]['l2_refresh_status'] = 'verified'
 
         with self.assertRaisesRegex(ValueError, 'l2_refresh_status="unavailable"'):
           self._run_with_mutated_packet(mutate)
@@ -268,15 +439,6 @@ class G3ReviewPacketTests(unittest.TestCase):
 
     with self.assertRaisesRegex(ValueError, 'g5_audit_required=true'):
       self._run_with_mutated_packet(mutate)
-
-  def test_deferred_tezos_type_cannot_be_default(self) -> None:
-    for tz_type in ('tz2', 'tz3', 'tz5'):
-      with self.subTest(tz_type=tz_type):
-        def mutate(manifest: dict, t: str = tz_type) -> None:
-          manifest['default_tezos_account_recommendation'] = t
-
-        with self.assertRaisesRegex(ValueError, 'cannot select a deferred key type'):
-          self._run_with_mutated_packet(mutate)
 
   def test_missing_key_type_rejected(self) -> None:
     def mutate(manifest: dict) -> None:
@@ -295,9 +457,52 @@ class G3ReviewPacketTests(unittest.TestCase):
       self._run_with_mutated_packet(mutate)
 
   def test_floor_key_cannot_be_admitted_without_offline_exit(self) -> None:
-    dummy_evidence = 'docs/program/decisions.md'
+    with tempfile.TemporaryDirectory() as tmp:
+      tmp_root = Path(tmp)
+      manifest = self._load_manifest()
+      for rel in (
+          'docs/program/owners.md',
+          'experiments/ed25519-signing/Cargo.lock',
+          'experiments/ed25519-signing/browser/evidence/latency-2026-11-25.json',
+          'experiments/secp256k1-signing/Cargo.lock',
+          'experiments/secp256k1-signing/browser/evidence/latency-2026-12-25.json',
+          'experiments/secp256k1-signing/exit/evidence/namespace-2026-12-25.json',
+          'experiments/secp256k1-signing/exit/evidence/tz2-local-namespace.json',
+      ):
+        dst = tmp_root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, dst)
 
-    def mutate(manifest: dict) -> None:
+      iphone_rel = 'docs/program/g3-review/ed25519-iphone.json'
+      review_rel = 'docs/program/g3-review/ed25519-review.json'
+      for rel, payload in (
+          (
+              iphone_rel,
+              {
+                  'record_type': 'iphone_measurement',
+                  'subject': 'ed25519_floor',
+                  'passed': True,
+                  'device_model': 'iPhone 15',
+                  'pinned_version': '3.0.0',
+              },
+          ),
+          (
+              review_rel,
+              {
+                  'record_type': 'independent_review_booking',
+                  'subject': 'ed25519_floor',
+                  'status': 'booked',
+                  'reviewer': 'External Crypto Lab',
+                  'pinned_version': '3.0.0',
+              },
+          ),
+      ):
+        p = tmp_root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        text = json.dumps(payload)
+        p.write_text(text, encoding='utf-8')
+        manifest['artifacts'][rel] = hashlib.sha256(text.encode('utf-8')).hexdigest()
+
       entry = manifest['key_types']['ed25519_floor']
       entry['production_gate_status'] = 'admitted'
       entry['open_blockers'] = []
@@ -306,12 +511,13 @@ class G3ReviewPacketTests(unittest.TestCase):
       entry['iphone_measured'] = True
       entry['browser_wasm_measured'] = True
       entry['offline_exit_verified'] = False
-      entry['evidence']['independent_review_booked'] = dummy_evidence
-      entry['evidence']['iphone_measured'] = dummy_evidence
+      entry['evidence']['independent_review_booked'] = review_rel
+      entry['evidence']['iphone_measured'] = iphone_rel
       entry['evidence']['offline_exit_verified'] = None
 
-    with self.assertRaisesRegex(ValueError, 'ed25519_floor cannot be marked admitted'):
-      self._run_with_mutated_packet(mutate)
+      readme_text = (ROOT / 'docs/program/g3-review/README.md').read_text(encoding='utf-8')
+      with self.assertRaisesRegex(ValueError, 'ed25519_floor cannot be marked admitted'):
+        g3.check_gate_invariants(tmp_root, manifest, readme_text)
 
 
 if __name__ == '__main__':

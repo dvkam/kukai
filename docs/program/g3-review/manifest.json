@@ -31,7 +31,9 @@
     "experiments/secp256k1-signing/Cargo.lock": "785a9c078e75e7a5f3d78f7f30d99329dd54ad16cf336a5dc1bd31b77056b1eb",
     "experiments/secp256k1-signing/evidence/native-results.json": "05bf6065cfa731899695f6fe249aadbdc1ed7e3e792c2b0c1f6ff65c413df24d",
     "experiments/secp256k1-signing/browser/evidence/latency-2026-12-25.json": "411edf1240a83a734379d9d340ca2ced3f9336bfe1a3e3e97dd6185986187ffa",
-    "experiments/secp256k1-signing/exit/evidence/run.json": "dde39260d43708da50f795e9c801fe7e203f32b6594268040ca9cd7b0fec545d",
+    "experiments/secp256k1-signing/exit/evidence/namespace-2026-12-25.json": "9067187b7723c38feaeeee9deee4addefec23f4e910d69abc7b8708a7cdbe972",
+    "experiments/secp256k1-signing/exit/evidence/threshold-namespace-run.json": "86f709aa66c9e9fdd0dce326757c7bf0913e39f297cbfb7fe6db38570dd23dca",
+    "experiments/secp256k1-signing/exit/evidence/tz2-local-namespace.json": "12e469c519b89969bb31c2cec30b8c14e1cbdab235e72fa333df32251a25f6e4",
     "experiments/secp256k1_presignatures/evidence/run.json": "801cf823cb7b880171719a7ca2a942b8a8ad0d7f05afb1860528f206e45cf56c",
     "experiments/p256-signing/Cargo.lock": "97c145bc5e0538f546b52f24a29a8510269977c68dc278a8fe572112b33afc41",
     "experiments/p256-signing/verify.md": "e33dbb2156a44056e931ae2ea1588bed9dff8ce420497f5c623d1351cdf745c1",
@@ -92,11 +94,11 @@
         "independent_review_booked": null,
         "iphone_measured": null,
         "browser_wasm_measured": "experiments/secp256k1-signing/browser/evidence/latency-2026-12-25.json",
-        "offline_exit_verified": "experiments/secp256k1-signing/exit/evidence/run.json"
+        "offline_exit_verified": "experiments/secp256k1-signing/exit/evidence/namespace-2026-12-25.json"
       },
       "critical_advisories": [],
       "open_blockers": [
-        "Browser WASM setup (582,198.0 ms) and interactive signing (p50 ~17.6 s ETH / ~17.4 s Base) exceed the proposed 60 s onboarding target; conditional presignature policy, device-only split, or DKLs23 comparison required",
+        "All-participants browser WASM setup (single observation: 582,198.0 ms) exceeds the proposed 60 s onboarding target; interactive signing (p50 17,588.5 ms ETH / 17,355.6 ms Base, measured separately from onboarding) has no accepted G1 signing limit and requires a conditional presignature policy, device-only split evaluation, or DKLs23 comparison",
         "L2 share refresh is unavailable; owner decision required on L3 on-chain migration-only compromise response",
         "External specialist review of general-threshold (t < n) departure and shared AuxInfo reuse",
         "Physical reference iPhone latency and Secure Enclave measurements",
@@ -121,7 +123,7 @@
         "independent_review_booked": null,
         "iphone_measured": null,
         "browser_wasm_measured": null,
-        "offline_exit_verified": "experiments/secp256k1-signing/exit/evidence/run.json"
+        "offline_exit_verified": "experiments/secp256k1-signing/exit/evidence/tz2-local-namespace.json"
       },
       "critical_advisories": [],
       "open_blockers": [
@@ -143,15 +145,16 @@
       "independent_review_booked": false,
       "iphone_measured": false,
       "browser_wasm_measured": false,
-      "offline_exit_verified": true,
+      "offline_exit_verified": false,
       "evidence": {
         "independent_review_booked": null,
         "iphone_measured": null,
         "browser_wasm_measured": null,
-        "offline_exit_verified": "experiments/p256-signing/verify.md"
+        "offline_exit_verified": null
       },
       "critical_advisories": [],
       "open_blockers": [
+        "Committed offline exit replay evidence JSON (CI runs experiments/p256-signing/exit/check_tz3.py, but no JSON record is committed under experiments/p256-signing/)",
         "Browser WASM runtime benchmark and physical reference iPhone measurements",
         "L2 share refresh is unavailable; L1 service revocation and L3 migration tests remain unrun",
         "Live Tezos U025 node reveal/transfer verification and funded independent review"
@@ -171,16 +174,17 @@
       "independent_review_booked": false,
       "iphone_measured": false,
       "browser_wasm_measured": false,
-      "offline_exit_verified": true,
+      "offline_exit_verified": false,
       "evidence": {
         "independent_review_booked": null,
         "iphone_measured": null,
         "browser_wasm_measured": null,
-        "offline_exit_verified": "experiments/tz4-screen/evidence/run.json"
+        "offline_exit_verified": null
       },
       "critical_advisories": [],
       "open_blockers": [
         "No vetted, license-clear, Octez-MinPk-compatible dealerless threshold BLS DKG selected in P2-05 (issue #16)",
+        "Committed offline exit replay evidence JSON (CI runs experiments/tz4-screen/exit/check_tz4.py, but no JSON record is committed under experiments/tz4-screen/)",
         "L2 share refresh, complaint handling, and lost-share repair are unavailable",
         "Physical iPhone and browser WASM measurements, live Octez sandbox reveal-with-proof, and funded specialist review"
       ]
