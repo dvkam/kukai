@@ -2,6 +2,8 @@
 
 Can the A1 secp256k1 candidate generate a two-of-three key and sign Ethereum and Base transactions with only the user's device and recovery shares in a browser? This experiment runs the same pinned CGGMP24 0.7.0 protocol as the native suite. Three participants contribute to dealerless key generation. Each participant's four safe primes are generated in a dedicated Web Worker. The main page then simulates the protocol rounds in one WebAssembly instance, drops the service package, and keeps only the device and recovery shares. Owner: dvkam. [Issue #15](https://github.com/dvkam/kukai/issues/15)
 
+The times below are the work of all participants together. [How long the user's own device needs](device/README.md) is measured separately.
+
 | Case | Expected | Observed | Status and evidence |
 | --- | --- | --- | --- |
 | Dealerless setup and user-quorum reconstruction | The reconstructed scalar produces the shared public key after the service package is dropped, and the retained identifiers are device and recovery. | Both assertions passed. | Passed · [run](evidence/latency-2026-12-25.json) |
