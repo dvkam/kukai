@@ -70,7 +70,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Safari's engine gives workers a much smaller stack than Chromium. Linux doesn't have this limit, so this needs macOS.
+  # Workers get a small stack in Safari. The setup overflowed it on an iPhone, and WebKit on macOS failed the same way.
   device-webkit:
     name: secp256k1 device page in WebKit
     needs: device-timing

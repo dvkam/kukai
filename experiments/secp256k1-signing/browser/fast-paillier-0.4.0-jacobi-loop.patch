@@ -1,0 +1,112 @@
+--- a/src/backend/num_bigint.rs
++++ b/src/backend/num_bigint.rs
+@@ -413,55 +413,60 @@
+ /// Computes jacobi symbol of `a` over `n` multiplied at `mult`
+ ///
+ /// `mult` is a small modification over original algorithm defined in the book,
+-/// it helps to keep function in tail recursion form, which ensures that
+-/// recursion is optimized out
+-fn jacobi_inner(mult: i32, a: &num_bigint::BigInt, n: &num_bigint::BigInt) -> i32 {
+-    // Step 1
+-    if num_traits::Zero::is_zero(a) {
+-        return 0;
+-    }
+-    // Step 2
+-    if num_traits::One::is_one(a) {
+-        return mult;
+-    }
+-
+-    // Step 3. Find a1, e such that a = 2^e * a1 where a1 is odd
+-    let mut a1 = a.clone();
+-    let mut e = 0_u32;
+-    while a1.is_even() {
+-        e += 1;
+-        a1 >>= 1;
+-    }
+-    debug_assert_eq!(*a, &a1 << e);
+-
+-    // Step 4
+-    let n_mod_8 = last_limb(n) % 8;
+-    let mut s = if e.is_multiple_of(2) {
+-        // if e is even, s = 1
+-        1
+-    } else if n_mod_8 == 1 || n_mod_8 == 7 {
+-        // if n = 1 or 7 (mod 8), s = 1
+-        1
+-    } else if n_mod_8 == 3 || n_mod_8 == 5 {
+-        // if n = 3 or 5 (mod 8), s = -1
+-        -1
+-    } else {
+-        unreachable!()
+-    };
+-
+-    // Step 5
+-    if last_limb(n) % 4 == 3 && last_limb(&a1) % 4 == 3 {
+-        s = -s
+-    }
+-
+-    // Step 6
+-    let n1 = num_traits::Euclid::rem_euclid(n, &a1);
+-
+-    // Step 7
+-    if num_traits::One::is_one(&a1) {
+-        mult * s
+-    } else {
+-        jacobi_inner(mult * s, &n1, &a1)
++/// it turns the recursion into a loop. Compilers don't have to optimize out
++/// tail recursion, and WebAssembly builds overflowed the small stack of Safari
++/// workers.
++fn jacobi_inner(mut mult: i32, a: &num_bigint::BigInt, n: &num_bigint::BigInt) -> i32 {
++    let (mut a, mut n) = (a.clone(), n.clone());
++    loop {
++        // Step 1
++        if num_traits::Zero::is_zero(&a) {
++            return 0;
++        }
++        // Step 2
++        if num_traits::One::is_one(&a) {
++            return mult;
++        }
++
++        // Step 3. Find a1, e such that a = 2^e * a1 where a1 is odd
++        let mut a1 = a.clone();
++        let mut e = 0_u32;
++        while a1.is_even() {
++            e += 1;
++            a1 >>= 1;
++        }
++        debug_assert_eq!(a, &a1 << e);
++
++        // Step 4
++        let n_mod_8 = last_limb(&n) % 8;
++        let mut s = if e.is_multiple_of(2) {
++            // if e is even, s = 1
++            1
++        } else if n_mod_8 == 1 || n_mod_8 == 7 {
++            // if n = 1 or 7 (mod 8), s = 1
++            1
++        } else if n_mod_8 == 3 || n_mod_8 == 5 {
++            // if n = 3 or 5 (mod 8), s = -1
++            -1
++        } else {
++            unreachable!()
++        };
++
++        // Step 5
++        if last_limb(&n) % 4 == 3 && last_limb(&a1) % 4 == 3 {
++            s = -s
++        }
++
++        // Step 6
++        let n1 = num_traits::Euclid::rem_euclid(&n, &a1);
++
++        // Step 7
++        if num_traits::One::is_one(&a1) {
++            return mult * s;
++        }
++        mult *= s;
++        a = n1;
++        n = a1;
+     }
+ }
+ 
