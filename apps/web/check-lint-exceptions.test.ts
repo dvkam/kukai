@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { collectLintedFiles, findLintExceptionViolations } from './check-lint-exceptions';
 
@@ -69,6 +72,59 @@ describe('findLintExceptionViolations', () => {
     const source = `${LINE_COMMENT} oxlint-disable-next-line react/display-name\n`;
     const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);
     expect(violations).toHaveLength(0);
+  });
+
+  it('does not let string literals containing /* hide a guarded suppression before a doc comment', () => {
+    const source = [
+      "export const glob = 'src/*';",
+      `${LINE_COMMENT} oxlint-disable-next-line typescript/no-explicit-any`,
+      'export const leaked: any = 1;',
+      `${BLOCK_OPEN}* Documentation ${BLOCK_CLOSE}`
+    ].join('\n');
+    const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain('src/example.ts:2');
+    expect(violations[0]).toContain('-- ADR-NNNN: reason');
+  });
+
+  it('does not let template literals containing /* hide a guarded suppression', () => {
+    const source = [
+      'export const glob = `src/*`;',
+      `${LINE_COMMENT} oxlint-disable-next-line typescript/no-explicit-any`,
+      'export const leaked: any = 1;',
+      `${BLOCK_OPEN}* Documentation ${BLOCK_CLOSE}`
+    ].join('\n');
+    const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain('src/example.ts:2');
+  });
+
+  it('collects nested folders like tests/ alongside root and src while excluding build outputs', () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), 'kukai-lint-exceptions-'));
+    try {
+      mkdirSync(join(tempRoot, 'tests/e2e'), { recursive: true });
+      mkdirSync(join(tempRoot, 'src'), { recursive: true });
+      mkdirSync(join(tempRoot, 'node_modules/pkg'), { recursive: true });
+      mkdirSync(join(tempRoot, 'dist/assets'), { recursive: true });
+      mkdirSync(join(tempRoot, 'coverage'), { recursive: true });
+
+      writeFileSync(join(tempRoot, 'tests/e2e/smoke.ts'), 'export const ok = true;\n');
+      writeFileSync(join(tempRoot, 'src/app.tsx'), 'export const app = true;\n');
+      writeFileSync(join(tempRoot, 'src/app.module.d.css.ts'), 'export {};\n');
+      writeFileSync(join(tempRoot, 'node_modules/pkg/index.ts'), 'export {};\n');
+      writeFileSync(join(tempRoot, 'dist/assets/index.js'), 'export {};\n');
+      writeFileSync(join(tempRoot, 'coverage/report.js'), 'export {};\n');
+
+      const files = collectLintedFiles(tempRoot);
+      expect(files).toContain('tests/e2e/smoke.ts');
+      expect(files).toContain('src/app.tsx');
+      expect(files.some((file) => file.startsWith('node_modules/'))).toBe(false);
+      expect(files.some((file) => file.startsWith('dist/'))).toBe(false);
+      expect(files.some((file) => file.startsWith('coverage/'))).toBe(false);
+      expect(files.some((file) => file.endsWith('.d.css.ts'))).toBe(false);
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
   });
 
   it('collects top-level apps/web/*.ts files alongside src/**/*.{ts,tsx} while excluding .d.css.ts', () => {

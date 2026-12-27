@@ -8,7 +8,8 @@ const GUARDED_RULES = [
   'no-restricted-properties'
 ] as const;
 
-const COMMENT_PATTERN = /\/\/([^\n]*)|\/\*([\s\S]*?)\*\//g;
+const IGNORED_DIRS = new Set(['node_modules', 'dist', 'dist-profile', 'coverage', '.git']);
+
 const DISABLE_DIRECTIVE_PATTERN =
   /^(?:oxlint|eslint)-disable(?:-next-line|-line)?(?:\s+([\s\S]*))?$/;
 const TS_SUPPRESSION_PATTERN = /^@ts-(?:ignore|expect-error)(?:\s+([\s\S]*))?$/;
@@ -16,6 +17,140 @@ const EFFECT_DESTRUCTURE_PATTERN =
   /\b(?:const|let|var)\s*\{[^}]*\b(?:useEffect|useLayoutEffect|useInsertionEffect)\b[^}]*\}\s*=/g;
 const ADR_REASON_PATTERN = /^ADR-(\d{4}):\s+\S/;
 const ACCEPTED_STATUS_PATTERN = /^\s*(?:\*\*)?status(?:\*\*)?:\s*accepted\b/im;
+
+interface ExtractedComment {
+  readonly line: number;
+  readonly text: string;
+}
+
+function extractComments(content: string): readonly ExtractedComment[] {
+  const comments: ExtractedComment[] = [];
+  const templateBraceDepths: number[] = [];
+  let line = 1;
+  let i = 0;
+
+  const advanceTemplateChunk = (): void => {
+    while (i < content.length) {
+      const ch = content[i];
+      if (ch === '\\') {
+        if (content[i + 1] === '\n') {
+          line += 1;
+        }
+        i += 2;
+        continue;
+      }
+      if (ch === '`') {
+        i += 1;
+        return;
+      }
+      if (ch === '$' && content[i + 1] === '{') {
+        templateBraceDepths.push(0);
+        i += 2;
+        return;
+      }
+      if (ch === '\n') {
+        line += 1;
+      }
+      i += 1;
+    }
+  };
+
+  while (i < content.length) {
+    const ch = content[i];
+    const next = content[i + 1];
+
+    if (ch === '\n') {
+      line += 1;
+      i += 1;
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      i += 1;
+      while (i < content.length) {
+        const inner = content[i];
+        if (inner === '\\') {
+          if (content[i + 1] === '\n') {
+            line += 1;
+          }
+          i += 2;
+          continue;
+        }
+        if (inner === quote) {
+          i += 1;
+          break;
+        }
+        if (inner === '\n') {
+          line += 1;
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === '`') {
+      i += 1;
+      advanceTemplateChunk();
+      continue;
+    }
+
+    if (templateBraceDepths.length > 0) {
+      const topIndex = templateBraceDepths.length - 1;
+      if (ch === '{') {
+        templateBraceDepths[topIndex] = (templateBraceDepths[topIndex] ?? 0) + 1;
+        i += 1;
+        continue;
+      }
+      if (ch === '}') {
+        const depth = templateBraceDepths[topIndex] ?? 0;
+        if (depth === 0) {
+          templateBraceDepths.pop();
+          i += 1;
+          advanceTemplateChunk();
+          continue;
+        }
+        templateBraceDepths[topIndex] = depth - 1;
+        i += 1;
+        continue;
+      }
+    }
+
+    if (ch === '/' && next === '/') {
+      const startLine = line;
+      i += 2;
+      const start = i;
+      while (i < content.length && content[i] !== '\n') {
+        i += 1;
+      }
+      comments.push({ line: startLine, text: content.slice(start, i) });
+      continue;
+    }
+
+    if (ch === '/' && next === '*') {
+      const startLine = line;
+      i += 2;
+      const start = i;
+      while (i < content.length && !(content[i] === '*' && content[i + 1] === '/')) {
+        if (content[i] === '\n') {
+          line += 1;
+        }
+        i += 1;
+      }
+      comments.push({ line: startLine, text: content.slice(start, i) });
+      if (i < content.length) {
+        i += 2;
+      }
+      continue;
+    }
+
+    i += 1;
+  }
+
+  return comments;
+}
 
 function lineNumberAt(content: string, index: number): number {
   let line = 1;
@@ -63,8 +198,19 @@ function validateAdrJustification(
 }
 
 export function collectLintedFiles(cwd: string): readonly string[] {
-  const matched = [...globSync('*.{ts,tsx}', { cwd }), ...globSync('src/**/*.{ts,tsx}', { cwd })];
-  return [...new Set(matched)].filter((file) => !file.endsWith('.d.css.ts')).toSorted();
+  const matched = globSync('**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}', {
+    cwd,
+    exclude: ['node_modules/**', 'dist/**', 'dist-profile/**', 'coverage/**', '.git/**']
+  });
+  return [...new Set(matched)]
+    .filter((file) => {
+      if (file.endsWith('.d.css.ts')) {
+        return false;
+      }
+      const parts = file.split(/[\\/]/);
+      return !parts.some((part) => IGNORED_DIRS.has(part));
+    })
+    .toSorted();
 }
 
 export function loadAcceptedAdrs(repoRoot: string): readonly string[] {
@@ -97,9 +243,8 @@ export function findLintExceptionViolations(
 ): readonly string[] {
   const violations: string[] = [];
 
-  for (const match of content.matchAll(COMMENT_PATTERN)) {
-    const rawComment = match[1] ?? match[2] ?? '';
-    const normalized = normalizeCommentBody(rawComment);
+  for (const comment of extractComments(content)) {
+    const normalized = normalizeCommentBody(comment.text);
 
     const disableMatch = DISABLE_DIRECTIVE_PATTERN.exec(normalized);
     if (disableMatch !== null) {
@@ -109,12 +254,11 @@ export function findLintExceptionViolations(
       const reasonPart = separatorIndex === -1 ? '' : body.slice(separatorIndex + 2);
 
       if (isGuardedRuleList(ruleList)) {
-        const line = lineNumberAt(content, match.index);
         const error = validateAdrJustification(
           reasonPart,
           acceptedAdrs,
           filePath,
-          line,
+          comment.line,
           'Guarded lint suppression'
         );
         if (error !== null) {
@@ -129,12 +273,11 @@ export function findLintExceptionViolations(
       const body = tsMatch[1] ?? '';
       const separatorIndex = body.indexOf('--');
       const reasonPart = separatorIndex === -1 ? '' : body.slice(separatorIndex + 2);
-      const line = lineNumberAt(content, match.index);
       const error = validateAdrJustification(
         reasonPart,
         acceptedAdrs,
         filePath,
-        line,
+        comment.line,
         'TypeScript suppression'
       );
       if (error !== null) {
