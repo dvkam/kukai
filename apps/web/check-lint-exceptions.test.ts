@@ -41,6 +41,13 @@ describe('findLintExceptionViolations', () => {
     expect(violations).toHaveLength(0);
   });
 
+  it('rejects @ts-nocheck without an accepted ADR', () => {
+    const source = `${LINE_COMMENT} @ts-nocheck\nexport const x = 1;\n`;
+    const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain('-- ADR-NNNN: reason');
+  });
+
   it('rejects blanket oxlint-disable without a rule name or ADR', () => {
     const source = `${LINE_COMMENT} oxlint-disable-next-line\nconst x = 1;\n`;
     const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);

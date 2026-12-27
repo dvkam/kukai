@@ -80,6 +80,7 @@ describe('ReadOnlyJourney interactions', () => {
     const detailPanel = container.querySelector('#transaction-detail-panel');
     expect(detailPanel).not.toBeNull();
     expect(detailPanel?.textContent).toContain('Pending');
+    expect(detailPanel?.textContent).toContain('Block / level7,418,390');
     expect(detailPanel?.textContent).toContain('-3.250000 XTZ');
     expect(detailPanel?.textContent).toContain('0.000405 XTZ');
     expect(detailPanel?.textContent).toContain(
@@ -121,6 +122,7 @@ describe('ReadOnlyJourney interactions', () => {
     expect(receivedRow?.getAttribute('aria-pressed')).toBe('true');
     expect(detailPanel?.textContent).toContain('Confirmed');
     expect(detailPanel?.textContent).not.toContain('Pending');
+    expect(detailPanel?.textContent).toContain('Block / level7,418,220');
     expect(detailPanel?.textContent).toContain('+42.500000 XTZ');
     expect(detailPanel?.textContent).toContain('Fromtz1aSkwEot3L2kmUvcoxzjMomb9mvBNuzFK6');
     expect(detailPanel?.textContent).toContain('Totz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb');

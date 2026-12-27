@@ -13,7 +13,7 @@ const IGNORED_DIRS = new Set(['node_modules', 'dist', 'dist-profile', 'coverage'
 
 const DISABLE_DIRECTIVE_PATTERN =
   /^(?:oxlint|eslint)-disable(?:-next-line|-line)?(?:\s+([\s\S]*))?$/;
-const TS_SUPPRESSION_PATTERN = /^@ts-(?:ignore|expect-error)(?:\s+([\s\S]*))?$/;
+const TS_SUPPRESSION_PATTERN = /^@ts-(?:ignore|expect-error|nocheck)(?:\s+([\s\S]*))?$/;
 const ADR_REASON_PATTERN = /^ADR-(\d{4}):\s+\S/;
 const ACCEPTED_STATUS_PATTERN = /^\s*(?:\*\*)?status(?:\*\*)?:\s*accepted\b/im;
 
