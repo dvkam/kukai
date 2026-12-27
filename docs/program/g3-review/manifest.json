@@ -15,11 +15,6 @@
   "default_tezos_account_status": "recommended_pending_owner_decision",
   "artifacts": {
     "docs/program/program-plan-v0.5.1.md": "8d3c20806b3dc566811d6f464c6c6bcd76fc8d38bb4aea8fd0a3d0b471c1ddf6",
-    "docs/program/poc-scope.md": "74b180f6a75b18fcbce408aafb28f5f5c05a9af8a48fed12681a42d7b7bf5fc3",
-    "docs/program/decisions.md": "42aff5bda7dafff3f7b3e8392fd95a82db98773da4c4d9ca2df23a385f173e0a",
-    "docs/program/owners.md": "1a5ba3d994ac8f116a1674f724a554c873394dab3748993061b21f8faf16b714",
-    "docs/program/v1-done.md": "8fa6a69719e18e5987fbf100474d424351e843606486ff7515a5f856309d827b",
-    "docs/program/capabilities/README.md": "9930dcf7a0144dad931731f5abafcdcea2c3b17c5c46ff35b69bd98f138e399c",
     "docs/program/verification/freeze.json": "01358a4394101eb910224456e17d6b20c6ebad383e9912ebd35ab2e681d826b2",
     "docs/program/verification/initial-obligations-v0.1.json": "c2f4d98f048f07d46a23c1f9667b75cca0b5c25ff2f91131f2509b3714f55d4a",
     "experiments/minimum-keys-admission/Cargo.lock": "4fc4ba2981ba5a0474254850853b956bf97326e3fdec478e55476b01c60da0a9",
@@ -94,7 +89,8 @@
         "independent_review_booked": null,
         "iphone_measured": null,
         "browser_wasm_measured": "experiments/secp256k1-signing/browser/evidence/latency-2026-12-25.json",
-        "offline_exit_verified": "experiments/secp256k1-signing/exit/evidence/namespace-2026-12-25.json"
+        "offline_exit_verified": "experiments/secp256k1-signing/exit/evidence/namespace-2026-12-25.json",
+        "offline_threshold_exit_verified": "experiments/secp256k1-signing/exit/evidence/threshold-namespace-run.json"
       },
       "critical_advisories": [],
       "open_blockers": [
