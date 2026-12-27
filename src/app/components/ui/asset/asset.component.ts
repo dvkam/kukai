@@ -225,7 +225,7 @@ export class AssetComponent implements OnInit, AfterViewInit {
         this.mimeType = metadataMimeType;
         return;
       }
-      const response = await this.fetchMimeProbe(url);
+      const response = await this.fetchMimeProbe(url, this.shouldUseRangeProbe());
       this.mimeType = this.normalizeMimeType(response.headers.get('content-type'));
       if (this.isAudioOnly() && !this.mimeType?.startsWith('audio/')) {
         // Non-audio media is never rendered by this detector, so its unused body is not needed as a prefetch.
@@ -250,10 +250,31 @@ export class AssetComponent implements OnInit, AfterViewInit {
     return this.isAudioOnly() && !!mimeType && !MIMETYPE_OVERLOADS.includes(mimeType) && !mimeType.startsWith('audio/');
   }
 
-  private async fetchMimeProbe(url: string): Promise<Response> {
+  private shouldUseRangeProbe(): boolean {
+    return this.isAudioOnly();
+  }
+
+  private async fetchMimeProbe(url: string, useRange = false): Promise<Response> {
+    let attempts = 0;
+    if (useRange) {
+      attempts = 1;
+      try {
+        const rangeResponse = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-0' } });
+        if (rangeResponse.ok) {
+          return rangeResponse;
+        }
+        void rangeResponse.body?.cancel().catch(() => undefined);
+      } catch {
+        // Fall through to a full probe when the range request is rejected.
+      }
+    }
+
     let response;
-    for (let i = 0; i < 3 && !response?.ok; i++) {
+    for (let i = attempts; i < 3 && !response?.ok; i++) {
       response = await fetch(url, { method: 'GET' });
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => undefined);
+      }
     }
     if (!response?.ok) {
       throw new Error('Failed to fetch asset');

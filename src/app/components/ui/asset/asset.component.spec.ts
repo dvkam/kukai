@@ -91,6 +91,92 @@ describe('3D collectible renderer', () => {
     expect(component.mimeType).toBe('audio/ogg');
   });
 
+  it('uses a one-byte range probe in the audio-only detector', async () => {
+    component.requires = ['audio'];
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': 'video/mp4' } }));
+
+    await component.determineMime({ uri: 'https://example.test/asset', mimeType: 'unknown' });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect((fetchSpy.calls.mostRecent().args[1]?.headers as any)?.Range).toBe('bytes=0-0');
+  });
+
+  it('does not use a range probe for normal rendering', async () => {
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': 'image/webp' } }));
+
+    await component.determineMime({ uri: 'https://example.test/asset', mimeType: 'unknown' });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect((fetchSpy.calls.mostRecent().args[1]?.headers as any)?.Range).toBeUndefined();
+  });
+
+  it('uses a range probe when metadata already indicates audio', async () => {
+    component.requires = ['audio'];
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': 'audio/mpeg' } }));
+
+    await component.determineMime({ uri: 'https://example.test/asset.audio', mimeType: ' AUDIO/WAV; charset=utf-8' });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect((fetchSpy.calls.mostRecent().args[1]?.headers as any)?.Range).toBe('bytes=0-0');
+  });
+
+  it('falls back to a full probe when a range probe is rejected', async () => {
+    component.requires = ['audio'];
+    const fetchSpy = spyOn(window, 'fetch').and.callFake((_input: any, init: any) => {
+      if (init?.headers?.Range) {
+        return Promise.reject(new TypeError('CORS preflight failed'));
+      }
+      return Promise.resolve(new Response('asset', { headers: { 'content-type': 'audio/mpeg' } }));
+    });
+
+    await component.determineMime({ uri: 'https://example.test/asset.audio', mimeType: 'unknown' });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect((fetchSpy.calls.argsFor(0)[1]?.headers as any)?.Range).toBe('bytes=0-0');
+    expect((fetchSpy.calls.argsFor(1)[1]?.headers as any)?.Range).toBeUndefined();
+    expect(component.mimeType).toBe('audio/mpeg');
+  });
+
+  it('falls back to a full probe when a range probe is not OK', async () => {
+    component.requires = ['audio'];
+    const fetchSpy = spyOn(window, 'fetch').and.callFake((_input: any, init: any) => {
+      if (init?.headers?.Range) {
+        return Promise.resolve(new Response('range error', { status: 416 }));
+      }
+      return Promise.resolve(new Response('asset', { headers: { 'content-type': 'audio/mpeg' } }));
+    });
+
+    await component.determineMime({ uri: 'https://example.test/asset.audio', mimeType: 'unknown' });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect((fetchSpy.calls.argsFor(0)[1]?.headers as any)?.Range).toBe('bytes=0-0');
+    expect((fetchSpy.calls.argsFor(1)[1]?.headers as any)?.Range).toBeUndefined();
+    expect(component.mimeType).toBe('audio/mpeg');
+  });
+
+  it('caps total retries when range and full probes fail', async () => {
+    component.requires = ['audio'];
+    const fetchSpy = spyOn(window, 'fetch').and.callFake(() => Promise.resolve(new Response('error', { status: 500 })));
+
+    await expectAsync(component.determineMime({ uri: 'https://example.test/asset', mimeType: 'unknown' })).toBeRejectedWithError('Failed to fetch asset');
+
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect((fetchSpy.calls.argsFor(0)[1]?.headers as any)?.Range).toBe('bytes=0-0');
+    expect((fetchSpy.calls.argsFor(1)[1]?.headers as any)?.Range).toBeUndefined();
+    expect((fetchSpy.calls.argsFor(2)[1]?.headers as any)?.Range).toBeUndefined();
+  });
+
+  it('does not cancel the body when an audio-only range probe finds audio', async () => {
+    component.requires = ['audio'];
+    const response = new Response('asset', { headers: { 'content-type': 'audio/mpeg' } });
+    const cancelSpy = spyOn(response.body, 'cancel').and.returnValue(Promise.resolve());
+    spyOn(window, 'fetch').and.resolveTo(response);
+
+    await component.determineMime({ uri: 'https://example.test/asset.audio', mimeType: 'unknown' });
+
+    expect(cancelSpy).not.toHaveBeenCalled();
+  });
+
   it('probes unknown metadata in the audio-only detector', async () => {
     component.requires = ['audio'];
     const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': 'image/webp' } }));
