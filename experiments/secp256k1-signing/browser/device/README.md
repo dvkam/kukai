@@ -4,7 +4,7 @@ The [first browser experiment](../README.md) ran all three participants one afte
 
 ## Result on one desktop computer, 27 December 2026
 
-AMD Ryzen 5 3600 with 12 logical processors, headless Chromium 156 on Linux (WSL 2). Ten key setups and thirty signatures, all successful. [All values](evidence/pc-2026-12-27.json) They were measured with commit `1eace155`. The timing code hasn't changed since.
+AMD Ryzen 5 3600 with 12 logical processors, headless Chromium 156 on Linux (WSL 2). Ten key setups and thirty signatures, all successful. [All values](evidence/pc-2026-12-27.json) They were measured with the code that was then committed as `1eace155`. Since then the library got the small change [described below](#safari-needed-a-change-in-the-library). One run with it fits these values: 84.8 seconds of own work for the key and 8.6 seconds per signature.
 
 **These numbers assume that another machine does the recovery participant's work in the setup.** If the user's device has to do it too, the work roughly doubles. We estimate 3 to 4.5 minutes instead of 2, not measured. Who does it is still open, see M2 in [issue #122](https://github.com/dvkam/kukai/issues/122).
 
@@ -33,9 +33,21 @@ AMD Ryzen 5 3600 with 12 logical processors, headless Chromium 156 on Linux (WSL
 
 The two other participants use [fixed prime numbers](partner-primes.test-only.json). They are public test values and must never protect a real key. The device's own numbers are new in every setup.
 
+## Safari needed a change in the library
+
+On 27 December 2026 the page stopped on an iPhone with `RangeError: Maximum call stack size exceeded`. Safari gives background workers a small stack. The library `fast-paillier` 0.4.0 calculates the Jacobi symbol with a function that calls itself for every step. Its comment says the compiler removes this recursion, but the WebAssembly build keeps it. With numbers of this size it goes more than a thousand calls deep.
+
+[A patch](../fast-paillier-0.4.0-jacobi-loop.patch) turns the recursion into a loop. The calculation stays the same. `build.sh` applies it to the locked version and stops if anything else in `Cargo.lock` would change. It is used only for the browser build.
+
+- **Before:** WebKit 26.5 on macOS stopped with the same message at the same step. [Failed run](https://github.com/dvkam/kukai/actions/runs/52096482348)
+- **After:** the CI job "secp256k1 device page in WebKit" creates a key and signs.
+- **Same results:** old and new code agreed on 190,000 inputs, among them 10,000 of the real size (3072 bits). For the 160,000 small ones, all with numbers below 400, an independent calculation agreed too.
+
+WebKit on macOS isn't an iPhone. A successful run on the iPhone is still missing.
+
 ## Not covered
 
-- Phones, weak laptops, Safari and Firefox. Nothing here says how fast they are.
+- Phones, weak laptops, Safari and Firefox. Nothing here says how fast they are. The WebKit job only checks that the page works.
 - The recovery participant's work on the user's device
 - A real network connection and separate programs. Milestone M2 adds them.
 - Preparing signatures in advance, which the first experiment measured
