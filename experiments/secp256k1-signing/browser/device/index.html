@@ -24,7 +24,8 @@
     <h1>How fast does this device create a key and sign?</h1>
     <p>
       The page measures only what this device has to compute itself. It uses temporary test keys and sends nothing
-      anywhere. Keep the screen on. Results stay on this page until you close it.
+      anywhere. It assumes that another machine does the work
+      of the recovery participant. Keep the screen on. Results stay on this page until you close it.
     </p>
     <form>
       <fieldset>
@@ -44,7 +45,7 @@
         <tbody></tbody>
       </table>
       <p>
-        "9 of 10" is the value that 9 of 10 runs stay under. "With delay" adds a calculated network delay of 50 ms per
+        "9 of 10" means that 9 of 10 runs took this long or less. "With delay" adds a calculated network delay of 50 ms per
         message, as if the other participants were as fast as this device.
       </p>
       <h2><label for="raw">All values</label></h2>
@@ -102,6 +103,8 @@
           status.textContent = `Stopped: ${error.message}`;
         } finally {
           fields.disabled = false;
+          // Disabling the form dropped the focus. Give it back unless the reader has moved on.
+          if (document.activeElement === document.body) event.submitter?.focus();
         }
       });
     </script>

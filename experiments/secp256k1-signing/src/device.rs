@@ -24,6 +24,10 @@ extern "C" {
   // Workers have no `window`, but every global scope has `performance`.
   #[wasm_bindgen(js_namespace = performance)]
   fn now() -> f64;
+
+  // Set by worker.js. Without it a panic only shows up as `unreachable`.
+  #[wasm_bindgen(js_namespace = self, js_name = reportPanic)]
+  fn report_panic(reason: &str);
 }
 
 thread_local! {
@@ -156,6 +160,12 @@ fn report(parties: &[Party]) -> String {
     "others_own_ms": parties[1..].iter().map(|party| party.own_ms).collect::<Vec<_>>(),
   })
   .to_string()
+}
+
+/// Tells the worker why a run stopped.
+#[wasm_bindgen]
+pub fn device_report_panics() {
+  std::panic::set_hook(Box::new(|panic| report_panic(&panic.to_string())));
 }
 
 /// Searches for one safe prime of the size that the library requires.

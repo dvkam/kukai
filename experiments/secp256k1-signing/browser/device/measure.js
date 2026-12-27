@@ -62,8 +62,9 @@ function summary(setups, signatures) {
   };
 }
 
+/** Returns what was measured. If a run fails, `error` says why and the finished runs are kept. */
 export async function measure({ setups, signatures, workers, onProgress = () => {} }) {
-  const partners = await (await fetch('./partner-primes.json')).json();
+  const partners = await (await fetch('./partner-primes.test-only.json')).json();
   const result = {
     started: new Date().toISOString(),
     user_agent: navigator.userAgent,
@@ -103,6 +104,9 @@ export async function measure({ setups, signatures, workers, onProgress = () => 
       result.signatures.push(JSON.parse((await call(worker, 'sign')).output));
     }
     update('Finished');
+  } catch (error) {
+    result.error = error.message;
+    update(`Stopped: ${error.message}`);
   } finally {
     worker.terminate();
     document.removeEventListener('visibilitychange', settle);
