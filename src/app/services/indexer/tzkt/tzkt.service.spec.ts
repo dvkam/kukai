@@ -1,5 +1,5 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { MetadataSource, TzktService } from './tzkt.service';
+import { MetadataSource, TOKEN_METADATA_JSON_FIELDS, TzktService } from './tzkt.service';
 import { storageMock, contractMetadataBigMapMock, tokenMetadataBigMapMock, contractIpfsMock, tokenIpfsMock, expectedResult } from './tzkt.mock';
 import { CONSTANTS } from '../../../../environments/environment';
 import { ImplicitAccount, WatchWallet } from '../../wallet/wallet';
@@ -7,6 +7,10 @@ import { SubjectService } from '../../subject/subject.service';
 
 function indexedResponse(body: any, level = 1000): Response {
   return Response.json(body, { headers: { 'Tzkt-Level': String(level) } });
+}
+
+function projectedMetadataRow(contract: string, tokenId: string, standard: string, metadata: any): any[] {
+  return [contract, tokenId, standard, ...TOKEN_METADATA_JSON_FIELDS.map((key) => metadata?.[key] ?? null)];
 }
 
 function accountRows(address: string, activeTokensCount = 1, tokenBalancesCount = 1, tokenTransfersCount = 0): any[] {
@@ -517,6 +521,35 @@ describe('TzktService', () => {
     expect(fetchResponse.calls.argsFor(0)[0]).toContain('select.values=contract.address%2CtokenId%2Cstandard%2Cmetadata');
   });
 
+  it('reconstructs projected metadata and snake_case aliases without null shadowing', async () => {
+    const contract = 'KT1TokenContract';
+    const formats = [{ uri: 'ipfs://artifact', mimeType: 'image/png', fileSize: '100' }];
+    const metadata = {
+      name: 'Snake token',
+      decimals: '0',
+      isTransferable: null,
+      is_transferable: false,
+      should_prefer_symbol: true,
+      formats
+    };
+    spyOn(window, 'fetch').and.resolveTo(Response.json([projectedMetadataRow(contract, '0', 'fa2', metadata)]));
+
+    service.loadPortfolioMetadata('tz1Account', [`${contract}:0`]);
+    const result = await service.getTokenMetadata(contract, '0', MetadataSource.TzktOnly);
+
+    expect(result).toEqual(
+      jasmine.objectContaining({
+        name: 'Snake token',
+        isTransferable: false,
+        shouldPreferSymbol: true,
+        formats,
+        tokenType: 'FA2'
+      })
+    );
+    expect((result as any).is_transferable).toBeUndefined();
+    expect((result as any).should_prefer_symbol).toBeUndefined();
+  });
+
   it('falls back to Taquito when TzKT metadata is incomplete', async () => {
     const contract = 'KT1TokenContract';
     const originalMainnet = CONSTANTS.MAINNET;
@@ -576,7 +609,7 @@ describe('TzktService', () => {
         Response.json(
           single
             ? [[contract, single, 'fa2', { name: `Fresh ${single}`, decimals: '0' }]]
-            : ids.map((_, i) => [contract, String(i), 'fa1.2', i === 3 ? null : { name: `Token ${i}`, decimals: '6' }])
+            : ids.map((_, i) => projectedMetadataRow(contract, String(i), 'fa1.2', i === 3 ? null : { name: `Token ${i}`, decimals: '6' }))
         )
       );
     });
@@ -585,6 +618,9 @@ describe('TzktService', () => {
     const found = await Promise.all(ids.map((_, i) => service.getTokenMetadata(contract, String(i), MetadataSource.TzktOnly)));
 
     expect(fetchResponse).toHaveBeenCalledTimes(1);
+    expect(fetchResponse.calls.argsFor(0)[0]).toContain('token.metadata.name');
+    expect(fetchResponse.calls.argsFor(0)[0]).toContain('token.metadata.is_transferable');
+    expect(fetchResponse.calls.argsFor(0)[0]).toContain('token.metadata.formats');
     expect(found[7]).toEqual(jasmine.objectContaining({ name: 'Token 7', decimals: '6', tokenType: 'FA1.2' }));
     expect(found[3]).toBeNull();
 

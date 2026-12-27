@@ -70,6 +70,20 @@ Changed-event measurements are workload-dependent. The implementation advances q
 - Ordinary delta queries intentionally omit `lastLevel.le`: if a row is rewritten in a block that lands between the account and balance responses, an upper bound would make that live row indistinguishable from a reorg deletion.
 - Full scans use keyset pagination when the account can exceed one page. Quiet finalized cursor advancement prevents the first mutation after a long idle period from becoming an unbounded historical scan.
 
+## TzKT portfolio metadata projection snapshot
+
+`measure_metadata_projection.py` compares the inherited wholesale `token.metadata` portfolio read with the candidate nested `select.values` projection. It validates every projected value against the corresponding wholesale row before reporting byte savings. Run it with:
+
+```bash
+python3 experiments/api-wire-bytes/measure_metadata_projection.py --output experiments/api-wire-bytes/metadata-projection-latest.json
+```
+
+The checked-in `metadata-projection-wire-bytes.json` live snapshot measured compressed response bodies on 2026-12-27. The candidate reduced the portfolio metadata response from 27,919 B to 22,828 B for the small account (18.23%), from 119,491 B to 87,060 B for the medium account (27.14%), and from 861,245 B to 615,575 B for the large account (28.52%). Nested selectors add 636 request-target bytes to one portfolio GET; including that sent-byte cost, reductions were 15.86%, 26.57% and 28.45%. The empty-account endpoint row has no token rows and therefore no response reduction; the application does not start this portfolio metadata read when there are no unknown token IDs.
+
+The projection keeps full `formats` entries because MIME lookup and model-format exceptions search the entire array, and TzKT does not document nested array-index selectors. It includes camelCase and observed snake_case aliases; nulls are omitted during row reconstruction so a null camelCase value cannot shadow a real snake_case value. Single-token `/tokens` lookups intentionally still select wholesale `metadata`: a twelve-token live sample measured 2,886 compressed response-body bytes saved by projection but 5,976 extra request-target bytes, a net 3,090-byte increase, because the long selector is not amortized across rows.
+
+These are endpoint snapshots, not total transport wire bytes: headers, TLS/TCP framing, browser cache behavior and unrelated traffic are excluded. Elapsed-time samples are sensitive to live indexer and network state.
+
 ## TzKT activity synchronization snapshot
 
 `measure_activity.py` compares the current `origin/production` full activity refresh (native operations, projected token transfers and projected duplicate transaction hash lookups after PR #95) with the cached incremental implementation. Run it with:
