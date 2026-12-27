@@ -1,0 +1,39 @@
+{
+  "measuredAt": "2026-12-27T12:05:20.503943+00:00",
+  "methodology": "Audited unique format-backed non-audio artifact URIs from the small, medium and large benchmark wallets through the same raw media URLs used by the hidden audio-only detector. Every non-image candidate plus an even sample of image candidates was checked. The negative prediction is correct whenever the raw response is not audio/*. unknown, image/gif, ambiguous application container, audio and model metadata are excluded because the implementation still probes or already trusts those paths. Only headers are consumed.",
+  "accounts": [
+    {
+      "label": "small",
+      "address": "tz2UGCaWcno2p8KnneQEuaVYQwynPGu4kDSu"
+    },
+    {
+      "label": "medium",
+      "address": "tz1N9VWmcoARa9uzDdKqGx62r7gwujhNsgB3"
+    },
+    {
+      "label": "large",
+      "address": "tz1ZQNJ2jb7WcoYjFaSsboAC6YUs1T577A95"
+    }
+  ],
+  "candidateCount": 541,
+  "sampleCount": 175,
+  "nonImageSampleCount": 95,
+  "imageSampleCount": 80,
+  "summary": {
+    "correctNonAudio": 174,
+    "actualAudioMismatches": 0,
+    "errors": 1,
+    "comparable": 174,
+    "correctPct": 100.0
+  },
+  "actualAudioMismatches": [],
+  "errors": [
+    {
+      "token": "KT1MxDwChiDwd6WBVs24g1NjERUoK622ZEFp:16111",
+      "metadataMimeType": "image/png",
+      "status": null,
+      "error": "TimeoutError",
+      "uri": "ipfs://QmYHCDxFANb1upmU4QR4budmAJyXPZJKuLxAJQSQtpANAY"
+    }
+  ]
+}

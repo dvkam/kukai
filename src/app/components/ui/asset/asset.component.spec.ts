@@ -31,4 +31,114 @@ describe('3D collectible renderer', () => {
     expect('cameraControls' in viewer).toBeTrue();
     expect('ar' in viewer).toBeTrue();
   });
+
+  it('uses non-audio image metadata to skip an audio-only probe', async () => {
+    component.requires = ['audio'];
+    const fetchSpy = spyOn(window, 'fetch');
+
+    await component.determineMime({ uri: 'https://example.test/asset.webp', mimeType: 'image/jpeg' });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(component.mimeType).toBe('image/jpeg');
+  });
+
+  it('uses non-audio video metadata to skip an audio-only probe', async () => {
+    component.requires = ['audio'];
+    const fetchSpy = spyOn(window, 'fetch');
+
+    await component.determineMime({ uri: 'https://example.test/asset.mp4', mimeType: 'video/mp4' });
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(component.mimeType).toBe('video/mp4');
+  });
+
+  it('does not use image metadata to skip the probe for normal rendering', async () => {
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': 'image/webp' } }));
+
+    await component.determineMime({ uri: 'https://example.test/asset.webp', mimeType: 'image/jpeg' });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(component.mimeType).toBe('image/webp');
+  });
+
+  it('probes gif metadata in the audio-only detector', async () => {
+    component.requires = ['audio'];
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': 'image/webp' } }));
+
+    await component.determineMime({ uri: 'https://example.test/asset.gif', mimeType: 'image/gif' });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(component.mimeType).toBe('image/webp');
+  });
+
+  it('probes audio metadata in the audio-only detector because the exact type is needed', async () => {
+    component.requires = ['audio'];
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': 'audio/mpeg' } }));
+
+    await component.determineMime({ uri: 'https://example.test/asset.audio', mimeType: 'audio/wav' });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(component.mimeType).toBe('audio/mpeg');
+  });
+
+  it('probes ambiguous application container metadata in the audio-only detector', async () => {
+    component.requires = ['audio'];
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': 'audio/ogg' } }));
+
+    await component.determineMime({ uri: 'https://example.test/asset', mimeType: 'application/x-ogg' });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(component.mimeType).toBe('audio/ogg');
+  });
+
+  it('probes unknown metadata in the audio-only detector', async () => {
+    component.requires = ['audio'];
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': 'image/webp' } }));
+
+    await component.determineMime({ uri: 'https://example.test/asset', mimeType: 'unknown' });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(component.mimeType).toBe('image/webp');
+  });
+
+  it('cancels the unused body when an audio-only probe finds non-audio media', async () => {
+    component.requires = ['audio'];
+    const response = new Response('asset', { headers: { 'content-type': 'video/mp4' } });
+    const cancelSpy = spyOn(response.body, 'cancel').and.returnValue(Promise.resolve());
+    spyOn(window, 'fetch').and.resolveTo(response);
+
+    await component.determineMime({ uri: 'https://example.test/asset.mp4', mimeType: 'unknown' });
+
+    expect(cancelSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not cancel the response body when the probed media will render', async () => {
+    const response = new Response('asset', { headers: { 'content-type': 'image/webp' } });
+    const cancelSpy = spyOn(response.body, 'cancel').and.returnValue(Promise.resolve());
+    spyOn(window, 'fetch').and.resolveTo(response);
+
+    await component.determineMime({ uri: 'https://example.test/asset.webp', mimeType: '' });
+
+    expect(cancelSpy).not.toHaveBeenCalled();
+  });
+
+  it('normalizes parameterized and mixed-case probe MIME types', async () => {
+    spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': ' Image/WEBP; charset=utf-8' } }));
+
+    await component.determineMime({ uri: 'https://example.test/asset.webp', mimeType: '' });
+
+    expect(component.mimeType).toBe('image/webp');
+  });
+
+  it('retries failed MIME probes before throwing', async () => {
+    let attempts = 0;
+    spyOn(window, 'fetch').and.callFake(() => {
+      attempts++;
+      return Promise.resolve(new Response(null, { status: 500 }));
+    });
+
+    await expectAsync(component.determineMime({ uri: 'https://example.test/asset.webp', mimeType: '' })).toBeRejectedWithError('Failed to fetch asset');
+
+    expect(attempts).toBe(3);
+  });
 });

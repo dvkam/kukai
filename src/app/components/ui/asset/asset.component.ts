@@ -20,7 +20,7 @@ enum Size {
   'raw' = 'raw'
 }
 
-const MIMETYPE_OVERLOADS = ['unknown', 'image/gif'];
+const MIMETYPE_OVERLOADS = ['unknown', 'image/gif', 'application/octet-stream', 'application/ogg', 'application/x-ogg'];
 
 const URL_OVERRIDE_LIST = {
   'https://data.mantodev.com/media/medium/ipfs/QmeixniZcQoDBe9gyNFhk87xyzdFyrK7ngk9whi4nL7FH2':
@@ -218,21 +218,47 @@ export class AssetComponent implements OnInit, AfterViewInit {
       this.mimeType = 'image/*';
       return (this.preSrc = url);
     }
-    // Ignore MIME type provided in metadata for now. Way too unreliable. Exception for nfts in 3d wl. (media proxy don't return the correct mime type)
-    if (typeof asset !== 'string' && !asset?.mimeType?.startsWith('model/')) {
-      let response;
-      for (let i = 0; i < 3 && !response?.ok; i++) {
-        response = await fetch(url, { method: 'GET' });
+    const metadataMimeType = this.normalizeMimeType(typeof asset === 'string' ? undefined : asset?.mimeType);
+    // The audio-only detector does not render non-audio media, so format-backed non-audio metadata makes its probe unnecessary.
+    if (typeof asset !== 'string' && !metadataMimeType?.startsWith('model/')) {
+      if (this.canSkipAudioOnlyProbe(metadataMimeType)) {
+        this.mimeType = metadataMimeType;
+        return;
       }
-      if (!response?.ok) {
-        throw new Error('Failed to fetch asset');
+      const response = await this.fetchMimeProbe(url);
+      this.mimeType = this.normalizeMimeType(response.headers.get('content-type'));
+      if (this.isAudioOnly() && !this.mimeType?.startsWith('audio/')) {
+        // Non-audio media is never rendered by this detector, so its unused body is not needed as a prefetch.
+        void response.body?.cancel().catch(() => undefined);
       }
-      this.mimeType = response.headers.get('content-type');
     } else if (typeof asset === 'string') {
       this.mimeType = 'image/*';
     } else {
-      this.mimeType = asset.mimeType;
+      this.mimeType = metadataMimeType;
     }
+  }
+
+  private normalizeMimeType(mimeType: string | null | undefined): string | undefined {
+    return mimeType?.split(';')[0].trim().toLowerCase() || undefined;
+  }
+
+  private isAudioOnly(): boolean {
+    return this.requires.length === 1 && this.requires[0] === 'audio';
+  }
+
+  private canSkipAudioOnlyProbe(mimeType: string | undefined): boolean {
+    return this.isAudioOnly() && !!mimeType && !MIMETYPE_OVERLOADS.includes(mimeType) && !mimeType.startsWith('audio/');
+  }
+
+  private async fetchMimeProbe(url: string): Promise<Response> {
+    let response;
+    for (let i = 0; i < 3 && !response?.ok; i++) {
+      response = await fetch(url, { method: 'GET' });
+    }
+    if (!response?.ok) {
+      throw new Error('Failed to fetch asset');
+    }
+    return response;
   }
 
   setSrc(asset): void {
