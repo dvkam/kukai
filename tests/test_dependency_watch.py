@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import unittest
+from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -35,7 +36,7 @@ class DependencyWatchTests(unittest.TestCase):
         'package': {'name': 'failure', 'version': '0.1.8'},
         'groups': [{'ids': ['RUSTSEC-2019-0036'], 'max_severity': '9.8'}],
       }]}]}
-      return subprocess.CompletedProcess(args, 1, stdout=json.dumps(data))
+      return subprocess.CompletedProcess(args, 1, stdout=json.dumps(data), stderr='')
 
     lock = Path('experiments/library-build-check/locks/cggmp24.lock')
     with patch('subprocess.run', side_effect=fake_scan):
@@ -44,9 +45,31 @@ class DependencyWatchTests(unittest.TestCase):
 
   def test_missing_result_or_failed_scan_is_not_clean(self):
     for code, error in ((0, ValueError), (127, subprocess.CalledProcessError)):
-      result = subprocess.CompletedProcess([], code, stdout='{"results":[]}')
+      result = subprocess.CompletedProcess([], code, stdout='{"results":[]}', stderr='')
       with patch('subprocess.run', return_value=result), self.assertRaises(error):
         watch.scan(Path('scanner'), [Path('package-lock.json')])
+
+  def test_failed_indirect_lookup_is_not_clean_when_there_are_findings(self):
+    # OSV-Scanner 2.8.1 without deps.dev: the error is on stderr, the findings win the exit code.
+    def fake_scan(args, **kwargs):
+      data = {'results': [{'source': {'path': args[-1], 'type': 'lockfile'}, 'packages': [{
+        'package': {'name': 'a', 'version': '1'}, 'groups': [{'ids': ['X-1']}]}]}]}
+      error = 'Error running transitivedependency/requirements enricher: failed resolution'
+      return subprocess.CompletedProcess(args, 1, stdout=json.dumps(data), stderr=error)
+
+    with patch('subprocess.run', side_effect=fake_scan), self.assertRaisesRegex(ValueError, 'step failed'):
+      watch.scan(Path('scanner'), [Path('requirements-ci.txt')])
+
+  def test_own_lock_file_comes_first(self):
+    def fake_scan(args, **kwargs):
+      paths = [value for flag, value in pairwise(args) if flag == '-L']
+      item = {'package': {'name': 'a', 'version': '1'}, 'groups': [{'ids': ['X-1']}]}
+      data = {'results': [{'source': {'path': path, 'type': 'lockfile'}, 'packages': [item]} for path in paths]}
+      return subprocess.CompletedProcess(args, 1, stdout=json.dumps(data), stderr='')
+
+    files = [Path('experiments/react-toolchain/pnpm-lock.yaml'), Path('package-lock.json')]
+    with patch('subprocess.run', side_effect=fake_scan):
+      self.assertTrue(watch.scan(Path('scanner'), files)[0].startswith('package-lock.json'))
 
   def test_reads_all_pages_and_reports_even_without_osv_matches(self):
     entry = {'ghsa_id': 'GHSA-4rfx-jcfc-7v4p', 'severity': 'critical',
@@ -81,3 +104,55 @@ class DependencyWatchTests(unittest.TestCase):
     payload = json.loads(write.call_args.kwargs['input'])
     self.assertEqual(payload['state'], 'open')
     self.assertIn('Added or changed (1, first 10)', payload['body'])
+
+  def run_publish(self, before, after, state, has_findings=True):
+    """Publish `after` on top of an issue that shows `before`; return the writes as (method, path, payload)."""
+    with (patch.dict(os.environ, GITHUB_REPOSITORY='org/repo', GITHUB_RUN_ID='123'),
+          patch('subprocess.run') as write, patch.object(watch, 'github_list', return_value=[]) as issues):
+      watch.publish(before, True)
+      body = json.loads(write.call_args.kwargs['input'])['body']
+      issues.return_value = [{'user': {'login': 'github-actions[bot]'}, 'body': body, 'number': 7, 'state': state}]
+      write.reset_mock()
+      watch.publish(after, has_findings)
+      self.assertIn('state=all', issues.call_args.args[0])  # Otherwise a closed issue gets a duplicate.
+      for call in write.call_args_list:
+        self.assertTrue(call.kwargs['check'])
+      return [(call.args[0][3], call.args[0][4], json.loads(call.kwargs['input'])) for call in write.call_args_list]
+
+  def test_new_result_is_a_comment_before_the_edit(self):
+    for state in ('open', 'closed'):
+      comment, edit = self.run_publish(watch.report(['old'], []), watch.report(['old', 'new'], []), state)
+      self.assertEqual(comment[:2], ('POST', 'repos/org/repo/issues/7/comments'))
+      self.assertIn('    new', comment[2]['body'])
+      self.assertNotIn('    old', comment[2]['body'])
+      self.assertEqual((edit[0], edit[2]['state']), ('PATCH', 'open'))
+
+  def test_removed_result_is_listed_without_comment_or_reopening(self):
+    for state in ('open', 'closed'):
+      writes = self.run_publish(watch.report(['old', 'gone'], []), watch.report(['old'], []), state)
+      self.assertEqual([write[0] for write in writes], ['PATCH'])
+      self.assertEqual(writes[0][2]['state'], state)
+      self.assertIn('### Removed or changed (1, first 10)\n\n    gone', writes[0][2]['body'])
+
+  def test_empty_report_closes_the_issue(self):
+    writes = self.run_publish(watch.report(['old'], []), watch.report([], []), 'open', has_findings=False)
+    self.assertEqual([(write[0], write[2]['state']) for write in writes], [('PATCH', 'closed')])
+
+  def test_result_that_returns_is_new_again(self):
+    # The body of the second run still names 'gone' under "Removed"; that must not hide its return.
+    with (patch.dict(os.environ, GITHUB_REPOSITORY='org/repo', GITHUB_RUN_ID='123'),
+          patch('subprocess.run') as write, patch.object(watch, 'github_list', return_value=[]) as issues):
+      for lines in (['old', 'gone'], ['old'], ['old', 'gone']):
+        write.reset_mock()
+        watch.publish(watch.report(lines, []), True)
+        body = json.loads(write.call_args.kwargs['input'])['body']
+        issues.return_value = [{'user': {'login': 'github-actions[bot]'}, 'body': body, 'number': 7, 'state': 'open'}]
+    self.assertEqual([call.args[0][3] for call in write.call_args_list], ['POST', 'PATCH'])
+
+  def test_main_publishes_only_when_asked(self):
+    for argv, times in (([], 0), (['--publish'], 1)):
+      with (patch('sys.argv', ['dependency_watch.py', *argv]), patch.dict(os.environ, GITHUB_STEP_SUMMARY=''),
+            patch.object(watch, 'scanner'), patch.object(watch, 'scan', return_value=['old']),
+            patch.object(watch, 'upstream', return_value=[]), patch.object(watch, 'publish') as publish):
+        watch.main()
+      self.assertEqual(publish.call_count, times)

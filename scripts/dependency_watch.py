@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -16,6 +17,7 @@ LOCKS = (':(glob)**/package-lock.json', ':(glob)**/pnpm-lock.yaml', ':(glob)**/C
 SIGNING_REPOS = (
   'LFDT-Lockness/cggmp21', 'ZcashFoundation/frost', 'supranational/blst',
   'RustCrypto/elliptic-curves', 'dalek-cryptography/curve25519-dalek', 'poanetwork/threshold_crypto',
+  'RustCrypto/signatures', 'LFDT-Lockness/generic-ec', 'LFDT-Lockness/fast-paillier',
 )
 MARKER = '<!-- kukai-dependency-watch -->'
 
@@ -50,9 +52,13 @@ def scan(binary: Path, files: list[Path]) -> list[str]:
       raise ValueError('No dependency files found')
     env = os.environ.copy()
     env.pop('GH_TOKEN', None)
-    result = subprocess.run(args, cwd=tmp, env=env, stdout=subprocess.PIPE, text=True, check=False)
+    result = subprocess.run(args, cwd=tmp, env=env, capture_output=True, text=True, check=False)
+    print(result.stderr, end='', file=sys.stderr)
     if result.returncode not in (0, 1):  # 1 means vulnerabilities, not a scanner failure.
       result.check_returncode()
+    # A failed step, such as resolving indirect packages, also exits with 1 if there are findings.
+    if 'Error running' in result.stderr:
+      raise ValueError('Incomplete OSV report; a scanner step failed, see its output above')
 
   checked = set()
   findings = set()
@@ -70,7 +76,8 @@ def scan(binary: Path, files: list[Path]) -> list[str]:
   missing = set(files) - checked
   if missing or (result.returncode == 1 and not findings):
     raise ValueError(f'Incomplete OSV report; missing inputs: {missing}')
-  return sorted(findings)
+  # The wallet's own files come first, so that a shortened report keeps them.
+  return sorted(findings, key=lambda line: ('/' in line.split('  ', 1)[0], line))
 
 
 def github_list(path: str) -> list[dict]:
@@ -101,6 +108,19 @@ def report(findings: list[str], advisories: list[str]) -> str:
   ])
 
 
+def report_lines(text: str) -> list[str]:
+  return [line for line in text.splitlines() if line.startswith(('- ', '    '))]
+
+
+def changes(title: str, lines: list[str]) -> str:
+  return f'### {title} ({len(lines)}, first 10)\n\n' + '\n'.join(lines[:10]) + '\n\n' if lines else ''
+
+
+def write_issue(method: str, endpoint: str, payload: dict[str, str]) -> None:
+  subprocess.run(['gh', 'api', '--method', method, endpoint, '--input', '-', '--jq', '.html_url'],
+                 input=json.dumps(payload), text=True, check=True)
+
+
 def publish(content: str, has_findings: bool) -> None:
   endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/issues"
   issues = github_list(f'{endpoint}?creator=github-actions%5Bbot%5D&state=all&per_page=100')
@@ -115,24 +135,30 @@ def publish(content: str, has_findings: bool) -> None:
 
   run = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
   body = f'{fingerprint}\n[Scan and complete results]({run}) · R-13 (#123). Keep triage in comments.\n\n'
+  added = []
   if existing:
-    old = set(existing['body'].splitlines())
-    added = [line for line in content.splitlines() if line.startswith(('- ', '    ')) and line not in old]
-    if added:
-      body += f"### Added or changed ({len(added)}, first 10)\n\n" + '\n'.join(added[:10]) + '\n\n'
+    # The body starts with the changes of the previous run. Compare with its full report only.
+    old = report_lines('### Upstream' + existing['body'].partition('### Upstream')[2])
+    new = report_lines(content)
+    added = [line for line in new if line not in old]
+    body += changes('Added or changed', added)
+    body += changes('Removed or changed', [line for line in old if line not in new])
   body += content
   if len(body) > 64000:
     body = body[:64000].rsplit('\n', 1)[0] + '\n\nTruncated; see complete results above.'
-  payload = {'body': body}
-  if existing:
-    endpoint += f"/{existing['number']}"
-    method = 'PATCH'
-    payload['state'] = 'open' if has_findings else 'closed'
-  else:
-    method = 'POST'
-    payload['title'] = 'Dependency watch: review lockfile and signing-library advisories'
-  subprocess.run(['gh', 'api', '--method', method, endpoint, '--input', '-', '--jq', '.html_url'],
-                 input=json.dumps(payload), text=True, check=True)
+  if not existing:
+    title = 'Dependency watch: review lockfile and signing-library advisories'
+    write_issue('POST', endpoint, {'title': title, 'body': body})
+    return
+
+  endpoint += f"/{existing['number']}"
+  if added:
+    # GitHub sends no notification for an edited body. Comment first: if the edit below fails,
+    # the next run repeats the notice instead of losing it.
+    write_issue('POST', f'{endpoint}/comments',
+                {'body': changes('Added or changed', added) + f'[Complete results]({run})'})
+  is_open = has_findings and (bool(added) or existing['state'] == 'open')
+  write_issue('PATCH', endpoint, {'body': body, 'state': 'open' if is_open else 'closed'})
 
 
 def main() -> None:
