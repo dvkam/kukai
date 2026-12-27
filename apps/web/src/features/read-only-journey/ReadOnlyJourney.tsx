@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { formatNetworkLabel, validatePublicAddress } from '../../domain/address';
 import {
   DEFAULT_SYNTHETIC_ACCOUNT,
+  EMPTY_SYNTHETIC_ACCOUNT,
   SYNTHETIC_ACCOUNTS,
   lookupSyntheticAccount,
   type SyntheticAccountRecord
@@ -104,6 +105,10 @@ export function ReadOnlyJourney({
                 onClick={() => {
                   if (item.id === 'ready' && account.transactions.length === 0) {
                     handleOpenDefaultSample();
+                    return;
+                  }
+                  if (item.id === 'empty' && account.transactions.length > 0) {
+                    openValidatedAddress(EMPTY_SYNTHETIC_ACCOUNT.address);
                     return;
                   }
                   setViewState(item.id);
