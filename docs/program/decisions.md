@@ -12,6 +12,8 @@ The external-review verdicts in appendix R record review history. Only amendment
 
 [POC-001](poc-scope.md) records the owner's subsequent direction to continue as an unfunded solo PoC, with `dvkam` as the only human reviewer. Production dependencies remain deferred. The baseline decisions above are preserved.
 
+On 27 December 2026 the owner accepted [POC-002](poc-scope.md#finish-line-and-order-of-work): the finish line and order of work for the PoC, and the rule that the inherited Angular wallet only gets security and loss-of-funds fixes. The proposed time limits were not accepted. They need real-world testing and clarification first.
+
 The [P2-05 candidate screen](../../experiments/tz4-screen/README.md) and the [P3-04 experiment](../../experiments/tz4-screen/tz4-admission.md) recommended deferring owned tz4 accounts. On 26 December 2026 the owner decided against that: owned tz4 accounts are not deferred. This does not admit them, and DEC-019 is unchanged. They still need to pass DEC-027. Q-28 stays open until issue #16 selects a library and scheme that create the key shares without a trusted dealer and can produce the proof of possession for a tz4 reveal.
 
 ## Proposals awaiting decisions
