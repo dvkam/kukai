@@ -26,4 +26,4 @@ For local development, run `pnpm dev`. After editing any `.module.css` file, run
 ## Supply-chain and profiling notes
 
 - `pnpm-workspace.yaml` enforces `autoDedupe`, `dedupePeers`, `strictPeerDependencies`, `minimumReleaseAge: 1440` with `minimumReleaseAgeStrict`, `trustPolicy: no-downgrade` (with a pinned single-package exclusion for `tsrs@7.1.0-beta.tsrs5`, matching PR #91), `blockExoticSubdeps`, `strictDepBuilds` with `allowBuilds: {}`, `engineStrict`, and `lockfile.includeResolutionSettings`.
-- `pnpm run build:profile` builds with `react-dom/profiling` and enables React `Profiler` measurements (`performance.getEntriesByName('Read-only journey render')`). Regular production builds omit the profiler wrapper.
+- `pnpm run build:profile` runs `vite build --mode profile` with `react-dom/profiling`, enabling React `Profiler` measurements in both `window.__PERF__` and `performance.getEntriesByName('Read-only journey render')`. Regular production builds omit the profiler wrapper and `window.__PERF__`.

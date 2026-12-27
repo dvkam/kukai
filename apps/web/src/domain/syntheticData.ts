@@ -133,18 +133,18 @@ export const SYNTHETIC_ACCOUNTS: readonly SyntheticAccountRecord[] = [
       {
         id: 'tx-eth-02',
         hash: '0x3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b',
-        network: 'base',
+        network: 'ethereum',
         direction: 'sent',
         kindLabel: 'Sent',
         amount: '-0.0800',
         symbol: 'ETH',
-        fee: '0.00002 ETH',
+        fee: '0.00028 ETH',
         timestampUtc: '2026-12-25 14:27 UTC',
         status: 'confirmed',
         from: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
         to: '0x90F8bf6A479f320ead074411a4B0e7944Ea8c9C1',
-        blockNumber: 24_811_504,
-        summary: 'Synthetic outgoing ETH transfer on Base.'
+        blockNumber: 21_484_305,
+        summary: 'Synthetic outgoing ETH transfer.'
       }
     ]
   },

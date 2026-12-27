@@ -4,6 +4,27 @@ import { ReadOnlyJourney } from './features/read-only-journey/ReadOnlyJourney';
 import './styles/tokens.css';
 import './styles/base.css';
 
+type PerfRenderEntry = Readonly<{
+  id: string;
+  phase: 'mount' | 'update' | 'nested-update';
+  actualDuration: number;
+  baseDuration: number;
+  startTime: number;
+  commitTime: number;
+}>;
+
+declare global {
+  interface Window {
+    __PERF__?: PerfRenderEntry[];
+  }
+}
+
+const isProfileMode = import.meta.env.MODE === 'profile';
+
+if (isProfileMode) {
+  window.__PERF__ ??= [];
+}
+
 const recordRender: ProfilerOnRenderCallback = (
   id,
   phase,
@@ -12,6 +33,14 @@ const recordRender: ProfilerOnRenderCallback = (
   startTime,
   commitTime
 ) => {
+  window.__PERF__?.push({
+    id,
+    phase,
+    actualDuration,
+    baseDuration,
+    startTime,
+    commitTime
+  });
   performance.measure(id, {
     start: startTime,
     end: commitTime,
@@ -27,7 +56,7 @@ if (!root) {
 const app = <ReadOnlyJourney />;
 createRoot(root).render(
   <StrictMode>
-    {import.meta.env.MODE === 'profiling' ? (
+    {isProfileMode ? (
       <Profiler id="Read-only journey render" onRender={recordRender}>
         {app}
       </Profiler>

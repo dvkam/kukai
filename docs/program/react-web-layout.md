@@ -16,7 +16,8 @@ apps/web/
   vite.config.ts               Native React Compiler + profiling build mode
   oxlint.config.ts             Rust tsrs type-aware rules, native React, jsx-a11y, vitest
   oxfmt.config.ts              Pinned Oxfmt config
-  check-css-declarations.ts    Rejects orphan .module.d.css.ts files
+  check-css-declarations.ts    Rejects orphan .d.css.ts files
+  check-lint-exceptions.ts     Enforces accepted ADR justification on guarded suppressions
   src/
     main.tsx                   StrictMode + profiling-mode Profiler entry
     styles/
@@ -59,9 +60,9 @@ apps/web/
 ## Pinned toolchain, styling, and profiling
 
 - **Toolchain pins:** Node 26.13.1 in CI (`>=26.13.0 <27.0.0`), pnpm 12.23.0, React 19.3.1, Vite 8.3.8 with `@vitejs/plugin-react` 6.3.0 and `oxc-transform-react` 0.156.0 (native React Compiler), TypeScript 7.0.2, Oxlint 1.95.0 with Rust `tsrs` (`7.1.0-beta.tsrs5`), Oxfmt 0.80.0, Vitest 5.1.1, and `typed-css-modules` 0.9.1.
-- **Guarded rules:** Oxlint enables all 62 type-aware rules, native React and React Compiler rules, `jsx-a11y`, `vitest`, `typescript/no-explicit-any`, and restricts `useEffect`, `useLayoutEffect`, and `useInsertionEffect` imports from `react` (per Appendix W).
+- **Guarded rules:** Oxlint enables all 62 type-aware rules, native React and React Compiler rules, `jsx-a11y`, `vitest`, `typescript/no-explicit-any`, and restricts `useEffect`, `useLayoutEffect`, and `useInsertionEffect` both as imports (`no-restricted-imports`) and member calls (`no-restricted-properties`); `check-lint-exceptions.ts` enforces `-- ADR-NNNN: reason` pointing at an accepted ADR on any suppression of a guarded rule (per Appendix W).
 - **Styling and browsers:** CSS Modules for component styles with shared design tokens imported as CSS custom properties (`src/styles/tokens.css`). CI verifies CSS declaration freshness (`check-css-declarations.ts`, `tcm --listDifferent`, `tsc --noEmit`). TypeScript 7.1 Content Mappers will be revisited after stable release with editor, bundler, and lint parity. Browser target is Baseline 2025 (Chrome and Edge 140, Firefox 140 ESR, Safari and iOS 18.4) with no global polyfills.
-- **Profiling:** `pnpm run build:profile` builds with `react-dom/profiling` and wraps the app in React `Profiler` to record render durations via `performance.measure`. Regular production builds omit the profiler wrapper. Pair profiling runs with uninstrumented browser journey measurements at p50, p90, p95, and p99 when latency measurements run.
+- **Profiling:** `pnpm run build:profile` runs `vite build --mode profile` with `react-dom/profiling` and wraps the app in React `Profiler`, recording render durations in both `window.__PERF__` and `performance.measure`. Regular production builds omit the profiler wrapper and `window.__PERF__`. Pair profiling runs with uninstrumented browser journey measurements at p50, p90, p95, and p99 when latency measurements run.
 
 ## Rejected alternatives and remaining assumptions
 

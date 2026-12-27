@@ -5,9 +5,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "build:profile": "vite build --mode profiling",
-    "preview:profile": "vite preview --mode profiling",
-    "lint": "oxlint --deny-warnings",
+    "build:profile": "vite build --mode profile",
+    "preview:profile": "vite preview --mode profile",
+    "lint": "node check-lint-exceptions.ts && oxlint --deny-warnings",
     "format:check": "oxfmt --check",
     "format:write": "oxfmt --write",
     "styles:types": "tcm src --pattern \"**/*.module.css\" --allowArbitraryExtensions",

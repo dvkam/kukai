@@ -20,6 +20,21 @@ export default defineConfig({
         ]
       }
     ],
+    'no-restricted-properties': [
+      'error',
+      {
+        property: 'useEffect',
+        message: 'Effect hooks are disallowed in apps/web without an accepted ADR (Appendix W).'
+      },
+      {
+        property: 'useLayoutEffect',
+        message: 'Effect hooks are disallowed in apps/web without an accepted ADR (Appendix W).'
+      },
+      {
+        property: 'useInsertionEffect',
+        message: 'Effect hooks are disallowed in apps/web without an accepted ADR (Appendix W).'
+      }
+    ],
 
     // The correctness category enables most React Compiler checks.
     'react/capitalized-calls': 'error',

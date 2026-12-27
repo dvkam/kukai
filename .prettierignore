@@ -23,3 +23,6 @@ types/
 
 # recorded evidence stays exactly as it was measured
 /experiments/**/evidence/
+
+# apps/web uses Oxfmt, not root Prettier
+/apps/web/
