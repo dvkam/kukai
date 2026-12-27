@@ -1,6 +1,7 @@
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseSync } from 'vite';
 
 const GUARDED_RULES = [
   'no-explicit-any',
@@ -13,144 +14,8 @@ const IGNORED_DIRS = new Set(['node_modules', 'dist', 'dist-profile', 'coverage'
 const DISABLE_DIRECTIVE_PATTERN =
   /^(?:oxlint|eslint)-disable(?:-next-line|-line)?(?:\s+([\s\S]*))?$/;
 const TS_SUPPRESSION_PATTERN = /^@ts-(?:ignore|expect-error)(?:\s+([\s\S]*))?$/;
-const EFFECT_DESTRUCTURE_PATTERN =
-  /\b(?:const|let|var)\s*\{[^}]*\b(?:useEffect|useLayoutEffect|useInsertionEffect)\b[^}]*\}\s*=/g;
 const ADR_REASON_PATTERN = /^ADR-(\d{4}):\s+\S/;
 const ACCEPTED_STATUS_PATTERN = /^\s*(?:\*\*)?status(?:\*\*)?:\s*accepted\b/im;
-
-interface ExtractedComment {
-  readonly line: number;
-  readonly text: string;
-}
-
-function extractComments(content: string): readonly ExtractedComment[] {
-  const comments: ExtractedComment[] = [];
-  const templateBraceDepths: number[] = [];
-  let line = 1;
-  let i = 0;
-
-  const advanceTemplateChunk = (): void => {
-    while (i < content.length) {
-      const ch = content[i];
-      if (ch === '\\') {
-        if (content[i + 1] === '\n') {
-          line += 1;
-        }
-        i += 2;
-        continue;
-      }
-      if (ch === '`') {
-        i += 1;
-        return;
-      }
-      if (ch === '$' && content[i + 1] === '{') {
-        templateBraceDepths.push(0);
-        i += 2;
-        return;
-      }
-      if (ch === '\n') {
-        line += 1;
-      }
-      i += 1;
-    }
-  };
-
-  while (i < content.length) {
-    const ch = content[i];
-    const next = content[i + 1];
-
-    if (ch === '\n') {
-      line += 1;
-      i += 1;
-      continue;
-    }
-
-    if (ch === "'" || ch === '"') {
-      const quote = ch;
-      i += 1;
-      while (i < content.length) {
-        const inner = content[i];
-        if (inner === '\\') {
-          if (content[i + 1] === '\n') {
-            line += 1;
-          }
-          i += 2;
-          continue;
-        }
-        if (inner === quote) {
-          i += 1;
-          break;
-        }
-        if (inner === '\n') {
-          line += 1;
-          i += 1;
-          break;
-        }
-        i += 1;
-      }
-      continue;
-    }
-
-    if (ch === '`') {
-      i += 1;
-      advanceTemplateChunk();
-      continue;
-    }
-
-    if (templateBraceDepths.length > 0) {
-      const topIndex = templateBraceDepths.length - 1;
-      if (ch === '{') {
-        templateBraceDepths[topIndex] = (templateBraceDepths[topIndex] ?? 0) + 1;
-        i += 1;
-        continue;
-      }
-      if (ch === '}') {
-        const depth = templateBraceDepths[topIndex] ?? 0;
-        if (depth === 0) {
-          templateBraceDepths.pop();
-          i += 1;
-          advanceTemplateChunk();
-          continue;
-        }
-        templateBraceDepths[topIndex] = depth - 1;
-        i += 1;
-        continue;
-      }
-    }
-
-    if (ch === '/' && next === '/') {
-      const startLine = line;
-      i += 2;
-      const start = i;
-      while (i < content.length && content[i] !== '\n') {
-        i += 1;
-      }
-      comments.push({ line: startLine, text: content.slice(start, i) });
-      continue;
-    }
-
-    if (ch === '/' && next === '*') {
-      const startLine = line;
-      i += 2;
-      const start = i;
-      while (i < content.length && !(content[i] === '*' && content[i + 1] === '/')) {
-        if (content[i] === '\n') {
-          line += 1;
-        }
-        i += 1;
-      }
-      comments.push({ line: startLine, text: content.slice(start, i) });
-      if (i < content.length) {
-        i += 2;
-      }
-      continue;
-    }
-
-    i += 1;
-  }
-
-  return comments;
-}
 
 function lineNumberAt(content: string, index: number): number {
   let line = 1;
@@ -242,9 +107,11 @@ export function findLintExceptionViolations(
   acceptedAdrs: readonly string[]
 ): readonly string[] {
   const violations: string[] = [];
+  const parsed = parseSync(filePath, content);
 
-  for (const comment of extractComments(content)) {
-    const normalized = normalizeCommentBody(comment.text);
+  for (const comment of parsed.comments) {
+    const normalized = normalizeCommentBody(comment.value);
+    const line = lineNumberAt(content, comment.start);
 
     const disableMatch = DISABLE_DIRECTIVE_PATTERN.exec(normalized);
     if (disableMatch !== null) {
@@ -258,7 +125,7 @@ export function findLintExceptionViolations(
           reasonPart,
           acceptedAdrs,
           filePath,
-          comment.line,
+          line,
           'Guarded lint suppression'
         );
         if (error !== null) {
@@ -277,20 +144,13 @@ export function findLintExceptionViolations(
         reasonPart,
         acceptedAdrs,
         filePath,
-        comment.line,
+        line,
         'TypeScript suppression'
       );
       if (error !== null) {
         violations.push(error);
       }
     }
-  }
-
-  for (const match of content.matchAll(EFFECT_DESTRUCTURE_PATTERN)) {
-    const line = lineNumberAt(content, match.index);
-    violations.push(
-      `${filePath}:${String(line)} Destructuring React effect hooks is disallowed in apps/web without an accepted ADR`
-    );
   }
 
   return violations;

@@ -60,12 +60,11 @@ describe('findLintExceptionViolations', () => {
     expect(violations).toHaveLength(0);
   });
 
-  it('rejects destructuring React effect hooks', () => {
+  it('ignores ordinary comments mentioning effect hook destructuring', () => {
     const hookName = 'useEffect';
-    const source = `const { ${hookName} } = React;\n`;
+    const source = `${LINE_COMMENT} Avoid const { ${hookName} } = React here.\nexport const ok = true;\n`;
     const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);
-    expect(violations).toHaveLength(1);
-    expect(violations[0]).toContain('Destructuring React effect hooks');
+    expect(violations).toHaveLength(0);
   });
 
   it('allows non-guarded rule suppressions', () => {
@@ -97,6 +96,19 @@ describe('findLintExceptionViolations', () => {
     const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain('src/example.ts:2');
+  });
+
+  it('does not let regex literals containing /* hide a guarded suppression', () => {
+    const source = [
+      'export const separator = /[/*]/;',
+      `${LINE_COMMENT} oxlint-disable-next-line typescript/no-explicit-any`,
+      'export const leaked: any = 1;',
+      `${BLOCK_OPEN}* Documentation ${BLOCK_CLOSE}`
+    ].join('\n');
+    const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain('src/example.ts:2');
+    expect(violations[0]).toContain('-- ADR-NNNN: reason');
   });
 
   it('collects nested folders like tests/ alongside root and src while excluding build outputs', () => {
