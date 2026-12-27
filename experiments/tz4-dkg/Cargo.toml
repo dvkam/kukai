@@ -1,0 +1,16 @@
+[package]
+name = "tz4-dkg-screen"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+blake2 = "=0.10.6"
+blst = "=0.3.17"
+bs58 = { version = "=0.5.1", features = ["check"] }
+commonware-codec = "=2026.12.0"
+commonware-cryptography = "=2026.12.0"
+commonware-parallel = "=2026.12.0"
+commonware-utils = "=2026.12.0"
+rand = "=0.10.5"
+rand_chacha = "=0.10.1"
