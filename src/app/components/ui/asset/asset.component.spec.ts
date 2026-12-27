@@ -81,6 +81,16 @@ describe('3D collectible renderer', () => {
     expect(component.mimeType).toBe('audio/mpeg');
   });
 
+  it('probes ambiguous application container metadata in the audio-only detector', async () => {
+    component.requires = ['audio'];
+    const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': 'audio/ogg' } }));
+
+    await component.determineMime({ uri: 'https://example.test/asset', mimeType: 'application/octet-stream' });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(component.mimeType).toBe('audio/ogg');
+  });
+
   it('probes unknown metadata in the audio-only detector', async () => {
     component.requires = ['audio'];
     const fetchSpy = spyOn(window, 'fetch').and.resolveTo(new Response('asset', { headers: { 'content-type': 'image/webp' } }));

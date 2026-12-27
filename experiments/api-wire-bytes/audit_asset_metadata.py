@@ -2,7 +2,7 @@
 """Audit whether format-backed non-audio metadata correctly excludes raw audio artifacts.
 
 The optimized audio-only detector probes `artifactAsset` at size raw. This audit therefore
-checks artifact URIs through the same raw media URLs. unknown and image/gif metadata are
+checks artifact URIs through the same raw media URLs. unknown, image/gif and ambiguous application container metadata are
 excluded because the implementation still probes them. Audio metadata is excluded because
 the implementation still probes it for the exact type. Model metadata is excluded because
 models were already trusted without a probe before this change.
@@ -83,7 +83,7 @@ def collect_candidates():
             if not isinstance(uri, str) or not uri.startswith(('ipfs://', 'https://')):
                 continue
             mime_type = metadata_mime(uri, formats)
-            if mime_type in ('unknown', 'image/gif') or mime_type.startswith(('audio/', 'model/')):
+            if mime_type in ('unknown', 'image/gif', 'application/octet-stream', 'application/ogg') or mime_type.startswith(('audio/', 'model/')):
                 continue
             url = raw_url(uri)
             dedupe_key = (url, mime_type)
@@ -148,7 +148,7 @@ def main():
         'methodology': (
             'Audited unique format-backed non-audio artifact URIs from the small, medium and large benchmark wallets through the same '
             'raw media URLs used by the hidden audio-only detector. Every non-image candidate plus an even sample of image candidates '
-            'was checked. The negative prediction is correct whenever the raw response is not audio/*. unknown, image/gif, audio and '
+            'was checked. The negative prediction is correct whenever the raw response is not audio/*. unknown, image/gif, ambiguous application container, audio and '
             'model metadata are excluded because the implementation still probes or already trusts those paths. Only headers are consumed.'
         ),
         'accounts': [{'label': label, 'address': address} for label, address in ACCOUNTS],

@@ -1,6 +1,6 @@
 {
-  "measuredAt": "2026-12-27T11:20:37.126893+00:00",
-  "methodology": "Audited unique format-backed non-audio artifact URIs from the small, medium and large benchmark wallets through the same raw media URLs used by the hidden audio-only detector. Every non-image candidate plus an even sample of image candidates was checked. The negative prediction is correct whenever the raw response is not audio/*. unknown, image/gif, audio and model metadata are excluded because the implementation still probes or already trusts those paths. Only headers are consumed.",
+  "measuredAt": "2026-12-27T11:37:54.614139+00:00",
+  "methodology": "Audited unique format-backed non-audio artifact URIs from the small, medium and large benchmark wallets through the same raw media URLs used by the hidden audio-only detector. Every non-image candidate plus an even sample of image candidates was checked. The negative prediction is correct whenever the raw response is not audio/*. unknown, image/gif, ambiguous application container, audio and model metadata are excluded because the implementation still probes or already trusts those paths. Only headers are consumed.",
   "accounts": [
     {
       "label": "small",
@@ -20,35 +20,14 @@
   "nonImageSampleCount": 95,
   "imageSampleCount": 80,
   "summary": {
-    "correctNonAudio": 171,
+    "correctNonAudio": 174,
     "actualAudioMismatches": 0,
-    "errors": 4,
-    "comparable": 171,
+    "errors": 1,
+    "comparable": 174,
     "correctPct": 100.0
   },
   "actualAudioMismatches": [],
   "errors": [
-    {
-      "token": "KT1ASkMKf2yooVKniLCTor2zCDS65hyr9TCt:14",
-      "metadataMimeType": "image/png",
-      "status": null,
-      "error": "TimeoutError",
-      "uri": "ipfs://bafybeidi5zlqg6ztkx7cfjdw36defxq4dxoynubohs4f2zkvgyjvxbt5xa"
-    },
-    {
-      "token": "KT1BX5NxtafCeHgWtxJjhjgN4c5d98xZKawx:225",
-      "metadataMimeType": "image/png",
-      "status": null,
-      "error": "TimeoutError",
-      "uri": "ipfs://bafybeif6c2w4xik2ed7yrxv2jdg6utowiyzh5ytq6tj7pyrzqrhjs3jgr4"
-    },
-    {
-      "token": "KT1D7Aw4rbJEfDcnNC2cXtVb1LdB1orn3daC:0",
-      "metadataMimeType": "image/png",
-      "status": null,
-      "error": "TimeoutError",
-      "uri": "ipfs://bafybeihnhkpsgf5cofnp6sgtpgna5tg276a7mfoletcfhenmho4tbdr4pq"
-    },
     {
       "token": "KT1MxDwChiDwd6WBVs24g1NjERUoK622ZEFp:16111",
       "metadataMimeType": "image/png",
