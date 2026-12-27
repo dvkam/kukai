@@ -1,4 +1,4 @@
-"""Open the device page in Chromium and print its measurements, or serve it for other devices."""
+"""Open the device page in a browser and print its measurements, or serve it for other devices."""
 
 import argparse
 import functools
@@ -50,6 +50,7 @@ def main() -> int:
     parser.add_argument("--setups", type=positive_int, default=1)
     parser.add_argument("--signatures", type=positive_int, default=1)
     parser.add_argument("--workers", type=positive_int, default=max(1, (os.cpu_count() or 2) - 1))
+    parser.add_argument("--browser", choices=("chromium", "webkit"), default="chromium", help="webkit is Safari's engine")
     parser.add_argument("--serve", metavar="ADDRESS", help="only serve the page at this address, port 8125")
     args = parser.parse_args()
 
@@ -64,7 +65,10 @@ def main() -> int:
     foreign: list[str] = []
     load = os.getloadavg()
     with sync_playwright() as automation:
-        browser = automation.chromium.launch(executable_path=os.environ.get("CHROME_BIN"))
+        if args.browser == "webkit":
+            browser = automation.webkit.launch()
+        else:
+            browser = automation.chromium.launch(executable_path=os.environ.get("CHROME_BIN"))
         context = browser.new_context()
         context.on(
             "request",
@@ -90,7 +94,7 @@ def main() -> int:
         version = browser.version
         browser.close()
     server.shutdown()
-    host = {"cpu_model": cpu_model(), "platform": platform.platform(), "chromium": version,
+    host = {"cpu_model": cpu_model(), "platform": platform.platform(), args.browser: version,
             "load_average_start": load, "load_average_end": os.getloadavg()}
     print(json.dumps({"host": host, **result}, indent=1, allow_nan=False))
     if foreign:
