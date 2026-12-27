@@ -218,21 +218,42 @@ export class AssetComponent implements OnInit, AfterViewInit {
       this.mimeType = 'image/*';
       return (this.preSrc = url);
     }
-    // Ignore MIME type provided in metadata for now. Way too unreliable. Exception for nfts in 3d wl. (media proxy don't return the correct mime type)
+    // Image and application MIME types are only used to choose the image renderer, so exact codec mismatches in metadata do not affect rendering.
+    // Other types are still probed because media elements use the exact type attribute; unknown and gif are probed because their metadata is unreliable.
     if (typeof asset !== 'string' && !asset?.mimeType?.startsWith('model/')) {
-      let response;
-      for (let i = 0; i < 3 && !response?.ok; i++) {
-        response = await fetch(url, { method: 'GET' });
+      if (this.canTrustMetadataMimeType(asset?.mimeType)) {
+        this.mimeType = asset.mimeType;
+      } else {
+        const response = await this.fetchMimeProbe(url);
+        this.mimeType = response.headers.get('content-type');
       }
-      if (!response?.ok) {
-        throw new Error('Failed to fetch asset');
-      }
-      this.mimeType = response.headers.get('content-type');
     } else if (typeof asset === 'string') {
       this.mimeType = 'image/*';
     } else {
       this.mimeType = asset.mimeType;
     }
+  }
+
+  private canTrustMetadataMimeType(mimeType: string | undefined): boolean {
+    const normalized = mimeType?.toLowerCase();
+    return !!normalized && !MIMETYPE_OVERLOADS.includes(normalized) && (normalized.startsWith('image/') || normalized.startsWith('application/'));
+  }
+
+  private async fetchMimeProbe(url: string): Promise<Response> {
+    let response;
+    for (let i = 0; i < 3 && !response?.ok; i++) {
+      const controller = new AbortController();
+      try {
+        response = await fetch(url, { method: 'GET', signal: controller.signal });
+      } finally {
+        // Only the headers are consumed; aborting releases the unused response body. The media proxy does not support HEAD.
+        controller.abort();
+      }
+    }
+    if (!response?.ok) {
+      throw new Error('Failed to fetch asset');
+    }
+    return response;
   }
 
   setSrc(asset): void {

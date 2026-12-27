@@ -1,0 +1,193 @@
+{
+  "measuredAt": "2026-12-27T10:56:04.846Z",
+  "methodology": "One fresh headless Chromium profile per scenario. Each scenario performs the collectible MIME flow and immediately renders the same media URL, matching the app flow. Chromium netlog byte counts are summed only for UDP/TCP sockets connected to the data.mantodev DNS endpoints. Counts are encrypted transport payload bytes received/sent by the client, including TLS/QUIC handshake and protocol overhead but excluding IP/link framing, DNS and unrelated hosts. legacy lets the header-only GET continue downloading; optimized skips that probe because trusted image/application metadata already determines the image renderer, matching the implementation. Remaining fallback probes are aborted after headers. mediaStreamBytes is the exact plaintext HTTP/3 stream bytes received for the probe plus rendering requests, including response headers and HTTP/3 frame overhead. The raw case uses the same /ipfs/ URL shape as the app. Because compared scenarios have the same responses, differences in this total are response-body byte differences. Image scenarios render an img; audio/video scenarios render a preload=metadata media element, matching the app.",
+  "cid": "bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq",
+  "metadataMimeType": "image/jpeg",
+  "rows": [
+    {
+      "size": "small",
+      "mimeType": "image/webp",
+      "legacy": {
+        "mediaStreamBytes": 14483,
+        "mediaRequestCount": 2,
+        "mediaStreamDetails": [
+          {
+            "stream": "143:0",
+            "path": "/media/small/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=147830-1",
+            "bytes": 7262
+          },
+          {
+            "stream": "143:4",
+            "path": "/media/small/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=147830-1",
+            "bytes": 7221
+          }
+        ],
+        "receivedBytes": 21339,
+        "sentBytes": 5419,
+        "endpoints": ["104.21.44.6", "172.67.192.141"],
+        "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+        "mimeType": "image/webp"
+      },
+      "optimized": {
+        "mediaStreamBytes": 7256,
+        "mediaRequestCount": 1,
+        "mediaStreamDetails": [
+          {
+            "stream": "147:0",
+            "path": "/media/small/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=147830-2",
+            "bytes": 7256
+          }
+        ],
+        "receivedBytes": 13922,
+        "sentBytes": 4857,
+        "endpoints": ["104.21.44.6", "172.67.192.141"],
+        "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+        "mimeType": "image/jpeg"
+      },
+      "mediaStreamReductionBytes": 7227,
+      "mediaStreamReductionPct": 49.89988262100393
+    },
+    {
+      "size": "medium",
+      "mimeType": "image/webp",
+      "legacy": {
+        "mediaStreamBytes": 28907,
+        "mediaRequestCount": 2,
+        "mediaStreamDetails": [
+          {
+            "stream": "149:0",
+            "path": "/media/medium/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=147830-3",
+            "bytes": 14472
+          },
+          {
+            "stream": "149:4",
+            "path": "/media/medium/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=147830-3",
+            "bytes": 14435
+          }
+        ],
+        "receivedBytes": 36092,
+        "sentBytes": 5719,
+        "endpoints": ["104.21.44.6", "172.67.192.141"],
+        "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+        "mimeType": "image/webp"
+      },
+      "optimized": {
+        "mediaStreamBytes": 14470,
+        "mediaRequestCount": 1,
+        "mediaStreamDetails": [
+          {
+            "stream": "144:0",
+            "path": "/media/medium/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=147830-4",
+            "bytes": 14470
+          }
+        ],
+        "receivedBytes": 21280,
+        "sentBytes": 4986,
+        "endpoints": ["104.21.44.6", "172.67.192.141"],
+        "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+        "mimeType": "image/jpeg"
+      },
+      "mediaStreamReductionBytes": 14437,
+      "mediaStreamReductionPct": 49.94292039990314
+    },
+    {
+      "size": "gallery",
+      "mimeType": "image/webp",
+      "legacy": {
+        "mediaStreamBytes": 111332,
+        "mediaRequestCount": 2,
+        "mediaStreamDetails": [
+          {
+            "stream": "145:0",
+            "path": "/media/gallery/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=147830-5",
+            "bytes": 55683
+          },
+          {
+            "stream": "145:4",
+            "path": "/media/gallery/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=147830-5",
+            "bytes": 55649
+          }
+        ],
+        "receivedBytes": 120441,
+        "sentBytes": 7231,
+        "endpoints": ["104.21.44.6", "172.67.192.141"],
+        "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+        "mimeType": "image/webp"
+      },
+      "optimized": {
+        "mediaStreamBytes": 55689,
+        "mediaRequestCount": 1,
+        "mediaStreamDetails": [
+          {
+            "stream": "147:0",
+            "path": "/media/gallery/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=147830-6",
+            "bytes": 55689
+          }
+        ],
+        "receivedBytes": 63525,
+        "sentBytes": 5811,
+        "endpoints": ["104.21.44.6", "172.67.192.141"],
+        "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+        "mimeType": "image/jpeg"
+      },
+      "mediaStreamReductionBytes": 55643,
+      "mediaStreamReductionPct": 49.97934106995293
+    },
+    {
+      "size": "raw",
+      "mimeType": "image/png",
+      "legacy": {
+        "mediaStreamBytes": 131179,
+        "mediaRequestCount": 2,
+        "mediaStreamDetails": [
+          {
+            "stream": "144:0",
+            "path": "/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=147830-7",
+            "bytes": 65596
+          },
+          {
+            "stream": "144:4",
+            "path": "/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=147830-7",
+            "bytes": 65583
+          }
+        ],
+        "receivedBytes": 140883,
+        "sentBytes": 7421,
+        "endpoints": ["104.21.44.6", "172.67.192.141"],
+        "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+        "mimeType": "image/png"
+      },
+      "optimized": {
+        "mediaStreamBytes": 65589,
+        "mediaRequestCount": 1,
+        "mediaStreamDetails": [
+          {
+            "stream": "145:0",
+            "path": "/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=147830-8",
+            "bytes": 65589
+          }
+        ],
+        "receivedBytes": 73643,
+        "sentBytes": 5978,
+        "endpoints": ["104.21.44.6", "172.67.192.141"],
+        "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+        "mimeType": "image/jpeg"
+      },
+      "mediaStreamReductionBytes": 65590,
+      "mediaStreamReductionPct": 50.00038115856959
+    }
+  ],
+  "totals": {
+    "legacyMediaStreamBytes": 285901,
+    "optimizedMediaStreamBytes": 143004,
+    "legacyReceivedBytes": 318755,
+    "optimizedReceivedBytes": 172370,
+    "legacySentBytes": 25790,
+    "optimizedSentBytes": 21632,
+    "mediaStreamReductionBytes": 142897,
+    "mediaStreamReductionPct": 49.981287228795985,
+    "receivedReductionBytes": 146385,
+    "receivedReductionPct": 45.92398550610971,
+    "sentDeltaBytes": -4158
+  }
+}
