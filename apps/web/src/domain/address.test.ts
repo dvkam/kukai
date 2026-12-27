@@ -34,6 +34,13 @@ describe('validatePublicAddress', () => {
       reason:
         'Unrecognized public address format. Use a Tezos (tz1-tz5/KT1), EVM (0x...), or Solana base58 address.'
     });
+
+    // Truncated Tezos address (35 chars, decodes to 26 bytes) must not match Solana (32 bytes).
+    expect(validatePublicAddress('tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcj')).toEqual({
+      valid: false,
+      reason:
+        'Unrecognized public address format. Use a Tezos (tz1-tz5/KT1), EVM (0x...), or Solana base58 address.'
+    });
   });
 });
 
