@@ -98,11 +98,37 @@ class G3ReviewPacketTests(unittest.TestCase):
       self._run_with_mutated_packet(mutate)
 
   def test_drifted_empirical_count_fails(self) -> None:
-    def mutate(manifest: dict[str, Any]) -> None:
-      manifest['empirical_counts']['p3_05_secret_needles_checked'] = 999
+    for field in (
+        'p3_01_tests_total',
+        'p3_01_tests_passed',
+        'p3_01_secp256k1_core_no_hd_bytes',
+        'p3_01_secp256k1_aux_bytes',
+        'secp256k1_presignature_unit_tests',
+        'p3_05_secret_needles_checked',
+    ):
+      with self.subTest(field=field):
+        def mutate(manifest: dict[str, Any], key: str = field) -> None:
+          manifest['empirical_counts'][key] = 999
 
-    with self.assertRaisesRegex(ValueError, 'p3_05_secret_needles_checked'):
-      self._run_with_mutated_packet(mutate)
+        with self.assertRaisesRegex(ValueError, field):
+          self._run_with_mutated_packet(mutate)
+
+  def test_unknown_recommendations_and_iphone_or_review_claims_rejected(self) -> None:
+    for bad_rec in ('admitted', 'out_of_scope'):
+      with self.subTest(bad_rec=bad_rec):
+        def mutate_rec(manifest: dict[str, Any], rec: str = bad_rec) -> None:
+          manifest['key_types']['tezos_tz4']['recommendation'] = rec
+
+        with self.assertRaisesRegex(ValueError, 'recommendation'):
+          self._run_with_mutated_packet(mutate_rec)
+
+    for unrun_field in ('iphone_measured', 'independent_review_booked'):
+      with self.subTest(unrun_field=unrun_field):
+        def mutate_unrun(manifest: dict[str, Any], field: str = unrun_field) -> None:
+          manifest['key_types']['ed25519_floor'][field] = True
+
+        with self.assertRaisesRegex(ValueError, 'must remain false with null evidence'):
+          self._run_with_mutated_packet(mutate_unrun)
 
   def test_fabricated_g3_pass_reusing_cargo_lock_fails(self) -> None:
     def mutate(manifest: dict[str, Any]) -> None:
@@ -302,6 +328,54 @@ class G3ReviewPacketTests(unittest.TestCase):
             '(**26** verified, **19/19** mutations caught)',
             '(**26** verified, **18/19** mutations caught)',
             'README count/metric out of sync',
+        ),
+        (
+            'tz4_readme_defer_rejected',
+            '**In scope by owner decision, not admitted**; no library without a dealer selected yet',
+            '**Defer**',
+            'README recommendation cell for tezos_tz4 out of sync',
+        ),
+        (
+            'tz4_readme_admitted_rejected',
+            '| **In scope by owner decision, not admitted**; no library without a dealer selected yet | **Blocked**:',
+            '| **In scope by owner decision, not admitted**; no library without a dealer selected yet | **Admitted**:',
+            'README status cell for tezos_tz4 out of sync',
+        ),
+        (
+            'tz3_readme_default_rejected',
+            '**Recommendation: `tz1`',
+            '**Recommendation: `tz3`',
+            'README Section 2 must recommend',
+        ),
+        (
+            'secp256k1_readme_l2_verified_rejected',
+            '| **Unavailable** (no production refresh; compromise requires L3 migration) |',
+            '| **Verified** (no production refresh; compromise requires L3 migration) |',
+            'README L2 cell for secp256k1_floor out of sync',
+        ),
+        (
+            'secp_999_samples_rejected',
+            'Chromium WASM all-participants run (10 samples:',
+            'Chromium WASM all-participants run (999 samples:',
+            'README count/metric out of sync in Section 1 secp256k1 evidence cell',
+        ),
+        (
+            'tz1_999ms_dkg_rejected',
+            'Tezos `tz1` DKG p50 is **6.8 ms**',
+            'Tezos `tz1` DKG p50 is **999 ms**',
+            'README count/metric out of sync in Section 2 default Tezos account',
+        ),
+        (
+            'verus_7_errors_rejected',
+            '`state_machine.rs` (`26 verified, 0 errors`)',
+            '`state_machine.rs` (`26 verified, 7 errors`)',
+            'README count/metric out of sync in Section 3 architecture decisions',
+        ),
+        (
+            'stale_926541_setup_rejected',
+            'single-observation all-participants browser setup (`582,198.0 ms`)',
+            'single-observation all-participants browser setup (`926,541.7 ms`)',
+            'stale 926,541.7 ms',
         ),
     ]
     for label, old, new, expected_error in cases:

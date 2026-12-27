@@ -148,11 +148,12 @@ RECOMMENDATION_README_PHRASES = {
     'candidate_for_admission_after_hardware_and_audit_gates': '**Candidate for admission**',
     'blocked_until_latency_and_audit_gates': '**Blocked**',
     'defer': '**Defer**',
-    'in_scope_by_owner_decision_not_admitted': (
+    'in_scope_not_admitted': (
         '**In scope by owner decision, not admitted**; no library without a dealer selected yet'
     ),
     'defer_post_v1': '**Defer post-v1**',
 }
+VALID_RECOMMENDATIONS = frozenset(RECOMMENDATION_README_PHRASES.keys())
 STATUS_README_PREFIXES = {
     'admitted': '**Admitted**',
     'blocked': '**Blocked**',
@@ -444,9 +445,14 @@ def check_empirical_counts(root: Path, manifest: dict[str, Any]) -> None:
   _assert_equal('obligations_frozen', len(obligations['obligations']), counts['obligations_frozen'])
 
   native = load_json(root / 'experiments/minimum-keys-admission/evidence/native-results.json')
+  _assert_equal('p3_01_tests_total', native['tests']['total'], counts['p3_01_tests_total'])
+  _assert_equal('p3_01_tests_passed', native['tests']['passed'], counts['p3_01_tests_passed'])
   ed_dkg = native['measurements']['ed25519_dkg']
   _assert_equal('p3_01_ed25519_dkg_samples', ed_dkg['samples'], counts['p3_01_ed25519_dkg_samples'])
   _assert_equal('p3_01_ed25519_dkg_median_us', ed_dkg['median_us'], counts['p3_01_ed25519_dkg_median_us'])
+  secp_deriv = native['measurements']['secp256k1_derivation']
+  _assert_equal('p3_01_secp256k1_core_no_hd_bytes', secp_deriv['core_no_hd_bytes'], counts['p3_01_secp256k1_core_no_hd_bytes'])
+  _assert_equal('p3_01_secp256k1_aux_bytes', secp_deriv['aux_bytes'], counts['p3_01_secp256k1_aux_bytes'])
 
   ed_browser_rel = manifest['key_types']['ed25519_floor']['evidence']['browser_wasm_measured']
   if not isinstance(ed_browser_rel, str) or ed_browser_rel not in artifacts:
@@ -472,6 +478,10 @@ def check_empirical_counts(root: Path, manifest: dict[str, Any]) -> None:
   _assert_close('secp256k1_browser_base_sign_p50_ms', secp_metrics['base_sign_ms']['p50'], counts['secp256k1_browser_base_sign_p50_ms'])
   _assert_close('secp256k1_browser_presig_gen_p50_ms', secp_metrics['presignature_generation_ms']['p50'], counts['secp256k1_browser_presig_gen_p50_ms'])
   _assert_close('secp256k1_browser_presig_issue_p50_ms', secp_metrics['presignature_issue_ms']['p50'], counts['secp256k1_browser_presig_issue_p50_ms'])
+
+  presig_tests_src = (root / 'tests/test_secp256k1_presignatures.py').read_text(encoding='utf-8')
+  presig_test_count = len(re.findall(r'^\s*def test_', presig_tests_src, re.MULTILINE))
+  _assert_equal('secp256k1_presignature_unit_tests', presig_test_count, counts['secp256k1_presignature_unit_tests'])
 
   custody = load_json(root / 'experiments/device-custody-browser/evidence/browser-results.json')
   _assert_equal('p3_05_passed', custody['passed'], True)
@@ -541,9 +551,13 @@ def check_gate_invariants(root: Path, manifest: dict[str, Any], readme_text: str
     if key_name != 'ed25519_floor' and entry.get('l2_refresh_status') != 'unavailable':
       raise ValueError(f'{key_name} does not have verified L2 share refresh and must remain unavailable')
 
-    recommendation = str(entry.get('recommendation', ''))
+    recommendation = entry.get('recommendation')
     if recommendation == 'admit' and status != 'admitted':
       raise ValueError(f'{key_name} cannot recommend "admit" while production_gate_status is {status!r}')
+    if recommendation not in VALID_RECOMMENDATIONS:
+      raise ValueError(
+          f'{key_name}.recommendation {recommendation!r} must be one of {sorted(VALID_RECOMMENDATIONS)}'
+      )
 
     open_blockers = entry.get('open_blockers')
     if status == 'blocked' and (not isinstance(open_blockers, list) or not open_blockers):
@@ -648,8 +662,8 @@ def check_readme_sync(manifest: dict[str, Any], readme_text: str) -> None:
       raise ValueError(f'README unselected implementation cell for {key_name} out of sync: {cells[2]!r}')
     if not cells[4].startswith(L2_README_PREFIXES[entry['l2_refresh_status']]):
       raise ValueError(f'README L2 cell for {key_name} out of sync: {cells[4]!r}')
-    expected_rec = RECOMMENDATION_README_PHRASES.get(entry['recommendation'])
-    if expected_rec and expected_rec not in cells[5]:
+    expected_rec = RECOMMENDATION_README_PHRASES[entry['recommendation']]
+    if expected_rec not in cells[5]:
       raise ValueError(f'README recommendation cell for {key_name} out of sync: {cells[5]!r}')
     if not cells[6].startswith(STATUS_README_PREFIXES[entry['production_gate_status']]):
       raise ValueError(f'README status cell for {key_name} out of sync: {cells[6]!r}')
@@ -685,42 +699,148 @@ def check_readme_sync(manifest: dict[str, Any], readme_text: str) -> None:
           f'README Section 4 status for {gate} out of sync: expected {expected_cell!r}, got {gate_row_map[gate][1]!r}'
       )
 
-  # 6. Published numeric counts (value-based, without brittle whole-sentence prose coupling).
+  # 6. Per-section & per-row published numeric counts (no brittle prose coupling).
   c = manifest['empirical_counts']
-  required_tokens = (
-      f'{c["p3_01_ed25519_dkg_median_us"] / 1000:.2f} ms',
-      f'{c["ed25519_browser_samples"]} samples',
-      f'{c["ed25519_browser_solana_dkg_p50_ms"]:.1f} ms',
-      f'{c["ed25519_browser_solana_sign_p50_ms"]:.1f} ms',
-      f'{c["secp256k1_browser_setup_total_ms"]:,.1f} ms',
-      f'{c["secp256k1_browser_ethereum_sign_p50_ms"]:,.1f} ms',
-      f'{c["secp256k1_browser_base_sign_p50_ms"]:,.1f} ms',
-      f'{c["secp256k1_browser_presig_gen_p50_ms"]:,.1f} ms',
-      f'{c["secp256k1_browser_presig_issue_p50_ms"]:.1f} ms',
-      f'{c["obligations_frozen"]} obligations',
-      f'**{c["recovery_tlc_distinct_states"]}** distinct states',
-      f'**{c["recovery_tlc_case_files"]}** case files',
-      f'**{c["signing_approval_tlc_distinct_states"]:,}** distinct states',
-      f'**{c["signing_approval_tlc_case_files"]}** case files',
-      f'{c["p3_07_verus_model_verified"]} verified, {c["p3_07_verus_model_errors"]} errors',
-      f'**{c["p3_07_verus_mutations_detected"]}/{c["p3_07_verus_mutations_total"]}**',
-      f'**{c["p3_07_signing_vectors"]}** signing',
-      f'**{c["p3_07_recovery_vectors"]}** recovery',
-      f'**{c["p3_07_tezos_encoding_vectors"]}** cases',
-      f'**{c["p3_05_browser_cases"]}** test cases passed',
-      f'**{c["p3_05_trace_events"]}** trace events',
-      f'**{c["p3_05_sessions"]}** sessions',
-      f'**{c["p3_05_max_generation"]}** generations',
-      f'**{c["p3_05_secret_needles_checked"]}** secret needles',
-      f'**{c["p3_05_planted_leaks_detected"]}/{c["p3_05_planted_leaks_detected"]}** planted leaks',
+  if '926,541.7' in readme_text:
+    raise ValueError('README count/metric out of sync: stale 926,541.7 ms alpha setup value present')
+
+  def _extract_section(prefix: str) -> str:
+    lines = readme_text.splitlines()
+    collecting = False
+    collected: list[str] = []
+    for line in lines:
+      if line.startswith('## '):
+        if collecting:
+          break
+        collecting = line.strip().startswith(prefix)
+      if collecting:
+        collected.append(line)
+    return '\n'.join(collected)
+
+  header_block = readme_text.split('## 1.', 1)[0]
+  sec2 = _extract_section('## 2.')
+  sec3 = _extract_section('## 3.')
+  sec5 = _extract_section('## 5.')
+  ed_row = key_row_map['ed25519_floor']
+  secp_row = key_row_map['secp256k1_floor']
+  g2_row = gate_row_map['G2']
+  c3_row = gate_row_map['C3']
+  p3_05_rows = [cells for cells in gate_rows if len(cells) >= 4 and cells[0].startswith('**P3-05**')]
+  if not p3_05_rows:
+    raise ValueError('README Section 4 table missing row for P3-05')
+  p3_05_row = p3_05_rows[0]
+
+  scoped_checks: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+      (
+          'verdict header',
+          header_block,
+          (
+              f'{c["secp256k1_browser_setup_total_ms"]:,.1f} ms',
+              f'{c["secp256k1_browser_ethereum_sign_p50_ms"]:,.1f} ms',
+              f'{c["secp256k1_browser_base_sign_p50_ms"]:,.1f} ms',
+          ),
+      ),
+      (
+          'Section 1 Ed25519 row',
+          ed_row[3],
+          (
+              f'{c["p3_01_ed25519_dkg_median_us"] / 1000:.2f} ms',
+              f'{c["p3_01_ed25519_dkg_samples"]} samples',
+              f'{c["ed25519_browser_samples"]} samples',
+              f'DKG p50 {c["ed25519_browser_solana_dkg_p50_ms"]:.1f} ms',
+              f'sign p50 {c["ed25519_browser_solana_sign_p50_ms"]:.1f} ms',
+          ),
+      ),
+      (
+          'Section 1 secp256k1 evidence cell',
+          secp_row[3],
+          (
+              f'{c["secp256k1_browser_samples"]} samples',
+              f'{c["secp256k1_browser_setup_total_ms"]:,.1f} ms',
+              f'{c["secp256k1_browser_ethereum_sign_p50_ms"]:,.1f} ms',
+              f'{c["secp256k1_browser_base_sign_p50_ms"]:,.1f} ms',
+              f'{c["secp256k1_browser_presig_gen_p50_ms"]:,.1f} ms',
+              f'{c["secp256k1_browser_presig_issue_p50_ms"]:.1f} ms',
+              f'{c["secp256k1_presignature_unit_tests"]} presignature',
+          ),
+      ),
+      (
+          'Section 1 secp256k1 blockers cell',
+          secp_row[6],
+          (f'{c["secp256k1_browser_setup_total_ms"]:,.1f} ms',),
+      ),
+      (
+          'Section 2 default Tezos account',
+          sec2,
+          (
+              f'{c["ed25519_browser_samples"]} measured',
+              f'**{c["ed25519_browser_tezos_dkg_p50_ms"]:.1f} ms**',
+              f'**{c["ed25519_browser_tezos_sign_p50_ms"]:.1f} ms**',
+              f'{c["secp256k1_browser_setup_total_ms"]:,.1f} ms',
+          ),
+      ),
+      (
+          'Section 3 architecture decisions',
+          sec3,
+          (
+              f'{c["p3_01_ed25519_dkg_median_us"] / 1000:.2f} ms',
+              f'{c["p3_01_secp256k1_core_no_hd_bytes"]} B',
+              f'{c["p3_01_secp256k1_aux_bytes"]:,} B',
+              f'abstract model (`{c["p3_07_verus_model_verified"]} verified, {c["p3_07_verus_model_errors"]} errors`)',
+              f'`state_machine.rs` (`{c["p3_07_verus_executable_verified"]} verified, {c["p3_07_verus_executable_errors"]} errors`)',
+              f'**{c["p3_07_verus_mutations_detected"]}/{c["p3_07_verus_mutations_total"]}**',
+              f'**{c["p3_07_signing_vectors"]}** signing',
+              f'**{c["p3_07_recovery_vectors"]}** recovery',
+              f'**{c["p3_07_tezos_encoding_vectors"]}** cases',
+          ),
+      ),
+      (
+          'Section 4 G2 row',
+          g2_row[2],
+          (
+              f'{c["obligations_frozen"]} obligations',
+              f'**{c["recovery_tlc_distinct_states"]}** distinct states',
+              f'**{c["recovery_tlc_case_files"]}** case files',
+              f'**{c["signing_approval_tlc_distinct_states"]:,}** distinct states',
+              f'**{c["signing_approval_tlc_case_files"]}** case files',
+              f'**{c["p3_07_verus_model_verified"]}** verified',
+              f'**{c["p3_07_verus_mutations_detected"]}/{c["p3_07_verus_mutations_total"]}** mutations caught',
+          ),
+      ),
+      (
+          'Section 4 C3 row',
+          c3_row[2],
+          (
+              f'Ed25519 ({c["ed25519_browser_samples"]} samples)',
+              f'secp256k1 ({c["secp256k1_browser_samples"]} samples)',
+          ),
+      ),
+      (
+          'Section 4 P3-05 row',
+          p3_05_row[2],
+          (
+              f'**{c["p3_05_browser_cases"]}** test cases passed',
+              f'**{c["p3_05_trace_events"]}** trace events',
+              f'**{c["p3_05_sessions"]}** sessions',
+              f'**{c["p3_05_max_generation"]}** generations',
+              f'**{c["p3_05_secret_needles_checked"]}** secret needles',
+              f'**{c["p3_05_planted_leaks_detected"]}/{c["p3_05_planted_leaks_detected"]}** planted leaks',
+          ),
+      ),
+      (
+          'Section 5 required actions',
+          sec5,
+          (
+              f'`{c["secp256k1_browser_setup_total_ms"]:,.1f} ms`',
+              f'`{c["secp256k1_browser_ethereum_sign_p50_ms"]:,.1f} ms`',
+              f'`{c["secp256k1_browser_base_sign_p50_ms"]:,.1f} ms`',
+          ),
+      ),
   )
-  for token in required_tokens:
-    if token not in readme_text:
-      raise ValueError(f'README count/metric out of sync: missing {token!r}')
-  # Also ensure the mutation ratio appears in both Section 3 (Q-08) and Section 4 (G2).
-  mutation_token = f'**{c["p3_07_verus_mutations_detected"]}/{c["p3_07_verus_mutations_total"]}**'
-  if readme_text.count(mutation_token) < 2:
-    raise ValueError(f'README count/metric out of sync: expected {mutation_token!r} in both Q-08 and G2')
+  for scope, text, tokens in scoped_checks:
+    for token in tokens:
+      if token not in text:
+        raise ValueError(f'README count/metric out of sync in {scope}: missing {token!r}')
 
 
 def verify_g3_packet(root: Path = ROOT, packet_dir: Path | None = None) -> None:
