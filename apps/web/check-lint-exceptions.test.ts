@@ -1,48 +1,82 @@
 import { describe, expect, it } from 'vitest';
-import { findLintExceptionViolations } from './check-lint-exceptions';
+import { collectLintedFiles, findLintExceptionViolations } from './check-lint-exceptions';
+
+const LINE_COMMENT = '//';
+const BLOCK_OPEN = '/*';
+const BLOCK_CLOSE = '*/';
 
 describe('findLintExceptionViolations', () => {
   const emptyAdrs: readonly string[] = [];
   const acceptedAdrs: readonly string[] = ['ADR-0001'];
 
   it('rejects oxlint-disable for typescript/no-explicit-any without an ADR', () => {
-    const source = '// oxlint-disable-next-line typescript/no-explicit-any\nconst x: any = 1;\n';
+    const source = `${LINE_COMMENT} oxlint-disable-next-line typescript/no-explicit-any\nconst x: any = 1;\n`;
     const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain('-- ADR-NNNN: reason');
   });
 
+  it('rejects multi-line block oxlint-disable listing a guarded rule on a later line', () => {
+    const source = [
+      `${BLOCK_OPEN} oxlint-disable no-debugger,`,
+      ' * typescript/no-explicit-any',
+      ` ${BLOCK_CLOSE}`,
+      'const x: any = 1;'
+    ].join('\n');
+    const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);
+    expect(violations).toHaveLength(1);
+    expect(violations[0]).toContain('-- ADR-NNNN: reason');
+  });
+
+  it('allows multi-line block oxlint-disable with an accepted ADR justification', () => {
+    const source = [
+      `${BLOCK_OPEN} oxlint-disable no-debugger,`,
+      ' * typescript/no-explicit-any -- ADR-0001: generated wasm facade',
+      ` ${BLOCK_CLOSE}`
+    ].join('\n');
+    const violations = findLintExceptionViolations(source, 'src/example.ts', acceptedAdrs);
+    expect(violations).toHaveLength(0);
+  });
+
   it('rejects blanket oxlint-disable without a rule name or ADR', () => {
-    const source = '// oxlint-disable-next-line\nconst x = 1;\n';
+    const source = `${LINE_COMMENT} oxlint-disable-next-line\nconst x = 1;\n`;
     const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);
     expect(violations).toHaveLength(1);
   });
 
   it('rejects guarded suppression referencing an unaccepted ADR', () => {
-    const source =
-      '// oxlint-disable-next-line typescript/no-explicit-any -- ADR-0009: wasm bridge\n';
+    const source = `${LINE_COMMENT} oxlint-disable-next-line typescript/no-explicit-any -- ADR-0009: wasm bridge\n`;
     const violations = findLintExceptionViolations(source, 'src/example.ts', acceptedAdrs);
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain('not an accepted ADR');
   });
 
   it('allows guarded suppression referencing an accepted ADR with a reason', () => {
-    const source =
-      '// oxlint-disable-next-line typescript/no-explicit-any -- ADR-0001: generated wasm facade\n';
+    const source = `${LINE_COMMENT} oxlint-disable-next-line typescript/no-explicit-any -- ADR-0001: generated wasm facade\n`;
     const violations = findLintExceptionViolations(source, 'src/example.ts', acceptedAdrs);
     expect(violations).toHaveLength(0);
   });
 
   it('rejects destructuring React effect hooks', () => {
-    const source = 'const { useEffect } = React;\n';
+    const hookName = 'useEffect';
+    const source = `const { ${hookName} } = React;\n`;
     const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain('Destructuring React effect hooks');
   });
 
   it('allows non-guarded rule suppressions', () => {
-    const source = '// oxlint-disable-next-line react/display-name\n';
+    const source = `${LINE_COMMENT} oxlint-disable-next-line react/display-name\n`;
     const violations = findLintExceptionViolations(source, 'src/example.ts', emptyAdrs);
     expect(violations).toHaveLength(0);
+  });
+
+  it('collects top-level apps/web/*.ts files alongside src/**/*.{ts,tsx} while excluding .d.css.ts', () => {
+    const files = collectLintedFiles(import.meta.dirname);
+    expect(files).toContain('vite.config.ts');
+    expect(files).toContain('oxlint.config.ts');
+    expect(files).toContain('check-lint-exceptions.ts');
+    expect(files).toContain('src/main.tsx');
+    expect(files.some((file) => file.endsWith('.d.css.ts'))).toBe(false);
   });
 });

@@ -8,9 +8,10 @@ const GUARDED_RULES = [
   'no-restricted-properties'
 ] as const;
 
+const COMMENT_PATTERN = /\/\/([^\n]*)|\/\*([\s\S]*?)\*\//g;
 const DISABLE_DIRECTIVE_PATTERN =
-  /(?:\/\/|\/\*)\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\b([^\n*]*)/g;
-const TS_SUPPRESSION_PATTERN = /(?:\/\/|\/\*)\s*@ts-(?:ignore|expect-error)\b([^\n*]*)/g;
+  /^(?:oxlint|eslint)-disable(?:-next-line|-line)?(?:\s+([\s\S]*))?$/;
+const TS_SUPPRESSION_PATTERN = /^@ts-(?:ignore|expect-error)(?:\s+([\s\S]*))?$/;
 const EFFECT_DESTRUCTURE_PATTERN =
   /\b(?:const|let|var)\s*\{[^}]*\b(?:useEffect|useLayoutEffect|useInsertionEffect)\b[^}]*\}\s*=/g;
 const ADR_REASON_PATTERN = /^ADR-(\d{4}):\s+\S/;
@@ -24,6 +25,14 @@ function lineNumberAt(content: string, index: number): number {
     }
   }
   return line;
+}
+
+function normalizeCommentBody(raw: string): string {
+  return raw
+    .split('\n')
+    .map((line) => line.replace(/^\s*\*\s?/, '').trim())
+    .join(' ')
+    .trim();
 }
 
 function isGuardedRuleList(ruleList: string): boolean {
@@ -51,6 +60,11 @@ function validateAdrJustification(
     return `${filePath}:${String(line)} ${directiveKind} references ${adrId}, which is not an accepted ADR`;
   }
   return null;
+}
+
+export function collectLintedFiles(cwd: string): readonly string[] {
+  const matched = [...globSync('*.{ts,tsx}', { cwd }), ...globSync('src/**/*.{ts,tsx}', { cwd })];
+  return [...new Set(matched)].filter((file) => !file.endsWith('.d.css.ts')).toSorted();
 }
 
 export function loadAcceptedAdrs(repoRoot: string): readonly string[] {
@@ -83,41 +97,49 @@ export function findLintExceptionViolations(
 ): readonly string[] {
   const violations: string[] = [];
 
-  for (const match of content.matchAll(DISABLE_DIRECTIVE_PATTERN)) {
-    const body = match[1] ?? '';
-    const separatorIndex = body.indexOf('--');
-    const ruleList = separatorIndex === -1 ? body : body.slice(0, separatorIndex);
-    const reasonPart = separatorIndex === -1 ? '' : body.slice(separatorIndex + 2);
+  for (const match of content.matchAll(COMMENT_PATTERN)) {
+    const rawComment = match[1] ?? match[2] ?? '';
+    const normalized = normalizeCommentBody(rawComment);
 
-    if (isGuardedRuleList(ruleList)) {
+    const disableMatch = DISABLE_DIRECTIVE_PATTERN.exec(normalized);
+    if (disableMatch !== null) {
+      const body = disableMatch[1] ?? '';
+      const separatorIndex = body.indexOf('--');
+      const ruleList = separatorIndex === -1 ? body : body.slice(0, separatorIndex);
+      const reasonPart = separatorIndex === -1 ? '' : body.slice(separatorIndex + 2);
+
+      if (isGuardedRuleList(ruleList)) {
+        const line = lineNumberAt(content, match.index);
+        const error = validateAdrJustification(
+          reasonPart,
+          acceptedAdrs,
+          filePath,
+          line,
+          'Guarded lint suppression'
+        );
+        if (error !== null) {
+          violations.push(error);
+        }
+      }
+      continue;
+    }
+
+    const tsMatch = TS_SUPPRESSION_PATTERN.exec(normalized);
+    if (tsMatch !== null) {
+      const body = tsMatch[1] ?? '';
+      const separatorIndex = body.indexOf('--');
+      const reasonPart = separatorIndex === -1 ? '' : body.slice(separatorIndex + 2);
       const line = lineNumberAt(content, match.index);
       const error = validateAdrJustification(
         reasonPart,
         acceptedAdrs,
         filePath,
         line,
-        'Guarded lint suppression'
+        'TypeScript suppression'
       );
       if (error !== null) {
         violations.push(error);
       }
-    }
-  }
-
-  for (const match of content.matchAll(TS_SUPPRESSION_PATTERN)) {
-    const body = match[1] ?? '';
-    const separatorIndex = body.indexOf('--');
-    const reasonPart = separatorIndex === -1 ? '' : body.slice(separatorIndex + 2);
-    const line = lineNumberAt(content, match.index);
-    const error = validateAdrJustification(
-      reasonPart,
-      acceptedAdrs,
-      filePath,
-      line,
-      'TypeScript suppression'
-    );
-    if (error !== null) {
-      violations.push(error);
     }
   }
 
@@ -132,13 +154,14 @@ export function findLintExceptionViolations(
 }
 
 function runCli(): void {
-  const repoRoot = resolve(import.meta.dirname, '../..');
+  const webRoot = import.meta.dirname;
+  const repoRoot = resolve(webRoot, '../..');
   const acceptedAdrs = loadAcceptedAdrs(repoRoot);
-  const files = globSync('src/**/*.{ts,tsx}').filter((file) => !file.endsWith('.d.css.ts'));
+  const files = collectLintedFiles(webRoot);
 
   let hasErrors = false;
   for (const file of files) {
-    const content = readFileSync(file, 'utf8');
+    const content = readFileSync(resolve(webRoot, file), 'utf8');
     const violations = findLintExceptionViolations(content, file, acceptedAdrs);
     for (const violation of violations) {
       console.error(violation);
