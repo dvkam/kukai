@@ -1,0 +1,449 @@
+{
+  "measuredAt": "2026-12-27T12:35:05.147983+00:00",
+  "methodology": "Follow-up measurement for the hidden audio-only detector fallback probe. The harness uses one fresh headless Chromium profile and one real local HTTP origin per scenario. legacy lets the full GET continue; aborted is the PR #139 merged behavior (cancel the response body after headers); ranged is the candidate behavior (GET with Range: bytes=0-0, with the same body-cancel fallback if the server ignores the range); optimized is the already-merged metadata skip and performs no probe. mediaStreamBytes are plaintext HTTP/3 stream bytes including response headers and HTTP/3 frame overhead; transport bytes include TLS/QUIC connection setup. Every scenario is probe-only because these fallback probes do not render non-audio media.",
+  "sections": {
+    "imageRaw": {
+      "cid": "bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq",
+      "metadataMimeType": "image/jpeg",
+      "sizes": ["raw"],
+      "totals": {
+        "legacy": {
+          "mediaStreamBytes": 65600,
+          "receivedBytes": 73706,
+          "sentBytes": 6004
+        },
+        "aborted": {
+          "mediaStreamBytes": 65611,
+          "receivedBytes": 73718,
+          "sentBytes": 6054
+        },
+        "ranged": {
+          "mediaStreamBytes": 701,
+          "receivedBytes": 7223,
+          "sentBytes": 4694
+        },
+        "optimized": {
+          "mediaStreamBytes": 0,
+          "receivedBytes": 0,
+          "sentBytes": 0
+        },
+        "abortedComparison": {
+          "mediaStreamReductionBytes": -11,
+          "mediaStreamReductionPct": -0.01676829268292683,
+          "receivedReductionBytes": -12,
+          "receivedReductionPct": -0.016280899791061787,
+          "sentDeltaBytes": 50
+        },
+        "rangedComparison": {
+          "mediaStreamReductionBytes": 64899,
+          "mediaStreamReductionPct": 98.9314024390244,
+          "receivedReductionBytes": 66483,
+          "receivedReductionPct": 90.20025506743006,
+          "sentDeltaBytes": -1310
+        },
+        "optimizedComparison": {
+          "mediaStreamReductionBytes": 65600,
+          "mediaStreamReductionPct": 100,
+          "receivedReductionBytes": 73706,
+          "receivedReductionPct": 100,
+          "sentDeltaBytes": -6004
+        }
+      },
+      "incrementalRangedVsAborted": {
+        "mediaStreamReductionBytes": 64910,
+        "mediaStreamReductionPct": 98.9315815945497,
+        "receivedReductionBytes": 66495,
+        "receivedReductionPct": 90.20185029436502,
+        "sentDeltaBytes": -1360
+      },
+      "rows": [
+        {
+          "size": "raw",
+          "mimeType": "image/png",
+          "legacy": {
+            "mediaStreamBytes": 65600,
+            "mediaRequestCount": 1,
+            "mediaStreamDetails": [
+              {
+                "stream": "158:0",
+                "path": "/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=169013-1",
+                "bytes": 65600
+              }
+            ],
+            "receivedBytes": 73706,
+            "sentBytes": 6004,
+            "endpoints": ["104.21.44.6", "172.67.192.141"],
+            "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+            "mimeType": "image/png"
+          },
+          "aborted": {
+            "mediaStreamBytes": 65611,
+            "mediaRequestCount": 1,
+            "mediaStreamDetails": [
+              {
+                "stream": "159:0",
+                "path": "/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=169013-2",
+                "bytes": 65611
+              }
+            ],
+            "receivedBytes": 73718,
+            "sentBytes": 6054,
+            "endpoints": ["104.21.44.6", "172.67.192.141"],
+            "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+            "mimeType": "image/png"
+          },
+          "ranged": {
+            "mediaStreamBytes": 701,
+            "mediaRequestCount": 1,
+            "mediaStreamDetails": [
+              {
+                "stream": "160:0",
+                "path": "/ipfs/bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq?probe=169013-3",
+                "bytes": 701
+              }
+            ],
+            "receivedBytes": 7223,
+            "sentBytes": 4694,
+            "endpoints": ["104.21.44.6", "172.67.192.141"],
+            "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+            "mimeType": "image/png"
+          },
+          "optimized": {
+            "mediaStreamBytes": 0,
+            "mediaRequestCount": 0,
+            "mediaStreamDetails": [],
+            "receivedBytes": 0,
+            "sentBytes": 0,
+            "endpoints": [],
+            "transports": [],
+            "mimeType": "image/jpeg"
+          },
+          "abortedComparison": {
+            "mediaStreamReductionBytes": -11,
+            "mediaStreamReductionPct": -0.01676829268292683,
+            "receivedReductionBytes": -12,
+            "receivedReductionPct": -0.016280899791061787,
+            "sentDeltaBytes": 50
+          },
+          "rangedComparison": {
+            "mediaStreamReductionBytes": 64899,
+            "mediaStreamReductionPct": 98.9314024390244,
+            "receivedReductionBytes": 66483,
+            "receivedReductionPct": 90.20025506743006,
+            "sentDeltaBytes": -1310
+          },
+          "optimizedComparison": {
+            "mediaStreamReductionBytes": 65600,
+            "mediaStreamReductionPct": 100,
+            "receivedReductionBytes": 73706,
+            "receivedReductionPct": 100,
+            "sentDeltaBytes": -6004
+          }
+        }
+      ]
+    },
+    "videoRaw": {
+      "cid": "QmS84JWsHuZCPXXirEYCnzUptnyk2JK8ZaYidff1uxVztH",
+      "metadataMimeType": "video/mp4",
+      "sizes": ["raw"],
+      "totals": {
+        "legacy": {
+          "mediaStreamBytes": 8839324,
+          "receivedBytes": 9056922,
+          "sentBytes": 46963
+        },
+        "aborted": {
+          "mediaStreamBytes": 22583,
+          "receivedBytes": 28453,
+          "sentBytes": 5181
+        },
+        "ranged": {
+          "mediaStreamBytes": 717,
+          "receivedBytes": 6039,
+          "sentBytes": 4692
+        },
+        "optimized": {
+          "mediaStreamBytes": 0,
+          "receivedBytes": 0,
+          "sentBytes": 0
+        },
+        "abortedComparison": {
+          "mediaStreamReductionBytes": 8816741,
+          "mediaStreamReductionPct": 99.74451666213389,
+          "receivedReductionBytes": 9028469,
+          "receivedReductionPct": 99.6858424970426,
+          "sentDeltaBytes": -41782
+        },
+        "rangedComparison": {
+          "mediaStreamReductionBytes": 8838607,
+          "mediaStreamReductionPct": 99.99188851998184,
+          "receivedReductionBytes": 9050883,
+          "receivedReductionPct": 99.93332171790814,
+          "sentDeltaBytes": -42271
+        },
+        "optimizedComparison": {
+          "mediaStreamReductionBytes": 8839324,
+          "mediaStreamReductionPct": 100,
+          "receivedReductionBytes": 9056922,
+          "receivedReductionPct": 100,
+          "sentDeltaBytes": -46963
+        }
+      },
+      "incrementalRangedVsAborted": {
+        "mediaStreamReductionBytes": 21866,
+        "mediaStreamReductionPct": 96.82504538812381,
+        "receivedReductionBytes": 22414,
+        "receivedReductionPct": 78.77552454925667,
+        "sentDeltaBytes": -489
+      },
+      "rows": [
+        {
+          "size": "raw",
+          "mimeType": "video/mp4",
+          "legacy": {
+            "mediaStreamBytes": 8839324,
+            "mediaRequestCount": 1,
+            "mediaStreamDetails": [
+              {
+                "stream": "160:0",
+                "path": "/ipfs/QmS84JWsHuZCPXXirEYCnzUptnyk2JK8ZaYidff1uxVztH?probe=169730-1",
+                "bytes": 8839324
+              }
+            ],
+            "receivedBytes": 9056922,
+            "sentBytes": 46963,
+            "endpoints": ["104.21.44.6", "172.67.192.141"],
+            "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+            "mimeType": "video/mp4"
+          },
+          "aborted": {
+            "mediaStreamBytes": 22583,
+            "mediaRequestCount": 1,
+            "mediaStreamDetails": [
+              {
+                "stream": "156:0",
+                "path": "/ipfs/QmS84JWsHuZCPXXirEYCnzUptnyk2JK8ZaYidff1uxVztH?probe=169730-2",
+                "bytes": 22583
+              }
+            ],
+            "receivedBytes": 28453,
+            "sentBytes": 5181,
+            "endpoints": ["104.21.44.6", "172.67.192.141"],
+            "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+            "mimeType": "video/mp4"
+          },
+          "ranged": {
+            "mediaStreamBytes": 717,
+            "mediaRequestCount": 1,
+            "mediaStreamDetails": [
+              {
+                "stream": "160:0",
+                "path": "/ipfs/QmS84JWsHuZCPXXirEYCnzUptnyk2JK8ZaYidff1uxVztH?probe=169730-3",
+                "bytes": 717
+              }
+            ],
+            "receivedBytes": 6039,
+            "sentBytes": 4692,
+            "endpoints": ["104.21.44.6", "172.67.192.141"],
+            "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+            "mimeType": "video/mp4"
+          },
+          "optimized": {
+            "mediaStreamBytes": 0,
+            "mediaRequestCount": 0,
+            "mediaStreamDetails": [],
+            "receivedBytes": 0,
+            "sentBytes": 0,
+            "endpoints": [],
+            "transports": [],
+            "mimeType": "video/mp4"
+          },
+          "abortedComparison": {
+            "mediaStreamReductionBytes": 8816741,
+            "mediaStreamReductionPct": 99.74451666213389,
+            "receivedReductionBytes": 9028469,
+            "receivedReductionPct": 99.6858424970426,
+            "sentDeltaBytes": -41782
+          },
+          "rangedComparison": {
+            "mediaStreamReductionBytes": 8838607,
+            "mediaStreamReductionPct": 99.99188851998184,
+            "receivedReductionBytes": 9050883,
+            "receivedReductionPct": 99.93332171790814,
+            "sentDeltaBytes": -42271
+          },
+          "optimizedComparison": {
+            "mediaStreamReductionBytes": 8839324,
+            "mediaStreamReductionPct": 100,
+            "receivedReductionBytes": 9056922,
+            "receivedReductionPct": 100,
+            "sentDeltaBytes": -46963
+          }
+        }
+      ]
+    },
+    "audioPositiveRenderControl": {
+      "url": "https://data.mantodev.com/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
+      "metadataMimeType": "audio/mpeg",
+      "flowMode": "render",
+      "autoplay": true,
+      "totals": {
+        "legacy": {
+          "mediaStreamBytes": 8948664,
+          "receivedBytes": 9167500,
+          "sentBytes": 47143
+        },
+        "aborted": {
+          "mediaStreamBytes": 8950251,
+          "receivedBytes": 9171726,
+          "sentBytes": 48839
+        },
+        "ranged": {
+          "mediaStreamBytes": 8950836,
+          "receivedBytes": 9175321,
+          "sentBytes": 48339
+        },
+        "optimized": {
+          "mediaStreamBytes": 8949323,
+          "receivedBytes": 9159674,
+          "sentBytes": 49571
+        },
+        "abortedComparison": {
+          "mediaStreamReductionBytes": -1587,
+          "mediaStreamReductionPct": -0.017734490869251544,
+          "receivedReductionBytes": -4226,
+          "receivedReductionPct": -0.04609762748841015,
+          "sentDeltaBytes": 1696
+        },
+        "rangedComparison": {
+          "mediaStreamReductionBytes": -2172,
+          "mediaStreamReductionPct": -0.024271779563966197,
+          "receivedReductionBytes": -7821,
+          "receivedReductionPct": -0.08531224434142351,
+          "sentDeltaBytes": 1196
+        },
+        "optimizedComparison": {
+          "mediaStreamReductionBytes": -659,
+          "mediaStreamReductionPct": -0.007364227777464882,
+          "receivedReductionBytes": 7826,
+          "receivedReductionPct": 0.08536678483774203,
+          "sentDeltaBytes": 2428
+        }
+      },
+      "rows": [
+        {
+          "size": "raw",
+          "mimeType": "audio/mpeg",
+          "legacy": {
+            "mediaStreamBytes": 8948664,
+            "mediaRequestCount": 1,
+            "mediaStreamDetails": [
+              {
+                "stream": "165:0",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=171712-1",
+                "bytes": 8948664
+              }
+            ],
+            "receivedBytes": 9167500,
+            "sentBytes": 47143,
+            "endpoints": ["104.21.44.6", "172.67.192.141"],
+            "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+            "mimeType": "audio/mpeg"
+          },
+          "aborted": {
+            "mediaStreamBytes": 8950251,
+            "mediaRequestCount": 2,
+            "mediaStreamDetails": [
+              {
+                "stream": "162:0",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=171712-2",
+                "bytes": 584
+              },
+              {
+                "stream": "162:4",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=171712-2",
+                "bytes": 8949667
+              }
+            ],
+            "receivedBytes": 9171726,
+            "sentBytes": 48839,
+            "endpoints": ["104.21.44.6", "172.67.192.141"],
+            "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+            "mimeType": "audio/mpeg"
+          },
+          "ranged": {
+            "mediaStreamBytes": 8950836,
+            "mediaRequestCount": 2,
+            "mediaStreamDetails": [
+              {
+                "stream": "159:0",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=171712-3",
+                "bytes": 586
+              },
+              {
+                "stream": "159:4",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=171712-3",
+                "bytes": 8950250
+              }
+            ],
+            "receivedBytes": 9175321,
+            "sentBytes": 48339,
+            "endpoints": ["104.21.44.6", "172.67.192.141"],
+            "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+            "mimeType": "audio/mpeg"
+          },
+          "optimized": {
+            "mediaStreamBytes": 8949323,
+            "mediaRequestCount": 1,
+            "mediaStreamDetails": [
+              {
+                "stream": "164:0",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=171712-4",
+                "bytes": 8949323
+              }
+            ],
+            "receivedBytes": 9159674,
+            "sentBytes": 49571,
+            "endpoints": ["104.21.44.6", "172.67.192.141"],
+            "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+            "mimeType": "audio/mpeg"
+          },
+          "abortedComparison": {
+            "mediaStreamReductionBytes": -1587,
+            "mediaStreamReductionPct": -0.017734490869251544,
+            "receivedReductionBytes": -4226,
+            "receivedReductionPct": -0.04609762748841015,
+            "sentDeltaBytes": 1696
+          },
+          "rangedComparison": {
+            "mediaStreamReductionBytes": -2172,
+            "mediaStreamReductionPct": -0.024271779563966197,
+            "receivedReductionBytes": -7821,
+            "receivedReductionPct": -0.08531224434142351,
+            "sentDeltaBytes": 1196
+          },
+          "optimizedComparison": {
+            "mediaStreamReductionBytes": -659,
+            "mediaStreamReductionPct": -0.007364227777464882,
+            "receivedReductionBytes": 7826,
+            "receivedReductionPct": 0.08536678483774203,
+            "sentDeltaBytes": 2428
+          }
+        }
+      ],
+      "rangedVsLegacy": {
+        "mediaStreamDeltaBytes": 2172,
+        "mediaStreamDeltaPct": 0.024271779563966197,
+        "receivedDeltaBytes": 7821,
+        "receivedDeltaPct": 0.08531224434142351,
+        "sentDeltaBytes": 1196
+      }
+    }
+  },
+  "conclusions": [
+    "Image raw fallback: ranged probing used 701 media-stream bytes versus 65,611 for body cancellation, an additional 64,910 B (98.93%) reduction versus the merged PR #139 behavior and 98.93% versus legacy.",
+    "Video raw fallback: ranged probing used 717 media-stream bytes versus 22,583 for body cancellation, an additional 21,866 B (96.83%) reduction versus the merged PR #139 behavior and 99.99% versus legacy.",
+    "Body cancellation remained race-dependent: it saved essentially none of the small image body in this run but 99.74% of the large video body. The Range probe deterministically bounded the response to one byte plus headers and preflight overhead when supported.",
+    "Audio-positive control: when the probed media really was audio and immediately rendered, ranged probing added only 2,172 media-stream bytes (0.024%) versus the full-probe legacy flow because playback itself dominated the transfer; production avoids Range probes altogether when trusted metadata already starts with audio/."
+  ]
+}
