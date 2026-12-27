@@ -63,7 +63,7 @@ All numbers below are verified directly against 22 selected JSON artifacts (near
 
 ## 4. Pass / Fail Verdicts Against Original Program Targets (No Threshold Revisions)
 
-Per [P3-08](../tickets/p3-08.md), no failed target has been revised or relabeled as passing (`threshold_revised: false` across all rows in [`ledger.json`](ledger.json)). Section 4 of [Program Plan v0.5.1](../program-plan-v0.5.1.md) defines no signing latency target (`R-15` references only the onboarding and returning-login targets), so the three signing rows carry `NO_TARGET` and the missing signing target is returned to `dvkam` in `LB-06` (~17–19 s interactive secp256k1 WASM signing is recorded as an empirical usability finding, not a failed Section 4 target).
+Per [P3-08](../tickets/p3-08.md), no failed target has been revised or relabeled as passing (`threshold_revised: false` across all rows in [`ledger.json`](ledger.json)). Under [POC-002](../poc-scope.md#time-limits) (accepted 27 December 2026), no time limit is accepted yet and the 60-second onboarding target below is itself a proposal; the original `FAIL` verdict against that proposal is retained here without revising the baseline. Section 4 of [Program Plan v0.5.1](../program-plan-v0.5.1.md) defines no signing latency target (`R-15` references only the onboarding and returning-login targets), so the three signing rows carry `NO_TARGET` and the missing signing target is returned to `dvkam` in `LB-06` (~17–19 s interactive secp256k1 WASM signing is recorded as an empirical usability finding, not a failed Section 4 target).
 
 | Section 4 quality target | Original target | Verdict | Empirical basis |
 |---|---|---|---|
@@ -94,9 +94,9 @@ Per [P3-08](../tickets/p3-08.md), no failed target has been revised or relabeled
 - **Browser custody wall-clock distributions (`UNRUN`)**: `browser-results.json` verifies functional invariants and leakage audits, not unwrap/recovery latency percentiles.
 - **Optional Tezos curves**: `tz2` WASM/iOS **UNRUN**; `tz3` native admission & offline exit merged ([PR #111](https://github.com/dvkam/kukai/pull/111), upgraded to `cggmp24 0.7.0` in [PR #117](https://github.com/dvkam/kukai/pull/117), recommended **DEFERRED**), browser WASM/iOS **UNRUN**; `tz4` native 2-of-3 trusted-dealer signing & offline exit merged ([PR #118](https://github.com/dvkam/kukai/pull/118); in scope by owner decision of 26 December 2026 on [#16](https://github.com/dvkam/kukai/issues/16), not admitted), dealerless key setup & browser WASM/iOS **UNRUN**.
 
-### 5.2 Excluded evidence files (14 of 36 JSON files under `experiments/`)
+### 5.2 Excluded evidence files (15 of 37 JSON files under `experiments/`)
 
-The following 14 evidence/observation JSON files exist on this branch and are intentionally outside the 22 selected latency/usability ledger sources (superseded `0.7.0-alpha.3` run, build/harness metadata, non-latency unit-test logs, or duplicate raw sample dumps):
+The following 15 evidence/observation JSON files exist on this branch and are intentionally outside the 22 selected latency/usability ledger sources (superseded `0.7.0-alpha.3` run, post-C3 M1 single-device desktop run, build/harness metadata, non-latency unit-test logs, or duplicate raw sample dumps):
 
 - `experiments/ed25519-signing/browser/evidence/run.json`
 - `experiments/ed25519-signing/browser/evidence/samples.json`
@@ -107,7 +107,7 @@ The following 14 evidence/observation JSON files exist on this branch and are in
 - `experiments/secp256k1-signing/browser/evidence/run.json`
 - `experiments/secp256k1-signing/exit/evidence/local-smoke.json`
 - `experiments/secp256k1-signing/exit/evidence/namespace-2026-12-25.json`
-| `experiments/secp256k1-signing/browser/device/evidence/pc-2026-12-27.json` | Post-C3 milestone M1 single-device desktop Chromium measurement from PR #134 (key ready p90 `155.4 s` at 50 ms delay, signature ready p90 `8.9 s`; tracked under #122 M1, does not alter C3 verdict) |
+- `experiments/secp256k1-signing/browser/device/evidence/pc-2026-12-27.json` (post-C3 milestone M1 single-device desktop Chromium measurement from PR #134: key ready p90 `155.4 s` at 50 ms delay, signature ready p90 `8.9 s`; tracked under #122 M1, does not alter C3 verdict)
 - `experiments/services-comparison/evidence/run.json`
 - `experiments/solana-fees/evidence/recipient-account-run.json`
 - `experiments/solana-fees/evidence/run.json`
