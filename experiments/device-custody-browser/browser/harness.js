@@ -259,17 +259,18 @@ function createServiceGate(initialGen, initialServiceShareHex, initialDeviceId, 
   let serviceShareHex = initialServiceShareHex;
   /** @type {string | null} */
   let enrolledDevice = initialDeviceId;
-  /** @type {Map<string, { requiresIos: boolean, iosConfirmed: boolean }>} */
+  /** @type {Map<string, { iosConfirmed: boolean }>} */
   const approvals = new Map();
-  /** @type {Map<string, { deviceId: string, generation: number, signingPackage: string, nonces: string | null }>} */
+  /** Payloads that need iOS confirmation. Never cleared, so no later approval drops it. @type {Set<string>} */
+  const iosRequired = new Set();
+  /** @type {Map<string, { deviceId: string | null, generation: number, signingPackage: string, nonces: string | null }>} */
   const sessions = new Map();
 
   return {
     /** @param {string} digest @param {boolean} requiresIos */
     approve(digest, requiresIos) {
-      // A later approval of the same payload must not drop the iOS requirement.
-      const iosAlreadyRequired = approvals.get(digest)?.requiresIos === true;
-      approvals.set(digest, { requiresIos: requiresIos || iosAlreadyRequired, iosConfirmed: false });
+      if (requiresIos) iosRequired.add(digest);
+      approvals.set(digest, { iosConfirmed: false });
     },
     /** @param {string} digest */
     confirmOnIos(digest) {
@@ -293,14 +294,14 @@ function createServiceGate(initialGen, initialServiceShareHex, initialDeviceId, 
     /**
      * @param {{
      *   sessionId: string,
-     *   deviceId: string,
+     *   deviceId: string | null,
      *   generation: number,
      *   messageHex: string,
      *   deviceCommitments: string
      * }} req
      */
     openSession(req) {
-      if (req.deviceId !== enrolledDevice) {
+      if (enrolledDevice === null || req.deviceId !== enrolledDevice) {
         return { ok: false, error: 'DEVICE_NOT_ENROLLED', signingPackage: null };
       }
       if (req.generation !== activeGeneration) {
@@ -314,7 +315,7 @@ function createServiceGate(initialGen, initialServiceShareHex, initialDeviceId, 
       if (!approval) {
         return { ok: false, error: 'PAYLOAD_NOT_APPROVED', signingPackage: null };
       }
-      if (approval.requiresIos && !approval.iosConfirmed) {
+      if (iosRequired.has(digest) && !approval.iosConfirmed) {
         return { ok: false, error: 'IOS_CONFIRMATION_REQUIRED', signingPackage: null };
       }
       const round1 = JSON.parse(wasmCore().round1_commit_single_json(serviceShareHex));
@@ -453,9 +454,13 @@ function failsWith(expected, fn) {
 
 /** Turn stored values, including binary data, into searchable text. @param {unknown} value @returns {unknown} */
 function searchable(value) {
-  if (value instanceof CryptoKey) return `CryptoKey extractable=${value.extractable}`;
+  if (value instanceof CryptoKey) {
+    if (value.extractable) throw new Error('Extractable key in IndexedDB');
+    return 'CryptoKey extractable=false';
+  }
   if (value instanceof ArrayBuffer) return bytesToHex(new Uint8Array(value));
-  if (value instanceof Uint8Array) return bytesToHex(value);
+  if (ArrayBuffer.isView(value)) return bytesToHex(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+  if (value instanceof Map || value instanceof Set) return searchable(Array.from(value));
   if (Array.isArray(value)) return value.map(searchable);
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, searchable(item)]));
@@ -514,20 +519,33 @@ function containsSecret(text, needleHex) {
  */
 async function auditSelfTest() {
   const secret = randomBytes(32);
+  secret.set([0xfb, 0xef, 0xbe, 0xff, 0xff, 0xff]); // "++++////" in base64, "----____" in base64url
   const hex = bytesToHex(secret);
   const base64 = btoa(String.fromCharCode(1, 2, ...secret));
+  const base64url = btoa(String.fromCharCode(...secret))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_');
   const element = document.createElement('div');
   element.hidden = true;
-  document.body.append(element);
+  const input = document.createElement('input');
+  document.body.append(element, input);
   const db = await openCustodyDb();
   /** @type {Array<[string, () => unknown, () => unknown]>} */
   const plants = [
     ['localStorage hex', () => localStorage.setItem('plant', hex), () => localStorage.removeItem('plant')],
     ['localStorage uppercase hex', () => localStorage.setItem('plant', hex.toUpperCase()), () => localStorage.removeItem('plant')],
     ['localStorage base64', () => localStorage.setItem('plant', base64), () => localStorage.removeItem('plant')],
+    ['localStorage base64url', () => localStorage.setItem('plant', base64url), () => localStorage.removeItem('plant')],
     ['sessionStorage byte list', () => sessionStorage.setItem('plant', JSON.stringify(Array.from(secret))), () => sessionStorage.removeItem('plant')],
     ['hidden DOM text', () => (element.textContent = hex), () => (element.textContent = '')],
     ['DOM attribute', () => element.setAttribute('data-plant', hex), () => element.removeAttribute('data-plant')],
+    ['input value', () => (input.value = hex), () => (input.value = '')],
+    ['cookie', () => (document.cookie = `plant=${hex}`), () => (document.cookie = 'plant=; max-age=0')],
+    [
+      'IndexedDB DataView',
+      () => idbOp(db, STORE_PRF, 'readwrite', (store) => store.put({ deviceId: 'plant', extra: new DataView(secret.buffer) })),
+      () => idbOp(db, STORE_PRF, 'readwrite', (store) => store.delete('plant'))
+    ],
     [
       'IndexedDB field',
       () => idbOp(db, STORE_PRF, 'readwrite', (store) => store.put({ deviceId: 'plant', extra: secret })),
@@ -541,6 +559,7 @@ async function auditSelfTest() {
     if (!found) throw new Error(`Leak audit missed a planted secret: ${name}`);
   }
   element.remove();
+  input.remove();
   db.close();
   if (containsSecret(await dumpSurfaces(), hex)) throw new Error('Planted secret was not removed');
   return plants.length;
@@ -791,15 +810,17 @@ async function runCustodyPhase2(peer, startSeq) {
     deviceCommitments: commitDevice(stolenGen1DeviceHex).commitments
   });
   const revokedGen1Rejected = revokedOpenResult.error === 'DEVICE_NOT_ENROLLED';
-  // The stolen share must not get in under another device name either.
-  const otherDeviceNameRejected =
+  // The stolen share must not get in under another device name or without one either.
+  /** @param {string | null} deviceId @param {number} generation */
+  const rejectsDevice = (deviceId, generation) =>
     serviceGate.openSession({
       sessionId: 'sess-other-device',
-      deviceId: 'dev-other',
-      generation: 1,
+      deviceId,
+      generation,
       messageHex: solMsgHex,
       deviceCommitments: commitDevice(stolenGen1DeviceHex).commitments
     }).error === 'DEVICE_NOT_ENROLLED';
+  const otherDeviceNameRejected = rejectsDevice('dev-other', 1) && rejectsDevice(null, 1);
   record('COMPROMISE_ROTATE', 'REVOKE_DEVICE', 1, null, revokedGen1Rejected && otherDeviceNameRejected ? 'passed' : 'failed');
 
   /** @type {GroupJson} */
@@ -836,6 +857,7 @@ async function runCustodyPhase2(peer, startSeq) {
     messageHex: solMsgHex,
     deviceCommitments: commitDevice(stolenGen1DeviceHex).commitments
   });
+  const otherDeviceRejectedWhileEnrolled = rejectsDevice('dev-other', 2) && rejectsDevice(null, 2);
   const stalePolicyRejected = !staleOpenResult.ok && staleOpenResult.error === 'STALE_GENERATION';
   const stolenWithGen2ServiceFailed = failsWith('aggregate: Invalid signature share.', () =>
     core.sign_two_shares_hex(stolenGen1DeviceHex, gen2.service, gen2.public_key_package, solMsgHex)
@@ -848,7 +870,7 @@ async function runCustodyPhase2(peer, startSeq) {
     'STALE_SHARE_REJECTED',
     2,
     'sess-stale-1',
-    stalePolicyRejected && stolenWithGen2ServiceFailed && stolenWithGen2RecoveryFailed ? 'passed' : 'failed'
+    stalePolicyRejected && otherDeviceRejectedWhileEnrolled && stolenWithGen2ServiceFailed && stolenWithGen2RecoveryFailed ? 'passed' : 'failed'
   );
 
   // Interrupted refresh must abort cleanly without breaking gen-2
@@ -1161,12 +1183,23 @@ async function runCustodyPhase2(peer, startSeq) {
   const highExposureWithoutIosRejected = requestAsWeb('sess-adv-web-no-ios', highExposureMsgHex).error === 'IOS_CONFIRMATION_REQUIRED';
   advServiceGate.confirmOnIos(payloadDigest(highExposureMsgHex));
   const highExposureWithIosSigned = requestAsWeb('sess-adv-ios-control', highExposureMsgHex).valid;
+  // The requirement stays after the approval is used up.
+  advServiceGate.approve(payloadDigest(highExposureMsgHex), false);
+  const iosStillRequiredAfterUse = requestAsWeb('sess-adv-ios-again', highExposureMsgHex).error === 'IOS_CONFIRMATION_REQUIRED';
+  // This payload is approved again, but its session ID was used before.
+  const reusedSessionRejected = requestAsWeb('sess-adv-control', approvedMsgHex).error === 'DUPLICATE_SESSION';
   record(
     'ADVERSARIAL',
     'MALICIOUS_WEB_REJECTED_BY_HONEST_SERVICE',
     5,
     'sess-adv-web',
-    approvedPayloadSigned && usedApprovalRejected && unapprovedPayloadRejected && highExposureWithoutIosRejected && highExposureWithIosSigned
+    approvedPayloadSigned &&
+      usedApprovalRejected &&
+      reusedSessionRejected &&
+      unapprovedPayloadRejected &&
+      highExposureWithoutIosRejected &&
+      highExposureWithIosSigned &&
+      iosStillRequiredAfterUse
       ? 'passed'
       : 'failed'
   );
@@ -1240,6 +1273,7 @@ async function runCustodyPhase2(peer, startSeq) {
           sameKeyAfterRotate &&
           revokedGen1Rejected &&
           otherDeviceNameRejected &&
+          otherDeviceRejectedWhileEnrolled &&
           stalePolicyRejected &&
           stolenWithGen2ServiceFailed &&
           stolenWithGen2RecoveryFailed &&
@@ -1249,6 +1283,7 @@ async function runCustodyPhase2(peer, startSeq) {
         verifying_key_preserved: sameKeyAfterRotate,
         revoked_gen1_policy_rejected: revokedGen1Rejected,
         stolen_share_under_other_device_name_rejected: otherDeviceNameRejected,
+        other_device_rejected_while_one_is_enrolled: otherDeviceRejectedWhileEnrolled,
         residual_unerased_old_quorum_still_signs: oldQuorumStillSigns,
         stale_generation_policy_rejected: stalePolicyRejected,
         stolen_gen1_with_gen2_service_rejected: stolenWithGen2ServiceFailed,
@@ -1308,17 +1343,21 @@ async function runCustodyPhase2(peer, startSeq) {
         passed:
           approvedPayloadSigned &&
           usedApprovalRejected &&
+          reusedSessionRejected &&
           unapprovedPayloadRejected &&
           highExposureWithoutIosRejected &&
           highExposureWithIosSigned &&
+          iosStillRequiredAfterUse &&
           serviceAloneFailed &&
           serviceMsgSubstitutionFailed &&
           combinedResidualDemonstrated,
         approved_payload_signed: approvedPayloadSigned,
         used_approval_rejected: usedApprovalRejected,
+        reused_session_rejected: reusedSessionRejected,
         malicious_web_unapproved_payload_rejected: unapprovedPayloadRejected,
         malicious_web_missing_ios_rejected: highExposureWithoutIosRejected,
         ios_confirmed_payload_signed: highExposureWithIosSigned,
+        ios_still_required_after_use: iosStillRequiredAfterUse,
         compromised_service_alone_rejected: serviceAloneFailed,
         compromised_service_msg_substitution_rejected: serviceMsgSubstitutionFailed,
         combined_web_and_service_residual_r22_demonstrated: combinedResidualDemonstrated

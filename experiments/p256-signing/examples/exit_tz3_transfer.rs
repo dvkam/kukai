@@ -7,9 +7,8 @@ use std::{
 };
 
 use cggmp24::{
-  generic_ec::Point,
+  generic_ec::{curves::Secp256r1, Point},
   key_share::{reconstruct_secret_key, IncompleteKeyShare},
-  supported_curves::Secp256r1,
 };
 use wallet_p256_signing_experiment::{
   tezos::{

@@ -13,6 +13,7 @@
     "experiments/tz4-screen/exit/check_tz4.py",
     "scripts/check-g3-review.py",
     "scripts/check-program-docs.py",
+    "scripts/dependency_watch.py",
     "tests",
     "experiments/web_limits",
     "experiments/token_amounts",
@@ -21,6 +22,7 @@
     "experiments/device-custody-browser/browser/run.py",
     "experiments/ed25519-signing/browser/run.py",
     "experiments/secp256k1-signing/browser/run.py",
+    "experiments/secp256k1-signing/browser/device/measure.py",
     "experiments/secp256k1_presignatures",
     "experiments/web-wallet-performance",
     "experiments/tezos-balance-refresh/run.py"

@@ -5,7 +5,7 @@ use blake2::{
   },
   Blake2b,
 };
-use cggmp24::{supported_curves::Secp256r1, DataToSign};
+use cggmp24::{suite::Secp256r1, DataToSign};
 use p256::{
   ecdsa::{signature::hazmat::PrehashVerifier, Signature, SigningKey, VerifyingKey},
   elliptic_curve::{ops::Reduce, scalar::IsHigh, ScalarPrimitive},
@@ -199,7 +199,7 @@ pub fn blake2b_256(bytes: &[u8]) -> [u8; 32] {
 
 pub fn tezos_data_to_sign(unsigned_op: &[u8]) -> DataToSign<Secp256r1> {
   let watermarked = watermarked_bytes(GENERIC_WATERMARK, unsigned_op);
-  DataToSign::digest::<Blake2b<U32>>(&watermarked)
+  DataToSign::from_different_digest(Blake2b::<U32>::new().chain_update(&watermarked))
 }
 
 pub fn is_canonical_low_s(raw_sig: &[u8; 64]) -> bool {

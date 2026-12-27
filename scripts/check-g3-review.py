@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -35,9 +36,16 @@ TEZOS_KEY_MAP = {
 }
 REQUIRED_DECISIONS = ('Q-06', 'Q-08', 'Q-09', 'Q-27', 'Q-28')
 CLOSED_DECISION_STATUSES = frozenset({'decided', 'closed', 'accepted'})
+KEY_EVIDENCE_FIELDS = (
+    'independent_review_booked',
+    'iphone_measured',
+    'browser_wasm_measured',
+    'offline_exit_verified',
+)
 REQUIRED_ARTIFACTS = (
     'docs/program/program-plan-v0.5.1.md',
     'docs/program/poc-scope.md',
+    'docs/program/decisions.md',
     'docs/program/owners.md',
     'docs/program/v1-done.md',
     'docs/program/capabilities/README.md',
@@ -51,10 +59,11 @@ REQUIRED_ARTIFACTS = (
     'experiments/ed25519-signing/exit/evidence/run.json',
     'experiments/secp256k1-signing/Cargo.lock',
     'experiments/secp256k1-signing/evidence/native-results.json',
-    'experiments/secp256k1-signing/browser/evidence/latency-2026-12-24.json',
+    'experiments/secp256k1-signing/browser/evidence/latency-2026-12-25.json',
     'experiments/secp256k1-signing/exit/evidence/run.json',
     'experiments/secp256k1_presignatures/evidence/run.json',
     'experiments/p256-signing/Cargo.lock',
+    'experiments/p256-signing/verify.md',
     'experiments/tz4-screen/Cargo.lock',
     'experiments/tz4-screen/evidence/run.json',
     'experiments/device-custody-browser/Cargo.lock',
@@ -65,6 +74,28 @@ REQUIRED_ARTIFACTS = (
     'experiments/recovery-model/evidence/run.json',
     'experiments/signing-approval-model/evidence/run.json',
 )
+README_KEY_ROW_PREFIXES = {
+    'ed25519_floor': '**Ed25519**',
+    'secp256k1_floor': '**secp256k1**',
+    'tezos_tz2': '**Tezos `tz2`**',
+    'tezos_tz3': '**Tezos `tz3`**',
+    'tezos_tz4': '**Tezos `tz4`**',
+    'tezos_tz5': '**Tezos `tz5`**',
+}
+RECOMMENDATION_README_PREFIXES = {
+    'candidate_for_admission_after_hardware_and_audit_gates': '**Candidate for admission**',
+    'blocked_until_latency_and_audit_gates': '**Blocked**',
+    'admit': '**Admit**',
+    'defer': '**Defer**',
+    'in_scope_not_admitted': '**In scope by owner decision, not admitted**',
+    'defer_post_v1': '**Defer post-v1**',
+}
+L2_README_PREFIXES = {
+    'unavailable': '**Unavailable**',
+    'verified_poc': '**Verified (PoC)**',
+    'verified': '**Verified**',
+}
+CGGMP24_ADVISORIES_BEFORE_0_7_0 = ('GHSA-8rvc-c42h-gjmq', 'GHSA-4rfx-jcfc-7v4p')
 
 
 def sha256_file(path: Path) -> str:
@@ -96,6 +127,43 @@ def _extract_distinct_states(baseline_path: Path) -> int:
   return int(match.group(1))
 
 
+def _parse_semver(version: str) -> tuple[int, int, int, str]:
+  match = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?', version)
+  if match is None:
+    raise ValueError(f'Unsupported semantic version string: {version!r}')
+  return (int(match.group(1)), int(match.group(2)), int(match.group(3)), match.group(4) or '')
+
+
+def _required_advisories_for_crate(crate: str, version: str) -> tuple[str, ...]:
+  if crate == 'cggmp24':
+    major, minor, patch, prerelease = _parse_semver(version)
+    if (major, minor, patch) < (0, 7, 0) or ((major, minor, patch) == (0, 7, 0) and bool(prerelease)):
+      return CGGMP24_ADVISORIES_BEFORE_0_7_0
+  return ()
+
+
+def _read_lockfile_crate_version(lockfile_path: Path, crate_name: str) -> str:
+  data = tomllib.loads(lockfile_path.read_text(encoding='utf-8'))
+  packages = data.get('package', [])
+  versions = sorted({
+      pkg['version']
+      for pkg in packages
+      if isinstance(pkg, dict) and pkg.get('name') == crate_name and isinstance(pkg.get('version'), str)
+  })
+  if len(versions) != 1:
+    raise ValueError(
+        f'Expected exactly one version of {crate_name!r} in {lockfile_path}, found {versions!r}'
+    )
+  return versions[0]
+
+
+def _require_evidence_in_artifacts(label: str, evidence_path: Any, artifacts: dict[str, Any]) -> None:
+  if not isinstance(evidence_path, str) or not evidence_path:
+    raise ValueError(f'{label} requires an evidence file path in manifest artifacts')
+  if evidence_path not in artifacts:
+    raise ValueError(f'{label} evidence path {evidence_path!r} must be hashed in manifest artifacts')
+
+
 def check_artifacts(root: Path, manifest: dict[str, Any]) -> None:
   artifacts = manifest.get('artifacts')
   if not isinstance(artifacts, dict) or not artifacts:
@@ -117,6 +185,61 @@ def check_artifacts(root: Path, manifest: dict[str, Any]) -> None:
       raise ValueError(
           f'Artifact digest mismatch for {rel_path}: expected {expected_sha}, got {actual_sha}'
       )
+
+
+def check_lockfile_versions_and_advisories(
+    root: Path, manifest: dict[str, Any], readme_text: str
+) -> None:
+  key_types = manifest.get('key_types')
+  if not isinstance(key_types, dict):
+    raise TypeError('Manifest missing key_types')
+  missing_keys = [k for k in REQUIRED_KEY_TYPES if k not in key_types]
+  if missing_keys:
+    raise ValueError(f'Manifest missing required key types: {missing_keys}')
+  artifacts = manifest['artifacts']
+  required_readme_advisories: set[str] = set()
+
+  for key_name in REQUIRED_KEY_TYPES:
+    entry = key_types[key_name]
+    lockfile = entry.get('lockfile')
+    if lockfile is not None and lockfile not in artifacts:
+      raise ValueError(f'Lockfile {lockfile} for {key_name} must be hashed in artifacts')
+
+    pinned_crate = entry.get('pinned_crate')
+    pinned_version = entry.get('pinned_version')
+    if pinned_crate is None:
+      if pinned_version is not None:
+        raise ValueError(f'{key_name} has pinned_version without pinned_crate')
+      continue
+
+    if not isinstance(lockfile, str):
+      raise TypeError(f'{key_name} has pinned_crate {pinned_crate!r} without a lockfile')
+    actual_version = _read_lockfile_crate_version(root / lockfile, pinned_crate)
+    if pinned_version != actual_version:
+      raise ValueError(
+          f'{key_name} pinned_version {pinned_version!r} does not match '
+          f'{pinned_crate} {actual_version!r} in {lockfile}'
+      )
+    expected_impl_prefix = f'{pinned_crate} {actual_version}'
+    if not str(entry.get('pinned_implementation', '')).startswith(expected_impl_prefix):
+      raise ValueError(
+          f'{key_name} pinned_implementation {entry.get("pinned_implementation")!r} '
+          f'must start with {expected_impl_prefix!r}'
+      )
+
+    required_advisories = _required_advisories_for_crate(pinned_crate, actual_version)
+    listed = set(entry.get('critical_advisories') or [])
+    missing_advisories = [adv for adv in required_advisories if adv not in listed]
+    if missing_advisories:
+      raise ValueError(
+          f'{key_name} uses affected {pinned_crate} {actual_version} and must list '
+          f'critical advisories {missing_advisories}'
+      )
+    required_readme_advisories.update(required_advisories)
+
+  for advisory in sorted(required_readme_advisories):
+    if advisory not in readme_text:
+      raise ValueError(f'README must list active critical advisory {advisory}')
 
 
 def check_empirical_counts(root: Path, manifest: dict[str, Any]) -> None:
@@ -167,7 +290,7 @@ def check_empirical_counts(root: Path, manifest: dict[str, Any]) -> None:
       counts['ed25519_browser_tezos_sign_p50_ms'],
   )
 
-  secp_browser = load_json(root / 'experiments/secp256k1-signing/browser/evidence/latency-2026-12-24.json')
+  secp_browser = load_json(root / 'experiments/secp256k1-signing/browser/evidence/latency-2026-12-25.json')
   _assert_equal('secp256k1_browser_passed', secp_browser['passed'], True)
   _assert_equal('secp256k1_browser_samples', len(secp_browser['samples']), counts['secp256k1_browser_samples'])
   setup = secp_browser['setup']['timings_ms']
@@ -214,6 +337,11 @@ def check_empirical_counts(root: Path, manifest: dict[str, Any]) -> None:
       'p3_05_secret_needles_checked',
       p3_05['report_secret_needles_checked'],
       counts['p3_05_secret_needles_checked'],
+  )
+  _assert_equal(
+      'p3_05_planted_leaks_detected',
+      p3_05['cases']['secret_leakage_audit']['planted_leaks_detected'],
+      counts['p3_05_planted_leaks_detected'],
   )
 
   p3_07 = load_json(root / 'experiments/services-comparison/evidence/run.json')
@@ -305,11 +433,18 @@ def check_gate_invariants(root: Path, manifest: dict[str, Any], readme_text: str
     raise ValueError(f'Manifest missing required key types: {missing_keys}')
 
   artifacts = manifest['artifacts']
+
+  # Every measured/booked/verified key-level boolean claim must cite an artifact in manifest.artifacts.
   for key_name in REQUIRED_KEY_TYPES:
     entry = key_types[key_name]
-    lockfile = entry.get('lockfile')
-    if lockfile is not None and lockfile not in artifacts:
-      raise ValueError(f'Lockfile {lockfile} for {key_name} must be hashed in artifacts')
+    evidence = entry.get('evidence')
+    if not isinstance(evidence, dict):
+      raise TypeError(f'{key_name} missing evidence map')
+    for field in KEY_EVIDENCE_FIELDS:
+      if entry.get(field) is True:
+        _require_evidence_in_artifacts(f'{key_name}.{field}', evidence.get(field), artifacts)
+      elif evidence.get(field) is not None:
+        raise ValueError(f'{key_name}.{field} is false but still cites evidence {evidence.get(field)!r}')
 
   # Unsupported L2 refresh must be explicitly marked unavailable, never passing.
   for key_name in UNAVAILABLE_L2_KEYS:
@@ -317,6 +452,10 @@ def check_gate_invariants(root: Path, manifest: dict[str, Any], readme_text: str
       raise ValueError(
           f'{key_name} has no production L2 refresh implementation and must mark l2_refresh_status="unavailable"'
       )
+
+  # Owned tz4 accounts are in scope by owner decision (#16, #129), never recommended for deferral.
+  if str(key_types['tezos_tz4'].get('recommendation', '')).startswith('defer'):
+    raise ValueError('tezos_tz4 is in scope by owner decision (2026-12-26, #16/#129) and cannot recommend deferral')
 
   # Default Tezos account recommendation must map to a non-deferred Tezos key type.
   default_tz = manifest.get('default_tezos_account_recommendation')
@@ -344,9 +483,24 @@ def check_gate_invariants(root: Path, manifest: dict[str, Any], readme_text: str
     if entry.get('production_gate_status') != 'admitted' or _key_admission_unmet(entry):
       floor_blocked = True
 
-  prereqs = manifest.get('prerequisite_gates', {})
-  prereqs_open = any(prereqs.get(gate) != 'passed' for gate in ('G1', 'G2', 'C2', 'C3'))
-  signoff_pending = manifest.get('owner_signoff') != 'accepted'
+  prereqs = manifest.get('prerequisite_gates')
+  if not isinstance(prereqs, dict):
+    raise TypeError('Manifest missing prerequisite_gates')
+  prereqs_open = False
+  for gate in ('G1', 'G2', 'C2', 'C3'):
+    gate_entry = prereqs.get(gate)
+    if not isinstance(gate_entry, dict):
+      raise TypeError(f'Prerequisite gate {gate} must be an object with status and evidence')
+    gate_status = gate_entry.get('status')
+    if gate_status == 'passed':
+      _require_evidence_in_artifacts(f'prerequisite_gates.{gate}', gate_entry.get('evidence'), artifacts)
+    else:
+      prereqs_open = True
+
+  signoff = manifest.get('owner_signoff')
+  signoff_pending = signoff != 'accepted'
+  if signoff == 'accepted':
+    _require_evidence_in_artifacts('owner_signoff', manifest.get('owner_signoff_evidence'), artifacts)
 
   decisions = manifest.get('architecture_decisions')
   if not isinstance(decisions, dict):
@@ -354,11 +508,16 @@ def check_gate_invariants(root: Path, manifest: dict[str, Any], readme_text: str
   missing_decisions = [d for d in REQUIRED_DECISIONS if d not in decisions]
   if missing_decisions:
     raise ValueError(f'Manifest missing required architecture decisions: {missing_decisions}')
-  decisions_open = any(
-      not isinstance(decisions[d], dict)
-      or decisions[d].get('status') not in CLOSED_DECISION_STATUSES
-      for d in REQUIRED_DECISIONS
-  )
+  decisions_open = False
+  for d in REQUIRED_DECISIONS:
+    dec_entry = decisions[d]
+    if not isinstance(dec_entry, dict):
+      raise TypeError(f'Architecture decision {d} must be an object')
+    dec_status = dec_entry.get('status')
+    if dec_status in CLOSED_DECISION_STATUSES:
+      _require_evidence_in_artifacts(f'architecture_decisions.{d}', dec_entry.get('evidence'), artifacts)
+    else:
+      decisions_open = True
 
   if verdict == 'pass' and (floor_blocked or prereqs_open or signoff_pending or decisions_open):
     raise ValueError(
@@ -377,12 +536,77 @@ def check_gate_invariants(root: Path, manifest: dict[str, Any], readme_text: str
   if signoff_pending and '| Open |' not in q27_rows[0]:
     raise ValueError('Q-27 must remain Open in docs/program/owners.md while owner_signoff is pending')
 
-  # Verify README reflects the verdict, Q-27, G5 requirement, and has no broken local links.
   if verdict.upper() not in readme_text:
     raise ValueError(f'README must state current verdict {verdict.upper()}')
-  for required_token in ('Q-27', 'G5', 'GHSA-8rvc-c42h-gjmq', 'GHSA-4rfx-jcfc-7v4p'):
+  for required_token in ('Q-27', 'G5'):
     if required_token not in readme_text:
       raise ValueError(f'README missing required reference: {required_token}')
+
+
+def check_readme_table_and_default(manifest: dict[str, Any], readme_text: str) -> None:
+  key_types = manifest['key_types']
+  table_rows: dict[str, list[str]] = {}
+  for line in readme_text.splitlines():
+    if not line.startswith('| '):
+      continue
+    cells = [cell.strip() for cell in line.strip().strip('|').split('|')]
+    if len(cells) != 7:
+      continue
+    for key_name, prefix in README_KEY_ROW_PREFIXES.items():
+      if cells[0].startswith(prefix):
+        table_rows[key_name] = cells
+
+  missing_rows = [k for k in REQUIRED_KEY_TYPES if k not in table_rows]
+  if missing_rows:
+    raise ValueError(f'README key admission table missing rows for: {missing_rows}')
+
+  for key_name in REQUIRED_KEY_TYPES:
+    entry = key_types[key_name]
+    cells = table_rows[key_name]
+    pinned_cell, l2_cell, rec_cell, status_cell = cells[2], cells[4], cells[5], cells[6]
+
+    pinned_crate = entry.get('pinned_crate')
+    pinned_version = entry.get('pinned_version')
+    if pinned_crate is not None and pinned_version is not None:
+      expected_pin = f'`{pinned_crate} {pinned_version}`'
+      if expected_pin not in pinned_cell:
+        raise ValueError(
+            f'README table row for {key_name} must cite {expected_pin}; got {pinned_cell!r}'
+        )
+
+    l2_status = entry.get('l2_refresh_status')
+    expected_l2 = L2_README_PREFIXES.get(l2_status)
+    if expected_l2 is None or not l2_cell.startswith(expected_l2):
+      raise ValueError(
+          f'README table L2 refresh for {key_name} out of sync with manifest ({l2_status!r}): '
+          f'got {l2_cell!r}'
+      )
+    if l2_status == 'unavailable' and ('verified' in l2_cell.lower() or 'passed' in l2_cell.lower()):
+      raise ValueError(f'README table L2 refresh for {key_name} cannot claim verified/passed')
+
+    rec = entry.get('recommendation')
+    expected_rec = RECOMMENDATION_README_PREFIXES.get(rec)
+    if expected_rec is None or not rec_cell.startswith(expected_rec):
+      raise ValueError(
+          f'README table recommendation for {key_name} out of sync with manifest ({rec!r}): '
+          f'got {rec_cell!r}'
+      )
+
+    gate_status = str(entry.get('production_gate_status', ''))
+    expected_status_prefix = f'**{gate_status.capitalize()}**'
+    if not status_cell.startswith(expected_status_prefix):
+      raise ValueError(
+          f'README table G3 status for {key_name} out of sync with manifest ({gate_status!r}): '
+          f'expected prefix {expected_status_prefix!r}, got {status_cell!r}'
+      )
+
+  default_tz = manifest['default_tezos_account_recommendation']
+  expected_default_line = f'**Recommendation: `{default_tz}`'
+  if expected_default_line not in readme_text:
+    raise ValueError(
+        f'README default Tezos account recommendation out of sync with manifest: '
+        f'expected {expected_default_line!r}'
+    )
 
 
 def check_readme_counts(manifest: dict[str, Any], readme_text: str) -> None:
@@ -416,7 +640,9 @@ def check_readme_counts(manifest: dict[str, Any], readme_text: str) -> None:
           f"**{counts['p3_05_trace_events']}** trace events across "
           f"**{counts['p3_05_sessions']}** sessions and "
           f"**{counts['p3_05_max_generation']}** generations, "
-          f"**{counts['p3_05_secret_needles_checked']}** secret needles scanned"
+          f"**{counts['p3_05_secret_needles_checked']}** secret needles scanned "
+          f"(**0** leaked; **{counts['p3_05_planted_leaks_detected']}/{counts['p3_05_planted_leaks_detected']}** "
+          'planted leaks caught)'
       ),
       (
           f"abstract model (`{counts['p3_07_verus_model_verified']} verified, "
@@ -454,14 +680,16 @@ def verify_g3_packet(root: Path = ROOT, packet_dir: Path | None = None) -> None:
   manifest = load_json(directory / 'manifest.json')
   readme_text = (directory / 'README.md').read_text(encoding='utf-8')
   check_artifacts(root, manifest)
+  check_lockfile_versions_and_advisories(root, manifest, readme_text)
   check_empirical_counts(root, manifest)
   check_gate_invariants(root, manifest, readme_text)
+  check_readme_table_and_default(manifest, readme_text)
   check_readme_counts(manifest, readme_text)
 
 
 def main() -> None:
   verify_g3_packet(ROOT, PACKET_DIR)
-  print('G3 review packet artifacts, empirical counts, and gate invariants pass')
+  print('G3 review packet artifacts, lockfile versions, evidence links, counts, and gate invariants pass')
 
 
 if __name__ == '__main__':

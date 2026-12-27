@@ -11,6 +11,6 @@ python3 experiments/library-build-check/run.py --output /tmp/kukai-library-check
 
 The output directory must not already exist. The script verifies package archive checksums, copies the checked-in dependency locks, and runs all four checks. Each result records its exact command, exit code, and log path in `results.json`. A failed check makes the script exit nonzero. A download or setup failure aborts the run and must not be reported as a passing check.
 
-FROST uses its default features. CGGMP24 uses its defaults plus `curve-secp256k1`. No unsafe preimage-bypass feature or mock cryptography is enabled. Dependencies retain their upstream licenses. The script implements no cryptographic primitive.
+FROST uses its default features. CGGMP24 uses its defaults plus `suite-secp256k1`. No unsafe preimage-bypass feature or mock cryptography is enabled. Dependencies retain their upstream licenses. The script implements no cryptographic primitive.
 
 The source pins and archive hashes are in [sources.json](sources.json). The [capability record](../../docs/program/capabilities/README.md) explains the limits and outstanding experiments.

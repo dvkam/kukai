@@ -1,0 +1,48 @@
+name: Dependency watch
+
+on:
+  schedule:
+    - cron: '27 6 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '**/package-lock.json'
+      - '**/pnpm-lock.yaml'
+      - '**/Cargo.lock'
+      - 'experiments/library-build-check/locks/*.lock'
+      - '**/requirements*.txt'
+      - 'scripts/dependency_watch.py'
+      - 'tests/test_dependency_watch.py'
+      - '.github/workflows/dependency-watch.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    if: github.event_name == 'pull_request' || github.ref != 'refs/heads/production'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/dependency_watch.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  weekly:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/production'
+    concurrency: dependency-watch-publish
+    permissions:
+      contents: read
+      issues: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/dependency_watch.py --publish
+        env:
+          GH_TOKEN: ${{ github.token }}

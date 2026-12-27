@@ -47,6 +47,10 @@ export class SwapLiquidityConfirmComponent extends ModalComponent implements OnI
   externalReq: boolean = false;
   transactions: FullyPreparedTransaction[] = [];
   semaphore = false;
+  isSubmitting = false;
+  get busy(): boolean {
+    return this.isOpen || this.isSubmitting;
+  }
 
   defaultTransactionParams: DefaultTransactionParams = zeroTxParams;
 
@@ -226,10 +230,11 @@ export class SwapLiquidityConfirmComponent extends ModalComponent implements OnI
     }
   }
   async inject(): Promise<void> {
-    if (this.semaphore) {
+    if (this.semaphore || this.isSubmitting) {
       return;
     }
     if (this.walletService.isLedgerWallet()) {
+      this.isSubmitting = true;
       await this.broadCastLedgerTransaction();
       this.sendResponse = null;
       ModalComponent.currentModel.next({ name: '', data: null });
@@ -238,6 +243,7 @@ export class SwapLiquidityConfirmComponent extends ModalComponent implements OnI
         this.messageService.addError('Invalid fee');
         return;
       }
+      this.isSubmitting = true;
       const pwd = this.password;
       this.password = '';
       this.messageService.startSpinner('Signing transaction...');
@@ -253,6 +259,7 @@ export class SwapLiquidityConfirmComponent extends ModalComponent implements OnI
         await this.sendTransaction(keys);
         ModalComponent.currentModel.next({ name: '', data: null });
       } else {
+        this.isSubmitting = false;
         this.messageService.stopSpinner();
         if (this.walletService.wallet instanceof TorusWallet) {
           this.pwdInvalid = `Authorization failed`;
@@ -386,6 +393,8 @@ export class SwapLiquidityConfirmComponent extends ModalComponent implements OnI
     );
   }
   closeModalAction(emit: string = null): void {
+    // It cannot be taken back anymore, and closing would give its answer to the next request.
+    if (emit === null && this.isSubmitting) return;
     ModalComponent.currentModel.next({ name: '', data: null });
     this.operationResponse.emit(emit);
     this.reset();
@@ -411,6 +420,7 @@ export class SwapLiquidityConfirmComponent extends ModalComponent implements OnI
     this.pwdInvalid = '';
     this.advancedForm = false;
     this.externalReq = false;
+    this.isSubmitting = false;
 
     this.expectedLqd = undefined;
     this.minimumLqd = undefined;

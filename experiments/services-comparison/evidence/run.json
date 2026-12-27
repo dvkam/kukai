@@ -9,7 +9,7 @@
   },
   "executable_file": "rust/src/state_machine.rs",
   "executable_sha256": "95f60a7bbd8324db85d966dc32789126dffd454f3df3f67dc2529242dfc360ed",
-  "contracts_sha256": "6f003687d2ca5c45cd00490a62772c4f7b5e1df7a786dc17b6cdb31c6912131c",
+  "contracts_sha256": "c741ba0efe1d277130cee784f1e7bc6d4755caeeb14370f309a212835bd6041c",
   "executable_baseline": {
     "verified": 26,
     "errors": 0
@@ -137,6 +137,13 @@
     {
       "name": "executable_objection_ignores_base_delay",
       "obligation": "REC6COnce",
+      "verified": 25,
+      "errors": 1,
+      "detected": true
+    },
+    {
+      "name": "executable_constructor_caps_dispute_delay",
+      "obligation": "REC6BTime",
       "verified": 25,
       "errors": 1,
       "detected": true

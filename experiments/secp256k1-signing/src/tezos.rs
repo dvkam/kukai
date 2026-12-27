@@ -2,9 +2,7 @@ use blake2::{
   digest::{consts::U32, Digest},
   Blake2b,
 };
-use cggmp24::{
-  key_share::AnyKeyShare, supported_curves::Secp256k1, DataToSign, KeyShare, Signature,
-};
+use cggmp24::{key_share::AnyKeyShare, suite::Secp256k1, DataToSign, KeyShare, Signature};
 use rand_core::OsRng;
 
 use crate::execution_id;
@@ -45,7 +43,7 @@ pub fn tezos_digest(watermarked: &[u8]) -> [u8; 32] {
 
 pub fn tezos_data_to_sign(unsigned: &[u8]) -> DataToSign<Secp256k1> {
   let watermarked = watermark_operation(unsigned, GENERIC_WATERMARK);
-  DataToSign::digest::<Blake2b256>(&watermarked)
+  DataToSign::from_different_digest(Blake2b256::new_with_prefix(&watermarked))
 }
 
 pub fn threshold_sign_tezos(

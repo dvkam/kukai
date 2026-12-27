@@ -46,4 +46,4 @@ Pass `--unisolated-smoke` instead of `--parent-net-inode "$parent_net"` on hosts
 
 ## Recorded run
 
-The 24 December 2026 Linux x86_64 private-namespace run (`OpenSSL 3.0.2 15 Mar 2022`) passed all three threshold-signing cases (`sign_challenge_ms`: 1999, `sign_chain_1_ms`: 1952, `sign_chain_8453_ms`: 2057 after 68775 ms setup) and all ten signer refusal controls (including `mismatched_aux`) with `interfaces: ["lo"]` and `external_ipv4_route: "unreachable"`. [Namespace run output](evidence/threshold-namespace-run.json)
+The 25 December 2026 Linux x86_64 private-namespace run with CGGMP24 0.7.0 (`OpenSSL 3.5.5 27 Jan 2026`) passed all three threshold-signing cases (`sign_challenge_ms`: 3429, `sign_chain_1_ms`: 3246, `sign_chain_8453_ms`: 3125 after 204690 ms setup, on a host shared with other jobs) and all ten signer refusal controls (including `mismatched_aux`) with `interfaces: ["lo"]` and `external_ipv4_route: "unreachable"`. [Namespace run output](evidence/threshold-namespace-run.json)

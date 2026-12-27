@@ -6,9 +6,10 @@ use alloy_consensus::{transaction::SignerRecoverable, SignableTransaction, TxEnv
 use alloy_eips::eip2718::{Decodable2718, Encodable2718};
 use alloy_primitives::{Address, Signature, U256};
 use cggmp24::{
-  generic_ec::{Point, Scalar},
-  key_share::{reconstruct_secret_key, AnyKeyShare},
-  supported_curves::Secp256k1,
+  backend::Integer,
+  generic_ec::{curves::Secp256k1 as Secp256k1Curve, Point, Scalar},
+  key_share::{reconstruct_secret_key, AnyKeyShare, Validate},
+  suite::Secp256k1,
   PartialSignature,
 };
 use wallet_secp256k1_signing_experiment::{
@@ -52,7 +53,7 @@ fn user_quorum_signs_ethereum_and_base_transactions_without_service() {
   let account = Address::from_raw_public_key(&public[1..]);
   for key in &shares {
     let id = support::execution_id();
-    let data = cggmp24::DataToSign::digest::<sha3::Keccak256>(b"insufficient quorum probe");
+    let data = cggmp24::DataToSign::digest(b"insufficient quorum probe");
     let rejected = round_based::sim::run(1, |i, party| async move {
       cggmp24::signing(cggmp24::ExecutionId::new(&id), i, &[key.i], key)
         .sign(&mut rand_core::OsRng, party, &data)
@@ -93,47 +94,65 @@ fn user_quorum_signs_ethereum_and_base_transactions_without_service() {
     );
   }
 
-  // Cloning is deliberate here: it models an implementation that kept a copy instead of
-  // consuming the presignature once. Both messages verify, and their reused nonce exposes the key.
+  // GHSA-4rfx-jcfc-7v4p: 0.7.0-alpha.3 accepted a signer with one invalid range proof.
+  for proof in [0, 1] {
+    for rejected in support::sign_with_invalid_range_proofs(&shares, proof) {
+      let error = format!("{:?}", rejected.unwrap_err());
+      assert!(error.contains("EncProofOfK"), "proof {proof}: {error}");
+    }
+  }
+  // Related to GHSA-8rvc-c42h-gjmq: 0.7.0 also refuses s or t equal to 1 or -1. The forged proof
+  // from the advisory is not tested here.
+  let service = &shares[0].aux.pedersen_params[1];
+  for weak in [Integer::one(), &service.hat_N - 1] {
+    for replace_s in [true, false] {
+      let mut share = shares[0].clone().into_inner();
+      let parameters = &mut share.aux.pedersen_params[1];
+      *(if replace_s {
+        &mut parameters.s
+      } else {
+        &mut parameters.t
+      }) = weak.clone();
+      assert!(share.validate().is_err());
+    }
+  }
+
+  // The library consumes a presignature on use. A wallet that prepares presignatures in advance
+  // must store them, and restoring the same stored copy twice models a rolled-back database or
+  // backup. Both messages verify, and their reused nonce exposes the key.
   let (presignatures, commitments) = generate_presignatures(&shares);
+  let stored: Vec<_> = presignatures
+    .into_iter()
+    .map(|presignature| serde_json::to_vec(&presignature.dangerous_to_wire()).unwrap())
+    .collect();
   let first_tx = support::transfer(1);
   let mut second_tx = support::transfer(1);
   second_tx.nonce += 1;
   let first_data = data_to_sign(&first_tx);
   let second_data = data_to_sign(&second_tx);
   assert_ne!(first_data.to_scalar(), second_data.to_scalar());
-  let first_partials: Vec<_> = presignatures
-    .iter()
-    .cloned()
-    .map(|presignature| presignature.issue_partial_signature(first_data))
-    .collect();
-  let second_partials: Vec<_> = presignatures
-    .iter()
-    .cloned()
-    .map(|presignature| presignature.issue_partial_signature(second_data))
-    .collect();
-  let first_signature =
-    PartialSignature::combine(&first_partials, &commitments, first_data).unwrap();
-  let second_signature =
-    PartialSignature::combine(&second_partials, &commitments, second_data).unwrap();
-  first_signature
-    .verify(&shares[0].shared_public_key(), &first_data)
-    .unwrap();
-  second_signature
-    .verify(&shares[0].shared_public_key(), &second_data)
-    .unwrap();
+  let [first, second] = [first_data, second_data].map(|data| {
+    let partials: Vec<_> = stored
+      .iter()
+      .map(|bytes| support::restore_presignature(bytes).issue_partial_signature(data))
+      .collect();
+    let signature = PartialSignature::combine(&partials, &commitments, data).unwrap();
+    signature
+      .verify(&shares[0].shared_public_key(), &data)
+      .unwrap();
+    // Use the raw partial sums rather than Signature::s because combine applies low-s normalization.
+    let sigma: Scalar<Secp256k1Curve> = partials.iter().map(|partial| partial.sigma).sum();
+    // 0.7.0 scales the nonce by a hash of the message and a point that every signer holds. Undo it.
+    let sigma = sigma * support::rerandomization_factor(&stored[0], data);
+    (data.to_scalar(), Scalar::from(signature.r), sigma)
+  });
 
-  // Use the raw partial sums rather than Signature::s because combine applies low-s normalization.
-  let first_sigma: Scalar<Secp256k1> = first_partials.iter().map(|partial| partial.sigma).sum();
-  let second_sigma: Scalar<Secp256k1> = second_partials.iter().map(|partial| partial.sigma).sum();
-  let first_message = first_data.to_scalar();
-  let second_message = second_data.to_scalar();
-  // CGGMP's sigma equation uses the inverted nonce q: sigma = q * message + q * r * secret.
-  let reused_inverse_nonce =
-    (first_sigma - second_sigma) * (first_message - second_message).invert().unwrap();
-  let r = Scalar::from(first_signature.r);
-  let extracted_secret = (first_sigma - reused_inverse_nonce * first_message)
-    * (reused_inverse_nonce * r).invert().unwrap();
+  // Each sigma is q * message + q * r * secret, with the same inverted nonce q both times.
+  let (first_message, first_r, first_sigma) = first;
+  let (second_message, second_r, second_sigma) = second;
+  let denominator = first_sigma * second_r - second_sigma * first_r;
+  let extracted_secret =
+    (first_message * second_sigma - second_message * first_sigma) * denominator.invert().unwrap();
   assert_eq!(
     Point::generator() * extracted_secret,
     shares[0].shared_public_key()
@@ -177,8 +196,7 @@ fn user_quorum_signs_ethereum_and_base_transactions_without_service() {
 
   // Only long-lived key packages are serialized. Nonces and presignatures never enter the backup.
   let backup = serde_json::to_vec(&shares).unwrap();
-  let restored: Vec<cggmp24::KeyShare<cggmp24::supported_curves::Secp256k1>> =
-    serde_json::from_slice(&backup).unwrap();
+  let restored: Vec<cggmp24::KeyShare<Secp256k1>> = serde_json::from_slice(&backup).unwrap();
   let tx = support::transfer(8453);
   let signature = support::threshold_sign(&restored, &tx);
   assert_eq!(tx.into_signed(signature).recover_signer().unwrap(), account);
