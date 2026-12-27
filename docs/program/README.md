@@ -12,6 +12,7 @@ These records define the program and its execution status.
 - [Owner register](owners.md) assigns the 33 open questions and 27 risks to `dvkam`.
 - [Dependency watch](dependency-watch.md) covers weekly and PR advisory checks and the inherited wallet triage for R-13.
 - [Decision record](decisions.md) separates accepted decisions from proposals.
+- [React web app layout](react-web-layout.md) records the `apps/web` folder layout, toolchain pins, and provisional first read-only journey for M4a.
 - [Provenance inventory](provenance/README.md) pins inherited sources and records the PoC reuse boundary.
 - [Capability survey](capabilities/README.md) records cryptographic APIs, audit limits, build evidence, and toolchain conflicts.
 - [Custody threat model and shared experiment cases](threat-model/README.md) map candidate paths, attackers and expected results.
