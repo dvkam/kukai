@@ -550,6 +550,32 @@ describe('TzktService', () => {
     expect((result as any).should_prefer_symbol).toBeUndefined();
   });
 
+  it('preserves capitalized Series and Symbol aliases in projected portfolio metadata', async () => {
+    const contract = 'KT1LMHLAnZcYPmRLbbrRr8i8ZcRkrAWaEax5';
+    spyOn(window, 'fetch').and.resolveTo(Response.json([projectedMetadataRow(contract, '0', 'fa2', { Series: 'Capital series', Symbol: 'CAP' })]));
+
+    service.loadPortfolioMetadata('tz1Account', [`${contract}:0`]);
+    const result = await service.getTokenMetadata(contract, '0', MetadataSource.TzktOnly);
+
+    expect(result).toEqual(
+      jasmine.objectContaining({
+        series: 'Capital series',
+        symbol: 'CAP',
+        tokenType: 'FA2'
+      })
+    );
+  });
+
+  it('keeps an all-null projected Rarible metadata row null', async () => {
+    const contract = 'KT18pVpRXKPY2c4U2yFEGSH3ZnhB2kL8kwXS';
+    spyOn(window, 'fetch').and.resolveTo(Response.json([projectedMetadataRow(contract, '7', 'fa2', null)]));
+
+    service.loadPortfolioMetadata('tz1Account', [`${contract}:7`]);
+    const result = await service.getTokenMetadata(contract, '7', MetadataSource.TzktOnly);
+
+    expect(result).toBeNull();
+  });
+
   it('falls back to Taquito when TzKT metadata is incomplete', async () => {
     const contract = 'KT1TokenContract';
     const originalMainnet = CONSTANTS.MAINNET;

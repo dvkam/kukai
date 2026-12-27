@@ -27,6 +27,7 @@ BASE_FIELDS = 'token.contract.address,token.tokenId,token.standard'
 TOKEN_METADATA_JSON_FIELDS = [
     'name',
     'symbol',
+    'Symbol',
     'decimals',
     'description',
     'artifactUri',
@@ -36,6 +37,7 @@ TOKEN_METADATA_JSON_FIELDS = [
     'shouldPreferSymbol',
     'isBooleanAmount',
     'series',
+    'Series',
     'ttl',
     'mintingTool',
     'formats',

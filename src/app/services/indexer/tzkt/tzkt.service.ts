@@ -111,6 +111,7 @@ interface TzktRecordsResponse {
 export const TOKEN_METADATA_JSON_FIELDS = [
   'name',
   'symbol',
+  'Symbol',
   'decimals',
   'description',
   'artifactUri',
@@ -120,6 +121,7 @@ export const TOKEN_METADATA_JSON_FIELDS = [
   'shouldPreferSymbol',
   'isBooleanAmount',
   'series',
+  'Series',
   'ttl',
   'mintingTool',
   'formats',
@@ -304,7 +306,7 @@ export class TzktService implements Indexer {
         metadata[TOKEN_METADATA_JSON_FIELDS[i]] = value;
       }
     }
-    return metadata;
+    return Object.keys(metadata).length ? metadata : null;
   }
 
   private readTokenMetadataRow(row: any): any {

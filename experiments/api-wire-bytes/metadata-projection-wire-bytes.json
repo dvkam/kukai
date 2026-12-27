@@ -1,10 +1,11 @@
 {
-  "measured_at": "2026-12-27T13:34:27.926352+00:00",
+  "measured_at": "2026-12-27T14:05:55.124842+00:00",
   "endpoint": "https://kukai.api.tzkt.io/v1/tokens/balances",
   "metric": "exact compressed response-body bytes with Accept-Encoding: gzip, plus GET request-target length accounting; headers and transport framing excluded",
   "projected_metadata_fields": [
     "name",
     "symbol",
+    "Symbol",
     "decimals",
     "description",
     "artifactUri",
@@ -14,6 +15,7 @@
     "shouldPreferSymbol",
     "isBooleanAmount",
     "series",
+    "Series",
     "ttl",
     "mintingTool",
     "formats",
@@ -35,35 +37,35 @@
       "semantic_validation": {
         "projected_values_match_inherited_rows": true,
         "compared_rows": 0,
-        "compared_fields_per_row": 24
+        "compared_fields_per_row": 26
       },
       "inherited": {
         "row_count": 0,
         "compressed_body_bytes": 22,
         "uncompressed_body_bytes": 2,
         "content_encoding": "gzip",
-        "elapsed_seconds": 0.679
+        "elapsed_seconds": 0.678
       },
       "candidate": {
         "row_count": 0,
         "compressed_body_bytes": 22,
         "uncompressed_body_bytes": 2,
         "content_encoding": "gzip",
-        "elapsed_seconds": 0.679
+        "elapsed_seconds": 0.675
       },
       "request_target_bytes": {
         "inherited": 179,
-        "candidate": 815,
-        "increase": 636
+        "candidate": 859,
+        "increase": 680
       },
       "elapsed_seconds": {
-        "inherited_samples": [0.678, 0.679],
-        "candidate_samples": [0.701, 0.679],
-        "inherited_median": 0.679,
-        "candidate_median": 0.69
+        "inherited_samples": [0.776, 0.678],
+        "candidate_samples": [0.671, 0.675],
+        "inherited_median": 0.727,
+        "candidate_median": 0.673
       },
       "compressed_body_reduction_pct": 0.0,
-      "body_plus_request_target_reduction_pct": -316.42
+      "body_plus_request_target_reduction_pct": -338.31
     },
     "small": {
       "address": "tz2UGCaWcno2p8KnneQEuaVYQwynPGu4kDSu",
@@ -71,35 +73,35 @@
       "semantic_validation": {
         "projected_values_match_inherited_rows": true,
         "compared_rows": 49,
-        "compared_fields_per_row": 24
+        "compared_fields_per_row": 26
       },
       "inherited": {
         "row_count": 49,
         "compressed_body_bytes": 27919,
         "uncompressed_body_bytes": 90189,
         "content_encoding": "gzip",
-        "elapsed_seconds": 0.859
+        "elapsed_seconds": 0.963
       },
       "candidate": {
         "row_count": 49,
-        "compressed_body_bytes": 22828,
-        "uncompressed_body_bytes": 67769,
+        "compressed_body_bytes": 22848,
+        "uncompressed_body_bytes": 68259,
         "content_encoding": "gzip",
-        "elapsed_seconds": 0.846
+        "elapsed_seconds": 0.881
       },
       "request_target_bytes": {
         "inherited": 179,
-        "candidate": 815,
-        "increase": 636
+        "candidate": 859,
+        "increase": 680
       },
       "elapsed_seconds": {
-        "inherited_samples": [0.841, 0.859],
-        "candidate_samples": [0.86, 0.846],
-        "inherited_median": 0.85,
-        "candidate_median": 0.853
+        "inherited_samples": [0.85, 0.963],
+        "candidate_samples": [0.845, 0.881],
+        "inherited_median": 0.906,
+        "candidate_median": 0.863
       },
-      "compressed_body_reduction_pct": 18.23,
-      "body_plus_request_target_reduction_pct": 15.86
+      "compressed_body_reduction_pct": 18.16,
+      "body_plus_request_target_reduction_pct": 15.63
     },
     "medium": {
       "address": "tz1N9VWmcoARa9uzDdKqGx62r7gwujhNsgB3",
@@ -107,35 +109,35 @@
       "semantic_validation": {
         "projected_values_match_inherited_rows": true,
         "compared_rows": 372,
-        "compared_fields_per_row": 24
+        "compared_fields_per_row": 26
       },
       "inherited": {
         "row_count": 372,
         "compressed_body_bytes": 119491,
         "uncompressed_body_bytes": 524701,
         "content_encoding": "gzip",
-        "elapsed_seconds": 1.174
+        "elapsed_seconds": 1.365
       },
       "candidate": {
         "row_count": 372,
-        "compressed_body_bytes": 87060,
-        "uncompressed_body_bytes": 378135,
+        "compressed_body_bytes": 87142,
+        "uncompressed_body_bytes": 381855,
         "content_encoding": "gzip",
-        "elapsed_seconds": 1.179
+        "elapsed_seconds": 1.215
       },
       "request_target_bytes": {
         "inherited": 179,
-        "candidate": 815,
-        "increase": 636
+        "candidate": 859,
+        "increase": 680
       },
       "elapsed_seconds": {
-        "inherited_samples": [1.189, 1.174],
-        "candidate_samples": [1.196, 1.179],
-        "inherited_median": 1.181,
-        "candidate_median": 1.188
+        "inherited_samples": [1.177, 1.365],
+        "candidate_samples": [1.181, 1.215],
+        "inherited_median": 1.271,
+        "candidate_median": 1.198
       },
-      "compressed_body_reduction_pct": 27.14,
-      "body_plus_request_target_reduction_pct": 26.57
+      "compressed_body_reduction_pct": 27.07,
+      "body_plus_request_target_reduction_pct": 26.46
     },
     "large": {
       "address": "tz1ZQNJ2jb7WcoYjFaSsboAC6YUs1T577A95",
@@ -143,35 +145,35 @@
       "semantic_validation": {
         "projected_values_match_inherited_rows": true,
         "compared_rows": 2049,
-        "compared_fields_per_row": 24
+        "compared_fields_per_row": 26
       },
       "inherited": {
         "row_count": 2049,
         "compressed_body_bytes": 861245,
         "uncompressed_body_bytes": 3219782,
         "content_encoding": "gzip",
-        "elapsed_seconds": 3.454
+        "elapsed_seconds": 3.903
       },
       "candidate": {
         "row_count": 2049,
-        "compressed_body_bytes": 615575,
-        "uncompressed_body_bytes": 2323586,
+        "compressed_body_bytes": 615968,
+        "uncompressed_body_bytes": 2344076,
         "content_encoding": "gzip",
-        "elapsed_seconds": 2.818
+        "elapsed_seconds": 3.231
       },
       "request_target_bytes": {
         "inherited": 179,
-        "candidate": 815,
-        "increase": 636
+        "candidate": 859,
+        "increase": 680
       },
       "elapsed_seconds": {
-        "inherited_samples": [3.392, 3.454],
-        "candidate_samples": [3.305, 2.818],
-        "inherited_median": 3.423,
-        "candidate_median": 3.062
+        "inherited_samples": [5.148, 3.903],
+        "candidate_samples": [3.307, 3.231],
+        "inherited_median": 4.526,
+        "candidate_median": 3.269
       },
-      "compressed_body_reduction_pct": 28.52,
-      "body_plus_request_target_reduction_pct": 28.45
+      "compressed_body_reduction_pct": 28.48,
+      "body_plus_request_target_reduction_pct": 28.39
     }
   },
   "single_token_projection_control": {
@@ -183,114 +185,114 @@
         "contract": "KT1EpGgjQs73QfFJs9z7m1Mxm5MTnpC2tqse",
         "token_id": "57465",
         "inherited_compressed_body_bytes": 824,
-        "candidate_compressed_body_bytes": 452,
-        "compressed_body_bytes_saved": 372,
-        "request_target_bytes_increase": 498,
-        "net_body_and_request_target_bytes_saved": -126
+        "candidate_compressed_body_bytes": 462,
+        "compressed_body_bytes_saved": 362,
+        "request_target_bytes_increase": 530,
+        "net_body_and_request_target_bytes_saved": -168
       },
       {
         "contract": "KT1EpGgjQs73QfFJs9z7m1Mxm5MTnpC2tqse",
         "token_id": "58982",
         "inherited_compressed_body_bytes": 822,
-        "candidate_compressed_body_bytes": 452,
-        "compressed_body_bytes_saved": 370,
-        "request_target_bytes_increase": 498,
-        "net_body_and_request_target_bytes_saved": -128
+        "candidate_compressed_body_bytes": 462,
+        "compressed_body_bytes_saved": 360,
+        "request_target_bytes_increase": 530,
+        "net_body_and_request_target_bytes_saved": -170
       },
       {
         "contract": "KT1A5P4ejnLix13jtadsfV9GCnXLMNnab8UT",
         "token_id": "0",
         "inherited_compressed_body_bytes": 289,
-        "candidate_compressed_body_bytes": 308,
-        "compressed_body_bytes_saved": -19,
-        "request_target_bytes_increase": 498,
-        "net_body_and_request_target_bytes_saved": -517
+        "candidate_compressed_body_bytes": 318,
+        "compressed_body_bytes_saved": -29,
+        "request_target_bytes_increase": 530,
+        "net_body_and_request_target_bytes_saved": -559
       },
       {
         "contract": "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton",
         "token_id": "412888",
         "inherited_compressed_body_bytes": 730,
-        "candidate_compressed_body_bytes": 506,
-        "compressed_body_bytes_saved": 224,
-        "request_target_bytes_increase": 498,
-        "net_body_and_request_target_bytes_saved": -274
+        "candidate_compressed_body_bytes": 516,
+        "compressed_body_bytes_saved": 214,
+        "request_target_bytes_increase": 530,
+        "net_body_and_request_target_bytes_saved": -316
       },
       {
         "contract": "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton",
         "token_id": "286282",
         "inherited_compressed_body_bytes": 734,
-        "candidate_compressed_body_bytes": 533,
-        "compressed_body_bytes_saved": 201,
-        "request_target_bytes_increase": 498,
-        "net_body_and_request_target_bytes_saved": -297
+        "candidate_compressed_body_bytes": 543,
+        "compressed_body_bytes_saved": 191,
+        "request_target_bytes_increase": 530,
+        "net_body_and_request_target_bytes_saved": -339
       },
       {
         "contract": "KT1KEa8z6vWXDJrVqtMrAeDVzsvxat3kHaCE",
         "token_id": "193396",
         "inherited_compressed_body_bytes": 813,
-        "candidate_compressed_body_bytes": 525,
-        "compressed_body_bytes_saved": 288,
-        "request_target_bytes_increase": 498,
-        "net_body_and_request_target_bytes_saved": -210
+        "candidate_compressed_body_bytes": 535,
+        "compressed_body_bytes_saved": 278,
+        "request_target_bytes_increase": 530,
+        "net_body_and_request_target_bytes_saved": -252
       },
       {
         "contract": "KT1KEa8z6vWXDJrVqtMrAeDVzsvxat3kHaCE",
         "token_id": "197669",
         "inherited_compressed_body_bytes": 892,
-        "candidate_compressed_body_bytes": 663,
-        "compressed_body_bytes_saved": 229,
-        "request_target_bytes_increase": 498,
-        "net_body_and_request_target_bytes_saved": -269
+        "candidate_compressed_body_bytes": 669,
+        "compressed_body_bytes_saved": 223,
+        "request_target_bytes_increase": 530,
+        "net_body_and_request_target_bytes_saved": -307
       },
       {
         "contract": "KT1AM3PV1cwmGRw28DVTgsjjsjHvmL6z4rGh",
         "token_id": "0",
         "inherited_compressed_body_bytes": 206,
-        "candidate_compressed_body_bytes": 236,
-        "compressed_body_bytes_saved": -30,
-        "request_target_bytes_increase": 498,
-        "net_body_and_request_target_bytes_saved": -528
+        "candidate_compressed_body_bytes": 246,
+        "compressed_body_bytes_saved": -40,
+        "request_target_bytes_increase": 530,
+        "net_body_and_request_target_bytes_saved": -570
       },
       {
         "contract": "KT1KEa8z6vWXDJrVqtMrAeDVzsvxat3kHaCE",
         "token_id": "446130",
         "inherited_compressed_body_bytes": 1111,
-        "candidate_compressed_body_bytes": 778,
-        "compressed_body_bytes_saved": 333,
-        "request_target_bytes_increase": 498,
-        "net_body_and_request_target_bytes_saved": -165
+        "candidate_compressed_body_bytes": 782,
+        "compressed_body_bytes_saved": 329,
+        "request_target_bytes_increase": 530,
+        "net_body_and_request_target_bytes_saved": -201
       },
       {
         "contract": "KT1KEa8z6vWXDJrVqtMrAeDVzsvxat3kHaCE",
         "token_id": "446146",
         "inherited_compressed_body_bytes": 1113,
-        "candidate_compressed_body_bytes": 781,
-        "compressed_body_bytes_saved": 332,
-        "request_target_bytes_increase": 498,
-        "net_body_and_request_target_bytes_saved": -166
+        "candidate_compressed_body_bytes": 786,
+        "compressed_body_bytes_saved": 327,
+        "request_target_bytes_increase": 530,
+        "net_body_and_request_target_bytes_saved": -203
       },
       {
         "contract": "KT1LjmAdYQCLBjwv4S2oFkEzyHVkomAf5MrW",
         "token_id": "15644",
         "inherited_compressed_body_bytes": 1033,
-        "candidate_compressed_body_bytes": 760,
-        "compressed_body_bytes_saved": 273,
-        "request_target_bytes_increase": 498,
-        "net_body_and_request_target_bytes_saved": -225
+        "candidate_compressed_body_bytes": 764,
+        "compressed_body_bytes_saved": 269,
+        "request_target_bytes_increase": 530,
+        "net_body_and_request_target_bytes_saved": -261
       },
       {
         "contract": "KT1LjmAdYQCLBjwv4S2oFkEzyHVkomAf5MrW",
         "token_id": "16229",
         "inherited_compressed_body_bytes": 904,
-        "candidate_compressed_body_bytes": 591,
-        "compressed_body_bytes_saved": 313,
-        "request_target_bytes_increase": 498,
-        "net_body_and_request_target_bytes_saved": -185
+        "candidate_compressed_body_bytes": 594,
+        "compressed_body_bytes_saved": 310,
+        "request_target_bytes_increase": 530,
+        "net_body_and_request_target_bytes_saved": -220
       }
     ],
-    "compressed_body_bytes_saved": 2886,
-    "request_target_bytes_increase": 5976,
-    "net_body_and_request_target_bytes_saved": -3090,
+    "compressed_body_bytes_saved": 2794,
+    "request_target_bytes_increase": 6360,
+    "net_body_and_request_target_bytes_saved": -3566,
     "samples_with_net_savings": 0
   }
 }
