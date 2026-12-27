@@ -93,6 +93,17 @@ describe('[ Coordinator ]', () => {
     expect(service).toBeTruthy();
   });
 
+  it('records a transfer to an own account whose activity never loaded', () => {
+    const sender = { address: 'tz1Sender', activities: [] };
+    const receiver = { address: 'tz1Receiver', activities: null };
+    (TestBed.inject(WalletService) as any).wallet = { getAccount: (address: string) => [sender, receiver].find((account) => account.address === address) };
+
+    service.addUnconfirmedOperations('tz1Sender', { opHash: 'op', transactions: [{ amount: '1', destination: 'tz1Receiver' }] });
+
+    expect(sender.activities.length).toBe(1);
+    expect(receiver.activities).toBeNull();
+  });
+
   it('keeps discover out of the background price scheduler', () => {
     const internals = service as any;
     spyOn(internals.signalService, 'init');
@@ -130,6 +141,46 @@ describe('[ Coordinator ]', () => {
 
       jasmine.clock().tick(service.longDelayActivity - service.defaultDelayActivity);
       expect(updateTransactions).toHaveBeenCalledTimes(2);
+    } finally {
+      service.stop(address);
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('refreshes an account at once when it becomes active after a long pause', async () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate();
+    const address = 'tz1InactiveAccount';
+    const walletService = TestBed.inject(WalletService);
+    const activityService = TestBed.inject(ActivityService);
+    (walletService as any).wallet = {
+      getAccounts: () => [],
+      getAccount: () => undefined
+    };
+    const updateTransactions = spyOn(activityService, 'updateTransactions').and.returnValue(of({ upToDate: true, balance: 0 } as any));
+
+    try {
+      await service.start(address, service.longDelayActivity);
+      jasmine.clock().tick(service.longDelayActivity - 1000);
+      expect(updateTransactions).toHaveBeenCalledTimes(1);
+
+      await service.start(address, service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      // Its data is fresh now, so switching back and forth sends nothing.
+      await service.start(address, service.longDelayActivity);
+      await service.start(address, service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+
+      // One second before the active cadence is due it is still fresh, at the cadence it is not.
+      await service.start(address, service.longDelayActivity);
+      jasmine.clock().tick(service.defaultDelayActivity - 1000);
+      await service.start(address, service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(2);
+      await service.start(address, service.longDelayActivity);
+      jasmine.clock().tick(1000);
+      await service.start(address, service.defaultDelayActivity);
+      expect(updateTransactions).toHaveBeenCalledTimes(3);
     } finally {
       service.stop(address);
       jasmine.clock().uninstall();

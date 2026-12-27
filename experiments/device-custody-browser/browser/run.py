@@ -11,7 +11,13 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-from playwright.sync_api import Error, Route, WebSocketRoute, sync_playwright
+from playwright.sync_api import (
+    ConsoleMessage,
+    Error,
+    Route,
+    WebSocketRoute,
+    sync_playwright,
+)
 
 ORIGIN = "http://localhost:8124/"
 HARNESS = Path(__file__).with_name("harness.js")
@@ -180,6 +186,7 @@ def run(package: dict[str, bytes], chrome: str) -> dict[str, Any]:
         "harness_sha256": hashlib.sha256(harness_source.encode("utf8")).hexdigest(),
         "unexpected_page_requests": 0,
         "page_errors": 0,
+        "console_secret_free": False,
         "phase1": None,
         "cases": None,
         "trace": [],
@@ -190,7 +197,7 @@ def run(package: dict[str, bytes], chrome: str) -> dict[str, Any]:
     }
 
     def serve(route: Route) -> None:
-        url = route.request.url
+        url = route.request.url if route.request.method == "GET" else ""
         if url == ORIGIN:
             route.fulfill(
                 content_type="text/html",
@@ -206,12 +213,17 @@ def run(package: dict[str, bytes], chrome: str) -> dict[str, Any]:
             result["unexpected_page_requests"] += 1
             route.abort()
 
-    def block_websocket(socket: WebSocketRoute) -> None:
+    def block_websocket(_socket: WebSocketRoute) -> None:
+        # A routed socket never reaches the network. Closing it here would block the runner.
         result["unexpected_page_requests"] += 1
-        socket.close()
 
     def count_page_error(_error: Error) -> None:
         result["page_errors"] += 1
+
+    console: list[str] = []
+
+    def collect_console_message(message: ConsoleMessage) -> None:
+        console.append(message.text)
 
     ephemeral_needles: list[str] = []
 
@@ -225,6 +237,7 @@ def run(package: dict[str, bytes], chrome: str) -> dict[str, Any]:
                 context.route_web_socket("**/*", block_websocket)
                 page = context.new_page()
                 page.on("pageerror", count_page_error)
+                page.on("console", collect_console_message)
 
                 cdp = context.new_cdp_session(page)
                 cdp.send("WebAuthn.enable")
@@ -287,6 +300,10 @@ def run(package: dict[str, bytes], chrome: str) -> dict[str, Any]:
         result, ephemeral_needles
     )
 
+    result["console_secret_free"] = bool(ephemeral_needles) and not any(
+        contains_secret("\n".join(console), needle) for needle in ephemeral_needles
+    )
+
     cases = result["cases"] or {}
     all_cases_passed = bool(cases) and all(
         isinstance(case, dict) and case.get("passed") is True for case in cases.values()
@@ -299,6 +316,7 @@ def run(package: dict[str, bytes], chrome: str) -> dict[str, Any]:
         and result["report_secret_free"] is True
         and result["unexpected_page_requests"] == 0
         and result["page_errors"] == 0
+        and result["console_secret_free"] is True
         and "browser_error" not in result
     )
     return result

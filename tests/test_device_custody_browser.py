@@ -25,29 +25,35 @@ class DeviceCustodyBrowserTests(unittest.TestCase):
         self.assertTrue(self.evidence["report_secret_free"])
         self.assertEqual(self.evidence["unexpected_page_requests"], 0)
         self.assertEqual(self.evidence["page_errors"], 0)
+        self.assertIs(self.evidence["console_secret_free"], True)
+        self.assertIs(self.evidence["phase1"]["passed"], True)
+        self.assertIs(self.evidence["phase1"]["prf_extractable"], False)
         self.assertFalse(self.evidence["phase1"]["webcrypto_extractable"])
         self.assertEqual(self.evidence["phase1"]["webcrypto_export_error"], "InvalidAccessError")
         self.assertEqual(self.evidence["cases"]["secret_leakage_audit"]["leaked_count"], 0)
-        self.assertGreater(self.evidence["cases"]["secret_leakage_audit"]["planted_leaks_detected"], 0)
+        self.assertEqual(self.evidence["cases"]["secret_leakage_audit"]["planted_leaks_detected"], 11)
+        self.assertEqual(self.evidence["cases"]["secret_leakage_audit"]["secret_needles_checked"], 81)
+        self.assertEqual(self.evidence["report_secret_needles_checked"], 81)
         self.assertEqual(
-            self.evidence["cases"]["secret_leakage_audit"]["secret_needles_checked"],
-            self.evidence["report_secret_needles_checked"],
-        )
-        self.assertEqual(
-            set(self.evidence["cases"]),
-            {
-                "reload_unwrap_and_sign",
-                "lock_logout_tamper_and_replacement_passkey",
-                "single_device_compromise_and_rotation",
-                "revocation_cutoff_race_and_concurrency",
-                "recovery_quorum_reenrollment_and_restore",
-                "adversarial_malicious_web_and_compromised_service",
-                "secret_leakage_audit",
+            {name: len(case) for name, case in self.evidence["cases"].items()},
+            {  # Number of recorded fields
+                "reload_unwrap_and_sign": 7,
+                "lock_logout_tamper_and_replacement_passkey": 10,
+                "single_device_compromise_and_rotation": 11,
+                "revocation_cutoff_race_and_concurrency": 8,
+                "recovery_quorum_reenrollment_and_restore": 14,
+                "adversarial_malicious_web_and_compromised_service": 11,
+                "secret_leakage_audit": 4,
             },
         )
         for name, case in self.evidence["cases"].items():
             for field, value in case.items():
                 self.assertIsNot(value, False, f"{name}.{field}")
+                self.assertIsNotNone(value, f"{name}.{field}")
+            self.assertIs(case["passed"], True, name)
+        recovery = self.evidence["cases"]["recovery_quorum_reenrollment_and_restore"]
+        self.assertEqual(recovery["dispute_deadline_after_first_objection"], 4)
+        self.assertEqual(recovery["dispute_deadline_after_repeat_objection"], 4)
         self.assertEqual(
             self.evidence["harness_sha256"],
             hashlib.sha256(runner.HARNESS.read_bytes()).hexdigest(),
@@ -56,11 +62,15 @@ class DeviceCustodyBrowserTests(unittest.TestCase):
 
         validation = runner.validate_trace(self.evidence["trace"])
         self.assertTrue(validation["passed"], validation["errors"])
+        self.assertEqual(validation, self.evidence["trace_validation"])
         self.assertEqual(validation["max_generation"], 5)
         self.assertEqual(validation["session_count"], 10)
         self.assertTrue(
             self.evidence["cases"]["recovery_quorum_reenrollment_and_restore"]["storage_persisted_at_gen5"]
         )
+
+    def test_validate_trace_rejects_a_truncated_trace(self) -> None:
+        self.assertFalse(runner.validate_trace(self.evidence["trace"][:-1])["passed"])
 
     def test_validate_trace_rejects_missing_session_id_on_signing_event(self) -> None:
         tampered = copy.deepcopy(self.evidence["trace"])

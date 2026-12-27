@@ -360,7 +360,11 @@ export class TzktService implements Indexer {
     return { counter: '', tokens: tokenBalances };
   }
   async isUsedAccount(address: string): Promise<boolean> {
-    const accountInfo = await (await fetch(`${CONSTANTS.API_URL}/accounts/${address}`)).json();
+    const response = await fetch(`${CONSTANTS.API_URL}/accounts/${address}`);
+    if (!response.ok) {
+      throw new Error(`Indexer request failed: ${response.status}`);
+    }
+    const accountInfo = await response.json();
     return Boolean(accountInfo && (accountInfo?.type === 'user' || accountInfo?.balance || accountInfo?.tokenBalancesCount));
   }
   async getOperations(address: string, knownTokenIds: string[], wallet: WalletObject, signal?: AbortSignal): Promise<any> {

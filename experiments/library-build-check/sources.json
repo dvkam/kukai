@@ -15,16 +15,16 @@
     },
     {
       "name": "cggmp24",
-      "version": "0.7.0-alpha.3",
-      "checksum": "c9a4f50f2c7c98676f10857cda178b6eea8468a8f95edba0745c8c1e288ebd25",
-      "source_revision": "d1ec5af47f93a909adc8a16aedd82a175f5b06b1",
+      "version": "0.7.0",
+      "checksum": "f5976ff7efe893a011c0e8c655c31df62d6bee9fb9ad888f2cd7142c9ab2e8cf",
+      "source_revision": "2a6aef4ac43924bc91003dfdb8d6d19eb054e56c",
       "repository": "https://github.com/LFDT-Lockness/cggmp21",
       "license": "MIT OR Apache-2.0",
       "rust_version": null,
-      "created_at": "2025-12-04T14:54:17.355073Z",
-      "archive_url": "https://static.crates.io/crates/cggmp24/cggmp24-0.7.0-alpha.3.crate",
+      "created_at": "2026-12-03T13:52:21.158602Z",
+      "archive_url": "https://static.crates.io/crates/cggmp24/cggmp24-0.7.0.crate",
       "features": [
-        "curve-secp256k1"
+        "suite-secp256k1"
       ]
     }
   ]

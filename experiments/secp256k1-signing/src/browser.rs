@@ -6,8 +6,7 @@ use alloy_primitives::{Address, U256};
 use cggmp24::{
   generic_ec::Point,
   key_share::{reconstruct_secret_key, AnyKeyShare},
-  security_level::SecurityLevel128,
-  supported_curves::Secp256k1,
+  suite::{Secp256k1, SecurityLevel128},
   KeyShare, PartialSignature,
 };
 use rand_core::OsRng;
@@ -79,7 +78,7 @@ pub fn run_setup(first_primes: String, second_primes: String, third_primes: Stri
   let clock = web_sys::window().unwrap().performance().unwrap();
   let primes = [first_primes, second_primes, third_primes]
     .into_iter()
-    .map(|json| serde_json::from_str::<cggmp24::PregeneratedPrimes>(&json).unwrap())
+    .map(|json| serde_json::from_str(&json).unwrap())
     .collect();
   let (cores, core_dkg) = timed(&clock, dkg);
   let (mut shares, auxiliary) = timed(&clock, || complete_key_shares(cores, primes));

@@ -675,7 +675,7 @@ export class SwapLiquidityComponent extends ModalComponent {
         }
         this.simSemaphore--;
       };
-      this.estimateService.estimateTransactions(JSON.parse(JSON.stringify(txs)), this.activeAccount.address, undefined, callback);
+      this.estimateService.estimateTransactions(JSON.parse(JSON.stringify(txs)), this.activeAccount.address, undefined, callback, this.activeAccount);
     } else {
       this.latestSimError = prevSimError;
     }

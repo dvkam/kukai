@@ -9,10 +9,10 @@ use std::{
 use alloy_consensus::{SignableTransaction, TxEnvelope};
 use alloy_eips::eip2718::Encodable2718;
 use alloy_primitives::Address;
-use cggmp24::{key_share::AnyKeyShare, supported_curves::Secp256k1, DataToSign, KeyShare};
+use cggmp24::{key_share::AnyKeyShare, suite::Secp256k1, DataToSign, KeyShare};
 use k256::ecdsa::Signature as K256Signature;
 use rand_core::OsRng;
-use sha3::Keccak256;
+use sha3::{Digest, Keccak256};
 use wallet_secp256k1_signing_experiment::{
   execution_id, exit_challenge_message, exit_fixture_transfer, threshold_sign, DEVICE,
   PARTICIPANTS, RECOVERY, THRESHOLD,
@@ -74,7 +74,7 @@ fn sign_challenge() -> Result<(), Box<dyn Error>> {
   let (account, shares) = load_quorum()?;
   let challenge = fs::read("challenge").map_err(|error| format!("challenge: {error}"))?;
   let message = exit_challenge_message(&account, &challenge)?;
-  let data = DataToSign::digest::<Keccak256>(&message);
+  let data = DataToSign::from_different_digest(Keccak256::new_with_prefix(&message));
   let id = execution_id();
   let indices: Vec<_> = shares.iter().map(|share| share.i).collect();
   let indices = &indices;

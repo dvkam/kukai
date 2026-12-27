@@ -2,13 +2,14 @@
 
 These records define the program and its execution status.
 
-- [Program plan v0.5.1](program-plan-v0.5.1.md) preserves the uploaded planning baseline byte for byte.
+- [Program plan v0.5.1](program-plan-v0.5.1.md) preserves the uploaded planning baseline byte for byte. It names cggmp24 0.7.0-alpha.3, which has [two critical faults](capabilities/README.md#security-and-audit-boundaries). The experiments use 0.7.0.
 - [Release 1 definition of done](v1-done.md) lists the production evidence and launch verdict.
 - [Inherited web wallet UX handover](ux/inherited-web-review.md) records the browser walkthrough and retests.
 - [Solo PoC scope](poc-scope.md) records the current unfunded execution decision.
 - [Merge policy](merge-policy.md) requires green GitHub CI and an interrogate round for every future PR.
 - [Charter](charter.md) records accepted scope, exclusions, research gaps, and decision authority.
 - [Owner register](owners.md) assigns the 33 open questions and 27 risks to `dvkam`.
+- [Dependency watch](dependency-watch.md) covers weekly and PR advisory checks and the inherited wallet triage for R-13.
 - [Decision record](decisions.md) separates accepted decisions from proposals.
 - [Provenance inventory](provenance/README.md) pins inherited sources and records the PoC reuse boundary.
 - [Capability survey](capabilities/README.md) records cryptographic APIs, audit limits, build evidence, and toolchain conflicts.

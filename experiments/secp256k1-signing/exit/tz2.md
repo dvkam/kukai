@@ -28,4 +28,4 @@ unshare --user --map-root-user --net -- python3 experiments/secp256k1-signing/ex
 
 The runner requires a different network namespace inode, loopback as the sole interface and no external IPv4 route. Use `--unisolated-smoke` instead of `--parent-net-inode "$parent_net"` on hosts without unprivileged user namespaces.
 
-The recorded private-namespace run verified both reveal and transfer signatures, 13 Taquito verification rejections, 4 Base58Check prefix/checksum rejections and 9 signer refusals. [Local namespace output](evidence/tz2-local-namespace.json)
+The recorded private-namespace run of 25 December 2026 with CGGMP24 0.7.0 verified both reveal and transfer signatures, 13 Taquito verification rejections, 4 Base58Check prefix/checksum rejections and 9 signer refusals. [Local namespace output](evidence/tz2-local-namespace.json)

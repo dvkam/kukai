@@ -55,6 +55,9 @@ MAX_APPROVAL_LIFETIME_SECS = 120
 DEFAULT_MAX_SIMULATION_AGE_SECS = 30
 UINT256_MAX = (1 << 256) - 1
 EVM_UNLIMITED_THRESHOLD = 1 << 255
+# Decoded facts that carry the highest network cost the signed bytes allow. Solana has none: its base fee is
+# 5000 lamports per signature, and the decoder refuses a transfer with a priority fee.
+NETWORK_COST_FACTS = ("max_fee_wei", "max_cost_mutez")
 PERMIT2_ALLOWANCE_UNLIMITED = (1 << 160) - 1  # Permit2 AllowanceTransfer uint160 sentinel
 SPL_U64_MAX = (1 << 64) - 1
 ZERO_EVM_ADDRESS = "0x" + "00" * 20
@@ -387,6 +390,9 @@ class PolicyConfig:
     raw_token_caps: dict[Asset, int] = field(default_factory=dict)
     web_native_limit_units: int = 100
     web_token_limits: dict[Asset, int] = field(default_factory=dict)  # raw units; absent means iOS
+    web_network_cost_limits: dict[str, int] = field(  # by decoded fact; absent means iOS
+        default_factory=lambda: {"max_fee_wei": 2 * 10**15, "max_cost_mutez": 10**6}
+    )
     no_simulation_native_limit_units: int = 0
     max_simulation_age_secs: int = DEFAULT_MAX_SIMULATION_AGE_SECS
     max_approval_lifetime_secs: int = MAX_APPROVAL_LIFETIME_SECS
@@ -989,6 +995,10 @@ def evaluate_request(
         display["dapp_origin"] = request.dapp_origin
     if request.decoded_facts:
         display["decoded"] = dict(request.decoded_facts)
+        for name, units in request.decoded_facts:
+            if name in NETWORK_COST_FACTS and int(units) > config.web_network_cost_limits.get(name, 0):
+                warnings.append("high_network_cost")
+                requires_ios = True
     if category not in ("typed_message", "arbitrary_payload"):
         display["value_units"] = str(request.value_units)
         if request.recipient is not None:

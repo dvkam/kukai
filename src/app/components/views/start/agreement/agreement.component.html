@@ -1,4 +1,4 @@
-<dialog #agreement class="agreement" aria-labelledby="agreement-heading" (cancel)="$event.preventDefault()">
+<dialog #agreement class="agreement" aria-labelledby="agreement-heading" (cancel)="$event.preventDefault()" (close)="onClose()">
   <h2 #heading id="agreement-heading" tabindex="-1">{{ declined ? 'Wallet access declined' : 'Wallet terms' }}</h2>
   <ng-container *ngIf="!declined; else declinedState">
     <p>By Accessing, Continuing to Use & Browse this Website including its Services provided therein (“Kukai Wallet”),

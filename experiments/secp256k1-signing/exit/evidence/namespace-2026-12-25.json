@@ -1,0 +1,19 @@
+{
+  "mode": "private_network_namespace",
+  "interfaces": ["lo"],
+  "external_ipv4_route": "unreachable",
+  "openssl_version": "OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)",
+  "signer_sha256": "b6857ded6cb1e87353116706b597fa2629d672cbe066d2f0ff25a6795af11967",
+  "fixture_sha256": "5c555946a915bd15a99eed9960cc9b17041603e3ebb572029476d0d6eea26f9d",
+  "cases": {
+    "chain_1": "Alloy, k256 and OpenSSL verified; changed value, chain ID, encoding and tampered digest/key rejected",
+    "chain_8453": "Alloy, k256 and OpenSSL verified; changed value, chain ID, encoding and tampered digest/key rejected",
+    "device_only": "refused",
+    "recovery_only": "refused",
+    "swapped_roles": "refused",
+    "duplicated_device": "refused",
+    "wrong_account": "refused",
+    "foreign_recovery": "refused",
+    "truncated_recovery": "refused"
+  }
+}

@@ -2,14 +2,14 @@
   "ticket": "P3-01",
   "issue": 24,
   "decision_target": "Q-06",
-  "recorded_at": "2026-12-24",
+  "recorded_at": "2026-12-25",
   "test_threads": 1,
   "warmup_dkg_runs": 1,
   "host": {
-    "os": "Linux 6.8.0-1060-aws",
+    "os": "Linux 6.18.58.1-microsoft-standard-WSL2 (shared with other jobs)",
     "arch": "x86_64",
-    "cpus": 4,
-    "cpu_model": "Intel(R) Xeon(R) Processor"
+    "cpus": 12,
+    "cpu_model": "AMD Ryzen 5 3600 6-Core Processor"
   },
   "toolchain": {
     "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
@@ -17,10 +17,10 @@
   },
   "pinned_crates": {
     "frost-ed25519": "3.0.0",
-    "cggmp24": "0.7.0-alpha.3",
-    "cggmp24-keygen": "0.7.0-alpha.3",
-    "paillier-zk": "0.7.0-alpha.3",
-    "hd-wallet": "0.6.1",
+    "cggmp24": "0.7.0",
+    "cggmp24-keygen": "0.7.0",
+    "paillier-zk": "0.7.0",
+    "hd-wallet": "0.7.1",
     "round-based": "0.4.1",
     "solana-signature": "3.6.0",
     "tezos_crypto_rs": "0.6.0",
@@ -33,7 +33,7 @@
     "total": 6,
     "passed": 6,
     "failed": 0,
-    "wall_seconds": 245.46,
+    "wall_seconds": 227.9,
     "cases": [
       "ed25519_derivation_cost_and_chain_family_separation",
       "solana_representative_transaction_and_negative_controls",
@@ -46,25 +46,25 @@
   "measurements": {
     "ed25519_dkg": {
       "samples": 10,
-      "median_us": 3431,
-      "max_us": 10839,
+      "median_us": 5766,
+      "max_us": 20558,
       "key_package_bytes": 134,
       "public_key_package_bytes": 232
     },
     "secp256k1_derivation": {
-      "core_no_hd_ms": [3, 3, 3, 3, 3],
-      "core_hd_ms": [3, 3, 3, 3, 3],
+      "core_no_hd_ms": [8, 7, 7, 6, 6],
+      "core_hd_ms": [7, 6, 6, 7, 7],
       "core_no_hd_bytes": 649,
       "core_hd_bytes": 729,
-      "primes_ms": 183307,
-      "aux_ms": 48207,
+      "primes_ms": 133704,
+      "aux_ms": 68729,
       "aux_bytes": 13357,
       "full_key_share_bytes": 14022,
-      "primary_sign_ms": [2467, 2369],
-      "secondary_sign_ms": 2153,
-      "hd_derive_two_us": 207,
-      "hd_sign_ms": 2162,
-      "hd_presig_ms": 2523
+      "primary_sign_ms": [4326, 5087],
+      "secondary_sign_ms": 3976,
+      "hd_derive_two_us": 362,
+      "hd_sign_ms": 3800,
+      "hd_presig_ms": 3975
     }
   }
 }
