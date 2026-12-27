@@ -1,8 +1,8 @@
 # React web app layout and first read-only journey
 
-Execution proposal POC-003 (**Proposed, not accepted**). Accountable owner: `dvkam`. Drafted: 27 December 2026. Execution ticket: [issue #92](https://github.com/dvkam/kukai/issues/92). Program milestone: [M4a](poc-scope.md#finish-line-and-order-of-work).
+Execution decision POC-003. Accountable owner: `dvkam`. Accepted: 27 December 2026. Execution ticket: [issue #92](https://github.com/dvkam/kukai/issues/92). Program milestone: [M4a](poc-scope.md#finish-line-and-order-of-work).
 
-This proposal records the `apps/web` directory layout, package boundaries, coexistence with the inherited Angular wallet, and the provisional first read-only journey for owner acceptance. It builds on [POC-001 and POC-002](poc-scope.md), [DEC-014 and Appendix W](program-plan-v0.5.1.md#appendix-w-web-foundation-carried-from-plan-v2), and the verified toolchain fixture in [PR #91](https://github.com/dvkam/kukai/pull/91). It is not accepted until the owner records an acceptance date, and it passes no production gate (G0 through G5).
+This decision records the accepted `apps/web` directory layout, package boundaries, coexistence with the inherited Angular wallet, and the provisional first read-only journey. It builds on [POC-001 and POC-002](poc-scope.md), [DEC-014 and Appendix W](program-plan-v0.5.1.md#appendix-w-web-foundation-carried-from-plan-v2), and the verified toolchain fixture in [PR #91](https://github.com/dvkam/kukai/pull/91). Screens and navigation remain provisional until G1 ([issue #11](https://github.com/dvkam/kukai/issues/11)), and this decision passes no production gate (G0 through G5).
 
 ## Repository layout and coexistence
 
