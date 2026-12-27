@@ -19,6 +19,7 @@ const throttleLatencyMs = Number(argValue('--latency-ms', '0'));
 const throttleDownloadBytes = Number(argValue('--download-bytes-per-second', '-1'));
 const cid = argValue('--cid', DEFAULT_CID);
 const metadataMimeType = argValue('--metadata-mime', 'image/jpeg');
+const flowMode = argValue('--mode', 'render');
 const chromeBin = process.env.CHROME_BIN || 'google-chrome';
 const sizes = argValue('--sizes', 'small,medium,gallery,raw')
   .split(',')
@@ -112,7 +113,7 @@ async function connectPage(port) {
   throw new Error(`Timed out waiting for Chrome CDP on port ${port}`);
 }
 
-function parseNetlog(filePath) {
+function parseNetlog(filePath, allowNoMedia = false) {
   const netlog = JSON.parse(fs.readFileSync(filePath, 'utf8'));
   const eventNames = new Map(Object.entries(netlog.constants.logEventTypes).map(([name, id]) => [id, name]));
   const endpoints = new Set();
@@ -179,6 +180,17 @@ function parseNetlog(filePath) {
     mediaStreamDetails.push({ stream: key, path: pathHeader, bytes });
   }
 
+  if (!mediaStreams.size && allowNoMedia) {
+    return {
+      mediaStreamBytes: 0,
+      mediaRequestCount: 0,
+      mediaStreamDetails: [],
+      receivedBytes: 0,
+      sentBytes: 0,
+      endpoints: [],
+      transports: []
+    };
+  }
   if (!endpoints.size) {
     throw new Error(`No DNS result for ${HOST} found in ${filePath}`);
   }
@@ -218,6 +230,18 @@ async function stopChrome(chrome, cdp) {
   ]);
 }
 
+async function startPageServer() {
+  const server = http.createServer((request, response) => {
+    response.writeHead(200, { 'content-type': 'text/html' });
+    response.end('<html>asset probe measurement</html>');
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return { server, url: `http://127.0.0.1:${server.address().port}/` };
+}
+
 async function runScenario(size, strategy, runId) {
   const port = await freePort();
   const profile = `/tmp/kukai-asset-probe-profile-${process.pid}-${runId}`;
@@ -247,6 +271,7 @@ async function runScenario(size, strategy, runId) {
   );
 
   let cdp;
+  const pageServer = await startPageServer();
   try {
     cdp = await connectPage(port);
     await cdp.send('Page.enable');
@@ -259,7 +284,7 @@ async function runScenario(size, strategy, runId) {
         uploadThroughput: throttleDownloadBytes
       });
     }
-    await cdp.send('Page.navigate', { url: 'data:text/html,<html>asset probe measurement</html>' });
+    await cdp.send('Page.navigate', { url: pageServer.url });
     await sleep(300);
 
     const mediaPath = size === 'raw' ? 'ipfs' : `media/${size}/ipfs`;
@@ -267,6 +292,7 @@ async function runScenario(size, strategy, runId) {
     const expression = `(async()=>{
       const url=${JSON.stringify(url)};
       const strategy=${JSON.stringify(strategy)};
+      const flowMode=${JSON.stringify(flowMode)};
       const renderMedia=(mimeType)=>new Promise((resolve,reject)=>{
         const timeout=setTimeout(()=>reject(new Error('media render timed out')),10000);
         const done=()=>{clearTimeout(timeout);resolve()};
@@ -291,10 +317,16 @@ async function runScenario(size, strategy, runId) {
       if (strategy === 'legacy') {
         const response=await fetch(url,{method:'GET'});
         mimeType=response.headers.get('content-type');
+      } else if (strategy === 'aborted') {
+        const response=await fetch(url,{method:'GET'});
+        mimeType=response.headers.get('content-type');
+        response.body?.cancel().catch(()=>{});
       } else {
         mimeType=${JSON.stringify(metadataMimeType)};
       }
-      await renderMedia(mimeType);
+      if (flowMode === 'render') {
+        await renderMedia(mimeType);
+      }
       await new Promise((resolve)=>setTimeout(resolve,${settleMs}));
       return {mimeType};
     })()`;
@@ -305,7 +337,7 @@ async function runScenario(size, strategy, runId) {
     await stopChrome(chrome, cdp);
     cdp.close();
 
-    const traffic = parseNetlog(netlogPath);
+    const traffic = parseNetlog(netlogPath, strategy === 'optimized' && flowMode === 'probe-only');
     return {
       ...traffic,
       mimeType: evaluated.result.value.mimeType
@@ -319,6 +351,7 @@ async function runScenario(size, strategy, runId) {
         chrome.kill('SIGKILL');
       } catch {}
     }
+    await new Promise((resolve) => pageServer.server.close(resolve));
     fs.rmSync(profile, { recursive: true, force: true });
     fs.rmSync(netlogPath, { force: true });
   }
@@ -329,46 +362,57 @@ async function main() {
   let runCounter = 0;
   for (const size of sizes) {
     const legacy = await runScenario(size, 'legacy', `${process.pid}-${++runCounter}`);
+    const aborted = await runScenario(size, 'aborted', `${process.pid}-${++runCounter}`);
     const optimized = await runScenario(size, 'optimized', `${process.pid}-${++runCounter}`);
     const category = (mimeType) => mimeType?.split('/')[0];
-    if (category(legacy.mimeType) !== category(optimized.mimeType)) {
-      throw new Error(`MIME category mismatch for ${size}: ${legacy.mimeType} vs ${optimized.mimeType}`);
+    if (category(legacy.mimeType) !== category(optimized.mimeType) || category(legacy.mimeType) !== category(aborted.mimeType)) {
+      throw new Error(`MIME category mismatch for ${size}: ${legacy.mimeType} vs ${aborted.mimeType} vs ${optimized.mimeType}`);
     }
-    const mediaStreamReductionBytes = legacy.mediaStreamBytes - optimized.mediaStreamBytes;
+    const compare = (candidate) => ({
+      mediaStreamReductionBytes: legacy.mediaStreamBytes - candidate.mediaStreamBytes,
+      mediaStreamReductionPct: legacy.mediaStreamBytes ? (100 * (legacy.mediaStreamBytes - candidate.mediaStreamBytes)) / legacy.mediaStreamBytes : null,
+      receivedReductionBytes: legacy.receivedBytes - candidate.receivedBytes,
+      receivedReductionPct: legacy.receivedBytes ? (100 * (legacy.receivedBytes - candidate.receivedBytes)) / legacy.receivedBytes : null,
+      sentDeltaBytes: candidate.sentBytes - legacy.sentBytes
+    });
     rows.push({
       size,
       mimeType: legacy.mimeType,
       legacy,
+      aborted,
       optimized,
-      mediaStreamReductionBytes,
-      mediaStreamReductionPct: legacy.mediaStreamBytes ? (100 * mediaStreamReductionBytes) / legacy.mediaStreamBytes : null
+      abortedComparison: compare(aborted),
+      optimizedComparison: compare(optimized)
     });
   }
 
-  const totals = rows.reduce(
+  const summarize = (key) => rows.reduce(
     (acc, row) => {
-      acc.legacyMediaStreamBytes += row.legacy.mediaStreamBytes;
-      acc.optimizedMediaStreamBytes += row.optimized.mediaStreamBytes;
-      acc.legacyReceivedBytes += row.legacy.receivedBytes;
-      acc.optimizedReceivedBytes += row.optimized.receivedBytes;
-      acc.legacySentBytes += row.legacy.sentBytes;
-      acc.optimizedSentBytes += row.optimized.sentBytes;
+      acc.mediaStreamBytes += row[key].mediaStreamBytes;
+      acc.receivedBytes += row[key].receivedBytes;
+      acc.sentBytes += row[key].sentBytes;
       return acc;
     },
-    { legacyMediaStreamBytes: 0, optimizedMediaStreamBytes: 0, legacyReceivedBytes: 0, optimizedReceivedBytes: 0, legacySentBytes: 0, optimizedSentBytes: 0 }
+    { mediaStreamBytes: 0, receivedBytes: 0, sentBytes: 0 }
   );
-  totals.mediaStreamReductionBytes = totals.legacyMediaStreamBytes - totals.optimizedMediaStreamBytes;
-  totals.mediaStreamReductionPct = (100 * totals.mediaStreamReductionBytes) / totals.legacyMediaStreamBytes;
-  totals.receivedReductionBytes = totals.legacyReceivedBytes - totals.optimizedReceivedBytes;
-  totals.receivedReductionPct = (100 * totals.receivedReductionBytes) / totals.legacyReceivedBytes;
-  totals.sentDeltaBytes = totals.optimizedSentBytes - totals.legacySentBytes;
+  const totals = { legacy: summarize('legacy'), aborted: summarize('aborted'), optimized: summarize('optimized') };
+  for (const key of ['aborted', 'optimized']) {
+    totals[`${key}Comparison`] = {
+      mediaStreamReductionBytes: totals.legacy.mediaStreamBytes - totals[key].mediaStreamBytes,
+      mediaStreamReductionPct: (100 * (totals.legacy.mediaStreamBytes - totals[key].mediaStreamBytes)) / totals.legacy.mediaStreamBytes,
+      receivedReductionBytes: totals.legacy.receivedBytes - totals[key].receivedBytes,
+      receivedReductionPct: (100 * (totals.legacy.receivedBytes - totals[key].receivedBytes)) / totals.legacy.receivedBytes,
+      sentDeltaBytes: totals[key].sentBytes - totals.legacy.sentBytes
+    };
+  }
 
   const result = {
     measuredAt: new Date().toISOString(),
     methodology:
-      'One fresh headless Chromium profile per scenario. Each scenario performs the collectible MIME flow and immediately renders the same media URL, matching the app flow. Chromium netlog byte counts are summed only for UDP/TCP sockets connected to the data.mantodev DNS endpoints. Counts are encrypted transport payload bytes received/sent by the client, including TLS/QUIC handshake and protocol overhead but excluding IP/link framing, DNS and unrelated hosts. legacy lets the header-only GET continue downloading; optimized skips that probe because trusted image/application metadata already determines the image renderer, matching the implementation. Remaining fallback probes are aborted after headers. mediaStreamBytes is the exact plaintext HTTP/3 stream bytes received for the probe plus rendering requests, including response headers and HTTP/3 frame overhead. The raw case uses the same /ipfs/ URL shape as the app. Because compared scenarios have the same responses, differences in this total are response-body byte differences. Image scenarios render an img; audio/video scenarios render a preload=metadata media element, matching the app.',
+      'One fresh headless Chromium profile and one real local HTTP origin per scenario. Each scenario performs the collectible MIME flow and, in render mode, immediately renders the same media URL; probe-only mode models the hidden audio detector for non-audio media. Chromium netlog byte counts are summed only for UDP/TCP sockets connected to the data.mantodev DNS endpoints. Counts are encrypted transport payload bytes received/sent by the client, including TLS/QUIC handshake and protocol overhead but excluding IP/link framing, DNS and unrelated hosts. legacy lets the header-only GET continue downloading; aborted cancels the response body after headers; optimized skips that probe because trusted image/application metadata already determines the image renderer. mediaStreamBytes is the exact plaintext HTTP/3 stream bytes received for the probe plus rendering requests, including response headers and HTTP/3 frame overhead. The raw case uses the same /ipfs/ URL shape as the app. Because compared scenarios have the same responses, differences in this total are response-body byte differences. Image scenarios render an img; audio/video scenarios render a preload=metadata media element, matching the app.',
     cid,
     metadataMimeType,
+    flowMode,
     rows,
     totals
   };

@@ -1,6 +1,6 @@
 {
-  "measuredAt": "2026-12-27T10:57:53.099000+00:00",
-  "methodology": "Evenly sampled unique format-backed image/application asset URIs from the small, medium and large benchmark wallets. For each URI, the live medium media-proxy response Content-Type is compared by renderer class. unknown and image/gif metadata remain probed by the implementation and are excluded. Only headers are consumed.",
+  "measuredAt": "2026-12-27T11:20:37.126893+00:00",
+  "methodology": "Audited unique format-backed non-audio artifact URIs from the small, medium and large benchmark wallets through the same raw media URLs used by the hidden audio-only detector. Every non-image candidate plus an even sample of image candidates was checked. The negative prediction is correct whenever the raw response is not audio/*. unknown, image/gif, audio and model metadata are excluded because the implementation still probes or already trusts those paths. Only headers are consumed.",
   "accounts": [
     {
       "label": "small",
@@ -15,56 +15,46 @@
       "address": "tz1ZQNJ2jb7WcoYjFaSsboAC6YUs1T577A95"
     }
   ],
-  "candidateCount": 1118,
-  "sampleCount": 120,
+  "candidateCount": 541,
+  "sampleCount": 175,
+  "nonImageSampleCount": 95,
+  "imageSampleCount": 80,
   "summary": {
-    "matches": 115,
-    "mismatches": 0,
-    "errors": 5,
-    "comparable": 115,
-    "matchPct": 100.0
+    "correctNonAudio": 171,
+    "actualAudioMismatches": 0,
+    "errors": 4,
+    "comparable": 171,
+    "correctPct": 100.0
   },
-  "mismatches": [],
+  "actualAudioMismatches": [],
   "errors": [
     {
-      "token": "KT1AFq5XorPduoYyWxs5gEyrFK6fVjJVbtCj:8949",
-      "assetKey": "artifactUri",
+      "token": "KT1ASkMKf2yooVKniLCTor2zCDS65hyr9TCt:14",
       "metadataMimeType": "image/png",
       "status": null,
       "error": "TimeoutError",
-      "uri": "ipfs://QmU6qCG1TAyncgqQJuFrZovwTMKhey13fDK7XhF65Z1dH1"
+      "uri": "ipfs://bafybeidi5zlqg6ztkx7cfjdw36defxq4dxoynubohs4f2zkvgyjvxbt5xa"
+    },
+    {
+      "token": "KT1BX5NxtafCeHgWtxJjhjgN4c5d98xZKawx:225",
+      "metadataMimeType": "image/png",
+      "status": null,
+      "error": "TimeoutError",
+      "uri": "ipfs://bafybeif6c2w4xik2ed7yrxv2jdg6utowiyzh5ytq6tj7pyrzqrhjs3jgr4"
+    },
+    {
+      "token": "KT1D7Aw4rbJEfDcnNC2cXtVb1LdB1orn3daC:0",
+      "metadataMimeType": "image/png",
+      "status": null,
+      "error": "TimeoutError",
+      "uri": "ipfs://bafybeihnhkpsgf5cofnp6sgtpgna5tg276a7mfoletcfhenmho4tbdr4pq"
     },
     {
       "token": "KT1MxDwChiDwd6WBVs24g1NjERUoK622ZEFp:16111",
-      "assetKey": "thumbnailUri",
       "metadataMimeType": "image/png",
       "status": null,
       "error": "TimeoutError",
-      "uri": "ipfs://QmZmyMuYFPtiQKxXuyFLmUL4BYEPZ85y842NDZwjetJG8R"
-    },
-    {
-      "token": "KT1MxDwChiDwd6WBVs24g1NjERUoK622ZEFp:16117",
-      "assetKey": "thumbnailUri",
-      "metadataMimeType": "image/png",
-      "status": null,
-      "error": "TimeoutError",
-      "uri": "ipfs://QmRDZiR9dZyWQJYNxnqP2eiD4TpUwCNJdW7zCYoSctSK4p"
-    },
-    {
-      "token": "KT1Pi9P9WCwDay4HyAETLMmGjgmjmvCpoWER:23",
-      "assetKey": "artifactUri",
-      "metadataMimeType": "application/x-directory",
-      "status": null,
-      "error": "HTTPError",
-      "uri": "ipfs://QmdDqjAU7Neq2Pm2S3i255Z2g3YFkNx58Y2fy4Y7SjRXJZ"
-    },
-    {
-      "token": "KT1RJ6PbjHpwc3M5rw5s2Nbmefwbuwbdxton:91167",
-      "assetKey": "artifactUri",
-      "metadataMimeType": "application/x-directory",
-      "status": null,
-      "error": "HTTPError",
-      "uri": "ipfs://QmVmWprqYVDV8xFiCqncTf5sbHFvRK71Pvd8db6owerBNM"
+      "uri": "ipfs://QmYHCDxFANb1upmU4QR4budmAJyXPZJKuLxAJQSQtpANAY"
     }
   ]
 }

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Audit whether TzKT image/application metadata predicts the media proxy renderer class.
+"""Audit whether format-backed non-audio metadata correctly excludes raw audio artifacts.
 
-The implementation only trusts image/* and application/* metadata. Both classes use the
-same image renderer in AssetComponent, so this audit compares renderer classes rather
-than exact codecs. unknown and image/gif metadata are excluded because the implementation
-still probes them; audio, video and model metadata are excluded for the same reason.
+The optimized audio-only detector probes `artifactAsset` at size raw. This audit therefore
+checks artifact URIs through the same raw media URLs. unknown and image/gif metadata are
+excluded because the implementation still probes them. Audio metadata is excluded because
+the implementation still probes it for the exact type. Model metadata is excluded because
+models were already trusted without a probe before this change.
 """
 
 import gzip
@@ -21,7 +22,7 @@ ACCOUNTS = [
     ('large', 'tz1ZQNJ2jb7WcoYjFaSsboAC6YUs1T577A95'),
 ]
 FIELDS = 'token.contract.address,token.tokenId,token.standard,token.metadata'
-SAMPLE_SIZE = 120
+IMAGE_SAMPLE_SIZE = 80
 USER_AGENT = 'kukai-wire-metadata-audit'
 
 
@@ -42,25 +43,21 @@ def camel_metadata(metadata):
     return converted
 
 
-def renderer_class(mime_type):
-    if not mime_type:
-        return 'missing'
-    if mime_type.startswith(('image/', 'application/')):
-        return 'image-renderer'
-    for prefix in ('video/', 'audio/', 'model/'):
-        if mime_type.startswith(prefix):
-            return prefix[:-1]
-    return 'other'
-
-
-def proxy_url(uri):
+def raw_url(uri):
     if uri.startswith('ipfs://'):
-        return 'https://data.mantodev.com/media/medium/ipfs/' + uri[7:]
+        return 'https://data.mantodev.com/ipfs/' + uri[7:]
     if uri.startswith('https://imagedelivery.net/X6w5bi3ztwg4T4f6LG8s0Q'):
         return uri
     if uri.startswith('https://'):
-        return 'https://data.mantodev.com/media/medium/web/' + uri[8:]
+        return 'https://data.mantodev.com/media/raw/web/' + uri[8:]
     return None
+
+
+def metadata_mime(uri, formats):
+    for fmt in formats if isinstance(formats, list) else []:
+        if isinstance(fmt, dict) and fmt.get('uri') == uri and fmt.get('mimeType'):
+            return fmt['mimeType'].split(';')[0].strip().lower()
+    return 'unknown'
 
 
 def collect_candidates():
@@ -80,38 +77,41 @@ def collect_candidates():
                     formats = json.loads(formats)
                 except (json.JSONDecodeError, TypeError):
                     formats = []
-            for key in ('displayUri', 'thumbnailUri', 'artifactUri'):
-                uri = metadata.get(key)
-                if isinstance(uri, dict):
-                    uri = uri.get('uri')
-                if not isinstance(uri, str) or not uri.startswith(('ipfs://', 'https://')):
-                    continue
-                metadata_mime = 'unknown'
-                for fmt in formats if isinstance(formats, list) else []:
-                    if isinstance(fmt, dict) and fmt.get('uri') == uri and fmt.get('mimeType'):
-                        metadata_mime = fmt['mimeType'].lower()
-                        break
-                if renderer_class(metadata_mime) != 'image-renderer' or metadata_mime in ('unknown', 'image/gif'):
-                    continue
-                url = proxy_url(uri)
-                dedupe_key = (url, metadata_mime)
-                if url and dedupe_key not in seen:
-                    seen.add(dedupe_key)
-                    candidates.append(
-                        {
-                            'account': account_label,
-                            'token': f'{contract}:{token_id}',
-                            'assetKey': key,
-                            'uri': uri,
-                            'proxyUrl': url,
-                            'metadataMimeType': metadata_mime,
-                        }
-                    )
+            uri = metadata.get('artifactUri')
+            if isinstance(uri, dict):
+                uri = uri.get('uri')
+            if not isinstance(uri, str) or not uri.startswith(('ipfs://', 'https://')):
+                continue
+            mime_type = metadata_mime(uri, formats)
+            if mime_type in ('unknown', 'image/gif') or mime_type.startswith(('audio/', 'model/')):
+                continue
+            url = raw_url(uri)
+            dedupe_key = (url, mime_type)
+            if url and dedupe_key not in seen:
+                seen.add(dedupe_key)
+                candidates.append(
+                    {
+                        'account': account_label,
+                        'token': f'{contract}:{token_id}',
+                        'uri': uri,
+                        'rawUrl': url,
+                        'metadataMimeType': mime_type,
+                    }
+                )
     return candidates
 
 
+def choose_sample(candidates):
+    non_images = [candidate for candidate in candidates if not candidate['metadataMimeType'].startswith('image/')]
+    images = [candidate for candidate in candidates if candidate['metadataMimeType'].startswith('image/')]
+    if len(images) > IMAGE_SAMPLE_SIZE:
+        step = len(images) / IMAGE_SAMPLE_SIZE
+        images = [images[int(index * step)] for index in range(IMAGE_SAMPLE_SIZE)]
+    return non_images + images, len(non_images)
+
+
 def check_candidate(candidate):
-    request = urllib.request.Request(candidate['proxyUrl'], headers={'User-Agent': USER_AGENT})
+    request = urllib.request.Request(candidate['rawUrl'], headers={'User-Agent': USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             actual = (response.headers.get('content-type') or '').split(';')[0].strip().lower()
@@ -124,63 +124,57 @@ def check_candidate(candidate):
 
 def main():
     candidates = collect_candidates()
-    if len(candidates) > SAMPLE_SIZE:
-        step = len(candidates) / SAMPLE_SIZE
-        sample = [candidates[int(i * step)] for i in range(SAMPLE_SIZE)]
-    else:
-        sample = candidates
-
+    sample, non_image_count = choose_sample(candidates)
     results = []
     with ThreadPoolExecutor(max_workers=4) as executor:
         futures = [executor.submit(check_candidate, candidate) for candidate in sample]
         for future in as_completed(futures):
             results.append(future.result())
 
-    matches = []
-    mismatches = []
+    correct = []
+    audio_mismatches = []
     errors = []
     for result in results:
-        expected = renderer_class(result['metadataMimeType'])
-        actual = renderer_class(result.get('actualMimeType'))
         if result['status'] != 200 or not result.get('actualMimeType'):
             errors.append(result)
-        elif actual == expected:
-            matches.append(result)
+        elif result['actualMimeType'].startswith('audio/'):
+            audio_mismatches.append(result)
         else:
-            mismatches.append({**result, 'expectedRendererClass': expected, 'actualRendererClass': actual})
+            correct.append(result)
 
-    comparable = len(matches) + len(mismatches)
+    comparable = len(correct) + len(audio_mismatches)
     report = {
         'measuredAt': datetime.now(UTC).isoformat(),
         'methodology': (
-            'Evenly sampled unique format-backed image/application asset URIs from the small, medium and large benchmark wallets. '
-            'For each URI, the live medium media-proxy response Content-Type is compared by renderer class. unknown and image/gif '
-            'metadata remain probed by the implementation and are excluded. Only headers are consumed.'
+            'Audited unique format-backed non-audio artifact URIs from the small, medium and large benchmark wallets through the same '
+            'raw media URLs used by the hidden audio-only detector. Every non-image candidate plus an even sample of image candidates '
+            'was checked. The negative prediction is correct whenever the raw response is not audio/*. unknown, image/gif, audio and '
+            'model metadata are excluded because the implementation still probes or already trusts those paths. Only headers are consumed.'
         ),
         'accounts': [{'label': label, 'address': address} for label, address in ACCOUNTS],
         'candidateCount': len(candidates),
         'sampleCount': len(sample),
+        'nonImageSampleCount': non_image_count,
+        'imageSampleCount': len(sample) - non_image_count,
         'summary': {
-            'matches': len(matches),
-            'mismatches': len(mismatches),
+            'correctNonAudio': len(correct),
+            'actualAudioMismatches': len(audio_mismatches),
             'errors': len(errors),
             'comparable': comparable,
-            'matchPct': (100 * len(matches) / comparable) if comparable else None,
+            'correctPct': (100 * len(correct) / comparable) if comparable else None,
         },
-        'mismatches': [
+        'actualAudioMismatches': [
             {
                 'token': row['token'],
-                'assetKey': row['assetKey'],
                 'metadataMimeType': row['metadataMimeType'],
                 'actualMimeType': row['actualMimeType'],
                 'uri': row['uri'],
             }
-            for row in sorted(mismatches, key=lambda row: row['token'])
+            for row in sorted(audio_mismatches, key=lambda row: row['token'])
         ],
         'errors': [
             {
                 'token': row['token'],
-                'assetKey': row['assetKey'],
                 'metadataMimeType': row['metadataMimeType'],
                 'status': row['status'],
                 'error': row.get('error'),

@@ -218,37 +218,42 @@ export class AssetComponent implements OnInit, AfterViewInit {
       this.mimeType = 'image/*';
       return (this.preSrc = url);
     }
-    // Image and application MIME types are only used to choose the image renderer, so exact codec mismatches in metadata do not affect rendering.
-    // Other types are still probed because media elements use the exact type attribute; unknown and gif are probed because their metadata is unreliable.
-    if (typeof asset !== 'string' && !asset?.mimeType?.startsWith('model/')) {
-      if (this.canTrustMetadataMimeType(asset?.mimeType)) {
-        this.mimeType = asset.mimeType;
-      } else {
-        const response = await this.fetchMimeProbe(url);
-        this.mimeType = response.headers.get('content-type');
+    const metadataMimeType = this.normalizeMimeType(typeof asset === 'string' ? undefined : asset?.mimeType);
+    // The audio-only detector does not render non-audio media, so format-backed non-audio metadata makes its probe unnecessary.
+    if (typeof asset !== 'string' && !metadataMimeType?.startsWith('model/')) {
+      if (this.canSkipAudioOnlyProbe(metadataMimeType)) {
+        this.mimeType = metadataMimeType;
+        return;
+      }
+      const response = await this.fetchMimeProbe(url);
+      this.mimeType = this.normalizeMimeType(response.headers.get('content-type'));
+      if (this.isAudioOnly() && !this.mimeType?.startsWith('audio/')) {
+        // Non-audio media is never rendered by this detector, so its unused body is not needed as a prefetch.
+        void response.body?.cancel().catch(() => undefined);
       }
     } else if (typeof asset === 'string') {
       this.mimeType = 'image/*';
     } else {
-      this.mimeType = asset.mimeType;
+      this.mimeType = metadataMimeType;
     }
   }
 
-  private canTrustMetadataMimeType(mimeType: string | undefined): boolean {
-    const normalized = mimeType?.toLowerCase();
-    return !!normalized && !MIMETYPE_OVERLOADS.includes(normalized) && (normalized.startsWith('image/') || normalized.startsWith('application/'));
+  private normalizeMimeType(mimeType: string | null | undefined): string | undefined {
+    return mimeType?.split(';')[0].trim().toLowerCase() || undefined;
+  }
+
+  private isAudioOnly(): boolean {
+    return this.requires.length === 1 && this.requires[0] === 'audio';
+  }
+
+  private canSkipAudioOnlyProbe(mimeType: string | undefined): boolean {
+    return this.isAudioOnly() && !!mimeType && !MIMETYPE_OVERLOADS.includes(mimeType) && !mimeType.startsWith('audio/');
   }
 
   private async fetchMimeProbe(url: string): Promise<Response> {
     let response;
     for (let i = 0; i < 3 && !response?.ok; i++) {
-      const controller = new AbortController();
-      try {
-        response = await fetch(url, { method: 'GET', signal: controller.signal });
-      } finally {
-        // Only the headers are consumed; aborting releases the unused response body. The media proxy does not support HEAD.
-        controller.abort();
-      }
+      response = await fetch(url, { method: 'GET' });
     }
     if (!response?.ok) {
       throw new Error('Failed to fetch asset');
