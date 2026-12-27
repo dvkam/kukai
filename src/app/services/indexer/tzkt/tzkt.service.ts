@@ -108,6 +108,39 @@ interface TzktRecordsResponse {
   tzktLevel: number | null;
 }
 
+export const TOKEN_METADATA_JSON_FIELDS = [
+  'name',
+  'symbol',
+  'Symbol',
+  'decimals',
+  'description',
+  'artifactUri',
+  'displayUri',
+  'thumbnailUri',
+  'isTransferable',
+  'shouldPreferSymbol',
+  'isBooleanAmount',
+  'series',
+  'Series',
+  'ttl',
+  'mintingTool',
+  'formats',
+  'icon',
+  'tokenCategory',
+  'artifact_uri',
+  'display_uri',
+  'thumbnail_uri',
+  'is_transferable',
+  'should_prefer_symbol',
+  'is_boolean_amount',
+  'minting_tool',
+  'token_category'
+];
+
+function tokenMetadataValuesSelector(prefix: string): string {
+  return TOKEN_METADATA_JSON_FIELDS.map((field) => `${prefix}.${field}`).join(',');
+}
+
 export enum MetadataSource {
   Any = 0,
   TzktOnly = 1,
@@ -123,7 +156,7 @@ export class TzktService implements Indexer {
   private readonly TOKEN_BALANCE_FIELDS = 'balance,token.contract.address,token.tokenId,token.standard,entrypoint';
   private readonly TOKEN_BALANCE_KEYSET_FIELDS = `id,${this.TOKEN_BALANCE_FIELDS}`;
   private readonly TOKEN_BALANCE_DELTA_FIELDS = `id,${this.TOKEN_BALANCE_FIELDS},lastLevel`;
-  private readonly PORTFOLIO_METADATA_FIELDS = 'token.contract.address,token.tokenId,token.standard,token.metadata';
+  private readonly PORTFOLIO_METADATA_FIELDS = `token.contract.address,token.tokenId,token.standard,${tokenMetadataValuesSelector('token.metadata')}`;
   private readonly TOKEN_METADATA_TIMEOUT_MS = 10000;
   private readonly PORTFOLIO_METADATA_TIMEOUT_MS = 30000;
   private readonly portfolioReads = new Map<string, Promise<Map<string, any>>>();
@@ -262,6 +295,29 @@ export class TzktService implements Indexer {
       transactionId: row[6],
       amount: row[7],
       timestamp: row[8]
+    };
+  }
+
+  private readProjectedTokenMetadata(row: any[]): any {
+    const metadata: any = {};
+    for (let i = 0; i < TOKEN_METADATA_JSON_FIELDS.length; i++) {
+      const value = row[i + 3];
+      if (value !== null && value !== undefined) {
+        metadata[TOKEN_METADATA_JSON_FIELDS[i]] = value;
+      }
+    }
+    return Object.keys(metadata).length ? metadata : null;
+  }
+
+  private readTokenMetadataRow(row: any): any {
+    if (!Array.isArray(row)) {
+      return row;
+    }
+    return {
+      contract: { address: row[0] },
+      tokenId: row[1],
+      standard: row[2],
+      metadata: this.readProjectedTokenMetadata(row)
     };
   }
 
@@ -817,8 +873,12 @@ export class TzktService implements Indexer {
         )}`,
         this.PORTFOLIO_METADATA_TIMEOUT_MS
       );
-      for (const [contract, id, standard, metadata] of rows) {
-        tokens.set(`${contract}:${id}`, { standard, metadata });
+      for (const row of rows) {
+        const token = this.readTokenMetadataRow(row);
+        if (!token?.contract?.address || token?.tokenId === null || token?.tokenId === undefined) {
+          continue;
+        }
+        tokens.set(`${token.contract.address}:${token.tokenId}`, { standard: token.standard, metadata: token.metadata });
       }
       if (rows.length < this.TZKT_TOKEN_QUERY_SIZE) {
         return tokens;
