@@ -1,5 +1,7 @@
 # Inherited web wallet UX review
 
+Since 26 December 2026 the inherited wallet only gets fixes for security problems and possible loss of funds, see [POC-002](../poc-scope.md#the-inherited-angular-wallet). The other findings apply to the new app.
+
 On 24 November 2026 a keyboard user could reach the next step in wallet creation without being able to reveal the recovery phrase. The covered phrase was already present in Chromium's accessibility tree. Start the handover with seed handling, import and dialog focus. The review tracker contains each reproduction and its retest. [Findings and owner decisions](https://github.com/dvkam/kukai/issues/55)
 
 ## Reproduce the review
