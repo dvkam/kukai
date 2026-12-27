@@ -38,7 +38,7 @@ async function findPrimes(count) {
   };
 }
 
-/** Middle value, the value that 9 of 10 runs stay under (nearest rank), and the slowest run. */
+/** Middle value, the value that 9 of 10 runs stay at or below (nearest rank), and the slowest run. */
 export function summarize(values) {
   const sorted = [...values].sort((a, b) => a - b);
   const rank = (share) => sorted[Math.ceil(sorted.length * share) - 1];

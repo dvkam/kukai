@@ -4,7 +4,7 @@ The [first browser experiment](../README.md) ran all three participants one afte
 
 ## Result on one desktop computer, 27 December 2026
 
-AMD Ryzen 5 3600 with 12 logical processors, headless Chromium 156 on Linux (WSL 2). Ten key setups and thirty signatures, all successful. [All values](evidence/pc-2026-12-27.json)
+AMD Ryzen 5 3600 with 12 logical processors, headless Chromium 156 on Linux (WSL 2). Ten key setups and thirty signatures, all successful. [All values](evidence/pc-2026-12-27.json) They were measured with commit `1eace155`. The timing code hasn't changed since.
 
 **These numbers assume that another machine does the recovery participant's work in the setup.** If the user's device has to do it too, the work roughly doubles. We estimate 3 to 4.5 minutes instead of 2, not measured. Who does it is still open, see M2 in [issue #122](https://github.com/dvkam/kukai/issues/122).
 

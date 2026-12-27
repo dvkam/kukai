@@ -104,7 +104,7 @@
         } finally {
           fields.disabled = false;
           // Disabling the form dropped the focus. Give it back unless the reader has moved on.
-          if (document.activeElement === document.body) event.submitter?.focus();
+          if (document.activeElement === document.body) event.submitter?.focus({ preventScroll: true });
         }
       });
     </script>

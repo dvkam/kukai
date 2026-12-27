@@ -15,7 +15,7 @@ from playwright.sync_api import ConsoleMessage, sync_playwright
 # The browser refuses every connection to another server, from the page and from its workers.
 POLICY = (
     "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; "
-    "style-src 'unsafe-inline'; img-src data:"
+    "style-src 'unsafe-inline'; img-src data:; form-action 'self'"
 )
 
 
