@@ -410,6 +410,70 @@ class G3ReviewPacketTests(unittest.TestCase):
     with self.assertRaisesRegex(ValueError, 'tezos_tz4 is in scope by owner decision'):
       self._run_with_mutated_packet(mutate)
 
+  def test_q28_cannot_recommend_deferral_and_tz4_unselected_pin_checked(self) -> None:
+    def mutate_q28(manifest: dict) -> None:
+      manifest['architecture_decisions']['Q-28']['recommendation'] = 'Defer owned tz4 accounts'
+
+    with self.assertRaisesRegex(ValueError, 'Q-28 recommendation must reflect tz4 in scope'):
+      self._run_with_mutated_packet(mutate_q28)
+
+    def mutate_readme_tz4_pin(readme: str) -> str:
+      old = 'None selected (`blst 0.3.17` trusted-dealer reference only; [tz4 lock](../../../experiments/tz4-screen/Cargo.lock))'
+      self.assertIn(old, readme)
+      return readme.replace(old, '`blst 9.9.9`', 1)
+
+    with self.assertRaisesRegex(ValueError, 'unselected implementation cell for tezos_tz4 out of sync'):
+      self._run_with_mutated_packet(readme_mutator=mutate_readme_tz4_pin)
+
+  def test_pinned_implementation_rejects_prerelease_suffix_on_stable_pin(self) -> None:
+    def mutate(manifest: dict) -> None:
+      manifest['key_types']['secp256k1_floor']['pinned_implementation'] = 'cggmp24 0.7.0-alpha.3'
+
+    with self.assertRaisesRegex(ValueError, 'must match exact version token'):
+      self._run_with_mutated_packet(mutate)
+
+  def test_evm_exit_not_verified_string_rejected(self) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+      tmp_root = Path(tmp)
+      manifest = self._load_manifest()
+      for rel in (
+          'docs/program/owners.md',
+          'experiments/ed25519-signing/Cargo.lock',
+          'experiments/ed25519-signing/browser/evidence/latency-2026-11-25.json',
+          'experiments/ed25519-signing/exit/evidence/run.json',
+          'experiments/secp256k1-signing/Cargo.lock',
+          'experiments/secp256k1-signing/browser/evidence/latency-2026-12-25.json',
+          'experiments/secp256k1-signing/exit/evidence/tz2-local-namespace.json',
+      ):
+        dst = tmp_root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / rel, dst)
+
+      exit_rel = 'experiments/secp256k1-signing/exit/evidence/namespace-2026-12-25.json'
+      exit_data = json.loads((ROOT / exit_rel).read_text(encoding='utf-8'))
+      exit_data['cases']['chain_1'] = 'not verified'
+      exit_data['cases']['chain_8453'] = 'not verified'
+      exit_text = json.dumps(exit_data)
+      exit_dst = tmp_root / exit_rel
+      exit_dst.parent.mkdir(parents=True, exist_ok=True)
+      exit_dst.write_text(exit_text, encoding='utf-8')
+      manifest['artifacts'][exit_rel] = hashlib.sha256(exit_text.encode('utf-8')).hexdigest()
+
+      readme_text = (ROOT / 'docs/program/g3-review/README.md').read_text(encoding='utf-8')
+      with self.assertRaisesRegex(ValueError, 'does not establish current secp256k1 offline exit'):
+        g3.check_gate_invariants(tmp_root, manifest, readme_text)
+
+  def test_substituting_dec24_browser_run_fails_empirical_counts(self) -> None:
+    dec24 = 'experiments/secp256k1-signing/browser/evidence/latency-2026-12-24.json'
+    dec24_sha = hashlib.sha256((ROOT / dec24).read_bytes()).hexdigest()
+
+    def mutate(manifest: dict) -> None:
+      manifest['artifacts'][dec24] = dec24_sha
+      manifest['key_types']['secp256k1_floor']['evidence']['browser_wasm_measured'] = dec24
+
+    with self.assertRaisesRegex(ValueError, 'secp256k1_browser_setup_total_ms'):
+      self._run_with_mutated_packet(mutate)
+
   def test_premature_pass_verdict_rejected(self) -> None:
     def mutate(manifest: dict) -> None:
       manifest['verdict'] = 'pass'

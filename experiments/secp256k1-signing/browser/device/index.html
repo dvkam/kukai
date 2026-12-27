@@ -97,11 +97,14 @@
           [...new FormData(form)].map(([name, value]) => [name, Number(value)]),
         );
         fields.disabled = true;
+        // A locked phone stops the run. Not every browser allows this, so the text above also asks for it.
+        const screenLock = await navigator.wakeLock?.request('screen').catch(() => undefined);
         try {
           await measure({ setups, signatures, workers, onProgress: show });
         } catch (error) {
           status.textContent = `Stopped: ${error.message}`;
         } finally {
+          screenLock?.release();
           fields.disabled = false;
           // Disabling the form dropped the focus. Give it back unless the reader has moved on.
           if (document.activeElement === document.body) event.submitter?.focus({ preventScroll: true });

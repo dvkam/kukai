@@ -13,6 +13,7 @@
     "experiments/tz4-screen/exit/check_tz4.py",
     "scripts/check-g3-review.py",
     "scripts/check-program-docs.py",
+    "scripts/check-c3-review.py",
     "scripts/dependency_watch.py",
     "tests",
     "experiments/web_limits",

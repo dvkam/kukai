@@ -150,6 +150,20 @@ L2_README_PREFIXES = {
     'verified': '**Verified**',
 }
 CGGMP24_ADVISORIES_BEFORE_0_7_0 = ('GHSA-8rvc-c42h-gjmq', 'GHSA-4rfx-jcfc-7v4p')
+EVM_EXIT_VERIFIED_VALUES = frozenset({
+    'Alloy, k256 and OpenSSL verified; changed value, chain ID, encoding and tampered digest/key rejected',
+    (
+        'Alloy, k256 and OpenSSL verified without key reconstruction; '
+        'changed value, chain ID, encoding and tampered digest/key rejected'
+    ),
+})
+UNSELECTED_PIN_README_CELLS = {
+    'tezos_tz4': (
+        'None selected (`blst 0.3.17` trusted-dealer reference only; '
+        '[tz4 lock](../../../experiments/tz4-screen/Cargo.lock))'
+    ),
+    'tezos_tz5': 'None (address recognition only per `DEC-019`)',
+}
 
 
 def sha256_file(path: Path) -> str:
@@ -285,8 +299,10 @@ def _validate_key_evidence_record(
           record.get('mode') != 'private_network_namespace'
           or record.get('external_ipv4_route') != 'unreachable'
           or not isinstance(cases, dict)
-          or 'verified' not in str(cases.get('chain_1', '')).lower()
-          or 'verified' not in str(cases.get('chain_8453', '')).lower()
+          or cases.get('chain_1') not in EVM_EXIT_VERIFIED_VALUES
+          or cases.get('chain_8453') not in EVM_EXIT_VERIFIED_VALUES
+          or cases.get('device_only') != 'refused'
+          or cases.get('recovery_only') != 'refused'
           or (lock_sha is not None and lock_sha != expected_lock_sha)
       ):
         raise ValueError(
@@ -486,10 +502,11 @@ def check_lockfile_versions_and_advisories(
           f'{pinned_crate} {actual_version!r} in {lockfile}'
       )
     expected_impl_prefix = f'{pinned_crate} {actual_version}'
-    if not str(entry.get('pinned_implementation', '')).startswith(expected_impl_prefix):
+    actual_impl = str(entry.get('pinned_implementation', ''))
+    if not (actual_impl == expected_impl_prefix or actual_impl.startswith(f'{expected_impl_prefix} ')):
       raise ValueError(
           f'{key_name} pinned_implementation {entry.get("pinned_implementation")!r} '
-          f'must start with {expected_impl_prefix!r}'
+          f'must match exact version token {expected_impl_prefix!r}'
       )
 
   # Scan every experiment lockfile independently of manifest key-level pins.
@@ -538,7 +555,10 @@ def check_empirical_counts(root: Path, manifest: dict[str, Any]) -> None:
   )
   _assert_equal('p3_01_secp256k1_aux_bytes', secp_deriv['aux_bytes'], counts['p3_01_secp256k1_aux_bytes'])
 
-  ed_browser = load_json(root / 'experiments/ed25519-signing/browser/evidence/latency-2026-11-25.json')
+  ed_browser_rel = manifest['key_types']['ed25519_floor']['evidence']['browser_wasm_measured']
+  if not isinstance(ed_browser_rel, str) or ed_browser_rel not in manifest['artifacts']:
+    raise ValueError('ed25519_floor.browser_wasm_measured must cite a hashed artifact')
+  ed_browser = load_json(root / ed_browser_rel)
   _assert_equal('ed25519_browser_passed', ed_browser['passed'], True)
   _assert_equal('ed25519_browser_samples', len(ed_browser['samples']), counts['ed25519_browser_samples'])
   ed_metrics = ed_browser['warm_summary']['metrics']
@@ -563,7 +583,10 @@ def check_empirical_counts(root: Path, manifest: dict[str, Any]) -> None:
       counts['ed25519_browser_tezos_sign_p50_ms'],
   )
 
-  secp_browser = load_json(root / 'experiments/secp256k1-signing/browser/evidence/latency-2026-12-25.json')
+  secp_browser_rel = manifest['key_types']['secp256k1_floor']['evidence']['browser_wasm_measured']
+  if not isinstance(secp_browser_rel, str) or secp_browser_rel not in manifest['artifacts']:
+    raise ValueError('secp256k1_floor.browser_wasm_measured must cite a hashed artifact')
+  secp_browser = load_json(root / secp_browser_rel)
   _assert_equal('secp256k1_browser_passed', secp_browser['passed'], True)
   _assert_equal('secp256k1_browser_samples', len(secp_browser['samples']), counts['secp256k1_browser_samples'])
   setup = secp_browser['setup']['timings_ms']
@@ -762,6 +785,11 @@ def check_gate_invariants(root: Path, manifest: dict[str, Any], readme_text: str
   # Owned tz4 accounts are in scope by owner decision (#16, #129), never recommended for deferral.
   if str(key_types['tezos_tz4'].get('recommendation', '')).startswith('defer'):
     raise ValueError('tezos_tz4 is in scope by owner decision (2026-12-26, #16/#129) and cannot recommend deferral')
+  q28_rec = str(manifest.get('architecture_decisions', {}).get('Q-28', {}).get('recommendation', '')).lower()
+  if 'defer' in q28_rec or 'in scope' not in q28_rec or 'not admitted' not in q28_rec:
+    raise ValueError('Q-28 recommendation must reflect tz4 in scope by owner decision, not admitted (no deferral)')
+  if 'In scope by owner decision on 26 December 2026, not admitted' not in readme_text:
+    raise ValueError('README Q-28 summary must reflect tz4 in scope by owner decision, not admitted')
 
   # Any key marked admitted must satisfy all admission evidence requirements.
   for key_name in REQUIRED_KEY_TYPES:
@@ -950,6 +978,13 @@ def check_readme_table_and_default(manifest: dict[str, Any], readme_text: str) -
       if expected_pin not in pinned_cell:
         raise ValueError(
             f'README table row for {key_name} must cite {expected_pin}; got {pinned_cell!r}'
+        )
+    elif key_name in UNSELECTED_PIN_README_CELLS:
+      expected_unselected = UNSELECTED_PIN_README_CELLS[key_name]
+      if pinned_cell != expected_unselected:
+        raise ValueError(
+            f'README table unselected implementation cell for {key_name} out of sync: '
+            f'expected {expected_unselected!r}, got {pinned_cell!r}'
         )
 
     l2_status = entry['l2_refresh_status']
