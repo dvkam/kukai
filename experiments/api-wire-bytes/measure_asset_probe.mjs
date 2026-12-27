@@ -21,7 +21,6 @@ const cid = argValue('--cid', DEFAULT_CID);
 const metadataMimeType = argValue('--metadata-mime', 'image/jpeg');
 const flowMode = argValue('--mode', 'render');
 const overrideUrl = argValue('--url', null);
-const autoplay = process.argv.includes('--autoplay');
 const keepNetlog = process.argv.includes('--keep-netlog');
 const chromeBin = process.env.CHROME_BIN || 'google-chrome';
 const sizes = argValue('--sizes', 'small,medium,gallery,raw')
@@ -302,9 +301,7 @@ async function runScenario(size, strategy, runId) {
         const fail=()=>{clearTimeout(timeout);reject(new Error('media render failed'))};
         if (mimeType?.startsWith('video/') || mimeType?.startsWith('audio/')) {
           const media=document.createElement(mimeType.startsWith('video/') ? 'video' : 'audio');
-          media.preload=${autoplay} ? 'auto' : 'metadata';
-          media.autoplay=${autoplay};
-          media.muted=${autoplay};
+          media.preload='metadata';
           media.crossOrigin='anonymous';
           media.onloadeddata=done;
           media.onerror=fail;
@@ -368,7 +365,7 @@ async function runScenario(size, strategy, runId) {
     if (!keepNetlog) {
       fs.rmSync(netlogPath, { force: true });
     } else {
-      console.log(`kept netlog ${netlogPath}`);
+      console.error(`kept netlog ${netlogPath}`);
     }
   }
 }
@@ -431,11 +428,10 @@ async function main() {
   const result = {
     measuredAt: new Date().toISOString(),
     methodology:
-      'One fresh headless Chromium profile and one real local HTTP origin per scenario. Each scenario performs the collectible MIME flow and, in render mode, immediately renders the same media URL; probe-only mode models the hidden audio detector for non-audio media. Chromium netlog byte counts are summed only for UDP/TCP sockets connected to the data.mantodev DNS endpoints. Counts are encrypted transport payload bytes received/sent by the client, including TLS/QUIC handshake and protocol overhead but excluding IP/link framing, DNS and unrelated hosts. legacy lets the header-only GET continue downloading; aborted cancels the response body after headers; ranged requests bytes=0-0 and also cancels any ignored body after headers; head uses a bodyless HEAD probe; optimized performs no probe; render-mode optimized/aborted rows are counterfactual controls rather than the normal-rendering implementation. mediaStreamBytes is the exact plaintext HTTP/3 stream bytes received for the probe plus rendering requests, including response headers and HTTP/3 frame overhead. The raw case uses the same /ipfs/ URL shape as the app. Because compared scenarios have the same responses, differences in this total are response-body byte differences. Image scenarios render an img; audio/video scenarios render a preload=metadata media element, matching the app unless --autoplay is set for the hidden audio-positive control.',
+      'One fresh headless Chromium profile and one real local HTTP origin per scenario. Each scenario performs the collectible MIME flow and, in render mode, immediately renders the same media URL; probe-only mode models the hidden audio detector for non-audio media. Chromium netlog byte counts are summed only for UDP/TCP sockets connected to the data.mantodev DNS endpoints. Counts are encrypted transport payload bytes received/sent by the client, including TLS/QUIC handshake and protocol overhead but excluding IP/link framing, DNS and unrelated hosts. legacy lets the header-only GET continue downloading; aborted cancels the response body after headers; ranged requests bytes=0-0 and also cancels any ignored body after headers; head uses a bodyless HEAD probe; optimized performs no probe; render-mode optimized/aborted rows are counterfactual controls rather than the normal-rendering implementation. mediaStreamBytes is the exact plaintext HTTP/3 stream bytes received for the probe plus rendering requests, including response headers and HTTP/3 frame overhead. The raw case uses the same /ipfs/ URL shape as the app. Because compared scenarios have the same responses, differences in this total are response-body byte differences. Image scenarios render an img; audio/video scenarios render a preload=metadata media element, matching the app.',
     cid,
     metadataMimeType,
     flowMode,
-    autoplay,
     overrideUrl,
     rows,
     totals

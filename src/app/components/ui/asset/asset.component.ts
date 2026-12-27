@@ -225,7 +225,7 @@ export class AssetComponent implements OnInit, AfterViewInit {
         this.mimeType = metadataMimeType;
         return;
       }
-      const response = await this.fetchMimeProbe(url, this.shouldUseRangeProbe(metadataMimeType));
+      const response = await this.fetchMimeProbe(url, this.shouldUseRangeProbe());
       this.mimeType = this.normalizeMimeType(response.headers.get('content-type'));
       if (this.isAudioOnly() && !this.mimeType?.startsWith('audio/')) {
         // Non-audio media is never rendered by this detector, so its unused body is not needed as a prefetch.
@@ -250,24 +250,31 @@ export class AssetComponent implements OnInit, AfterViewInit {
     return this.isAudioOnly() && !!mimeType && !MIMETYPE_OVERLOADS.includes(mimeType) && !mimeType.startsWith('audio/');
   }
 
-  private shouldUseRangeProbe(metadataMimeType: string | undefined): boolean {
-    return this.isAudioOnly() && !metadataMimeType?.startsWith('audio/');
+  private shouldUseRangeProbe(): boolean {
+    return this.isAudioOnly();
   }
 
   private async fetchMimeProbe(url: string, useRange = false): Promise<Response> {
-    let response;
-    for (let i = 0; i < 3 && !response?.ok; i++) {
+    let attempts = 0;
+    if (useRange) {
+      attempts = 1;
       try {
-        response = await fetch(url, { method: 'GET', headers: useRange ? { Range: 'bytes=0-0' } : undefined });
-      } catch (error) {
-        if (useRange) {
-          return this.fetchMimeProbe(url);
+        const rangeResponse = await fetch(url, { method: 'GET', headers: { Range: 'bytes=0-0' } });
+        if (rangeResponse.ok) {
+          return rangeResponse;
         }
-        throw error;
+        void rangeResponse.body?.cancel().catch(() => undefined);
+      } catch {
+        // Fall through to a full probe when the range request is rejected.
       }
     }
-    if (!response?.ok && useRange) {
-      return this.fetchMimeProbe(url);
+
+    let response;
+    for (let i = attempts; i < 3 && !response?.ok; i++) {
+      response = await fetch(url, { method: 'GET' });
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => undefined);
+      }
     }
     if (!response?.ok) {
       throw new Error('Failed to fetch asset');

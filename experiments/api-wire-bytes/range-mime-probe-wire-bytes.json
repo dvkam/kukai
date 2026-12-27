@@ -1,6 +1,6 @@
 {
-  "measuredAt": "2026-12-27T12:42:08.086227+00:00",
-  "methodology": "Follow-up measurement for the hidden audio-only detector fallback probe. The harness uses one fresh headless Chromium profile and one real local HTTP origin per scenario. legacy lets the full GET continue; aborted is the PR #139 merged behavior (cancel the response body after headers); ranged is the candidate behavior (GET with Range: bytes=0-0, with the same body-cancel fallback if the server ignores the range); head is a bodyless HEAD control; optimized is the already-merged metadata skip and performs no probe. mediaStreamBytes are plaintext HTTP/3 stream bytes including response headers and HTTP/3 frame overhead; transport bytes include TLS/QUIC connection setup. Every non-audio scenario is probe-only because these fallback probes do not render non-audio media. Chromium netlog verification of the ranged scenario found no OPTIONS preflight: bytes=0-0 is sent as a single CORS-safelisted byte-range header on the GET itself.",
+  "measuredAt": "2026-12-27T12:46:38.070813+00:00",
+  "methodology": "Follow-up measurement for the hidden audio-only detector fallback probe. The harness uses one fresh headless Chromium profile and one real local HTTP origin per scenario. legacy lets the full GET continue; aborted is the PR #139 merged non-audio behavior (cancel the response body after headers); ranged is the candidate behavior (GET with Range: bytes=0-0, with the same body-cancel fallback if the server ignores the range); head is a bodyless HEAD control; optimized is the already-merged metadata skip and performs no probe. mediaStreamBytes are plaintext HTTP/3 stream bytes including response headers and HTTP/3 frame overhead; transport bytes include TLS/QUIC connection setup. Every non-audio scenario is probe-only because these fallback probes do not render non-audio media. Chromium netlog verification of the ranged scenario found no OPTIONS preflight: bytes=0-0 is sent as a single CORS-safelisted byte-range header on the GET itself. The audio-positive render control uses the same preload=metadata media element shape as the application template.",
   "sections": {
     "imageRaw": {
       "cid": "bafkreicwxhrrl3ufhrzia3ecktgwwxgoyybk3vksmeazq7kosafpu47vbq",
@@ -356,48 +356,59 @@
       "url": "https://data.mantodev.com/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
       "metadataMimeType": "audio/mpeg",
       "flowMode": "render",
-      "autoplay": true,
       "totals": {
         "legacy": {
-          "mediaStreamBytes": 8948664,
-          "receivedBytes": 9167500,
-          "sentBytes": 47143
+          "mediaStreamBytes": 8948840,
+          "receivedBytes": 9165552,
+          "sentBytes": 49794
         },
         "aborted": {
-          "mediaStreamBytes": 8950251,
-          "receivedBytes": 9171726,
-          "sentBytes": 48839
+          "mediaStreamBytes": 622796,
+          "receivedBytes": 642322,
+          "sentBytes": 9573
         },
         "ranged": {
-          "mediaStreamBytes": 8950836,
-          "receivedBytes": 9175321,
-          "sentBytes": 48339
+          "mediaStreamBytes": 173145,
+          "receivedBytes": 182366,
+          "sentBytes": 7426
+        },
+        "head": {
+          "mediaStreamBytes": 260497,
+          "receivedBytes": 272860,
+          "sentBytes": 7895
         },
         "optimized": {
-          "mediaStreamBytes": 8949323,
-          "receivedBytes": 9159674,
-          "sentBytes": 49571
+          "mediaStreamBytes": 236439,
+          "receivedBytes": 248234,
+          "sentBytes": 7218
         },
         "abortedComparison": {
-          "mediaStreamReductionBytes": -1587,
-          "mediaStreamReductionPct": -0.017734490869251544,
-          "receivedReductionBytes": -4226,
-          "receivedReductionPct": -0.04609762748841015,
-          "sentDeltaBytes": 1696
+          "mediaStreamReductionBytes": 8326044,
+          "mediaStreamReductionPct": 93.04048345930869,
+          "receivedReductionBytes": 8523230,
+          "receivedReductionPct": 92.99199873613722,
+          "sentDeltaBytes": -40221
         },
         "rangedComparison": {
-          "mediaStreamReductionBytes": -2172,
-          "mediaStreamReductionPct": -0.024271779563966197,
-          "receivedReductionBytes": -7821,
-          "receivedReductionPct": -0.08531224434142351,
-          "sentDeltaBytes": 1196
+          "mediaStreamReductionBytes": 8775695,
+          "mediaStreamReductionPct": 98.06516822292052,
+          "receivedReductionBytes": 8983186,
+          "receivedReductionPct": 98.01031078106371,
+          "sentDeltaBytes": -42368
+        },
+        "headComparison": {
+          "mediaStreamReductionBytes": 8688343,
+          "mediaStreamReductionPct": 97.08904170819905,
+          "receivedReductionBytes": 8892692,
+          "receivedReductionPct": 97.0229834493329,
+          "sentDeltaBytes": -41899
         },
         "optimizedComparison": {
-          "mediaStreamReductionBytes": -659,
-          "mediaStreamReductionPct": -0.007364227777464882,
-          "receivedReductionBytes": 7826,
-          "receivedReductionPct": 0.08536678483774203,
-          "sentDeltaBytes": 2428
+          "mediaStreamReductionBytes": 8712401,
+          "mediaStreamReductionPct": 97.35788102145082,
+          "receivedReductionBytes": 8917318,
+          "receivedReductionPct": 97.29166339354138,
+          "sentDeltaBytes": -42576
         }
       },
       "rows": [
@@ -405,108 +416,136 @@
           "size": "raw",
           "mimeType": "audio/mpeg",
           "legacy": {
-            "mediaStreamBytes": 8948664,
+            "mediaStreamBytes": 8948840,
             "mediaRequestCount": 1,
             "mediaStreamDetails": [
               {
-                "stream": "165:0",
-                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=171712-1",
-                "bytes": 8948664
+                "stream": "164:0",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=177749-1",
+                "bytes": 8948840
               }
             ],
-            "receivedBytes": 9167500,
-            "sentBytes": 47143,
+            "receivedBytes": 9165552,
+            "sentBytes": 49794,
             "endpoints": ["104.21.44.6", "172.67.192.141"],
             "transports": ["172.67.192.141:443", "172.67.192.141:443"],
             "mimeType": "audio/mpeg"
           },
           "aborted": {
-            "mediaStreamBytes": 8950251,
+            "mediaStreamBytes": 622796,
             "mediaRequestCount": 2,
             "mediaStreamDetails": [
               {
-                "stream": "162:0",
-                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=171712-2",
-                "bytes": 584
+                "stream": "154:0",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=177749-2",
+                "bytes": 164461
               },
               {
-                "stream": "162:4",
-                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=171712-2",
-                "bytes": 8949667
+                "stream": "154:4",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=177749-2",
+                "bytes": 458335
               }
             ],
-            "receivedBytes": 9171726,
-            "sentBytes": 48839,
+            "receivedBytes": 642322,
+            "sentBytes": 9573,
             "endpoints": ["104.21.44.6", "172.67.192.141"],
             "transports": ["172.67.192.141:443", "172.67.192.141:443"],
             "mimeType": "audio/mpeg"
           },
           "ranged": {
-            "mediaStreamBytes": 8950836,
+            "mediaStreamBytes": 173145,
             "mediaRequestCount": 2,
             "mediaStreamDetails": [
               {
-                "stream": "159:0",
-                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=171712-3",
-                "bytes": 586
+                "stream": "162:0",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=177749-3",
+                "bytes": 593
               },
               {
-                "stream": "159:4",
-                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=171712-3",
-                "bytes": 8950250
+                "stream": "162:4",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=177749-3",
+                "bytes": 172552
               }
             ],
-            "receivedBytes": 9175321,
-            "sentBytes": 48339,
+            "receivedBytes": 182366,
+            "sentBytes": 7426,
+            "endpoints": ["104.21.44.6", "172.67.192.141"],
+            "transports": ["172.67.192.141:443", "172.67.192.141:443"],
+            "mimeType": "audio/mpeg"
+          },
+          "head": {
+            "mediaStreamBytes": 260497,
+            "mediaRequestCount": 2,
+            "mediaStreamDetails": [
+              {
+                "stream": "158:0",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=177749-4",
+                "bytes": 584
+              },
+              {
+                "stream": "158:4",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=177749-4",
+                "bytes": 259913
+              }
+            ],
+            "receivedBytes": 272860,
+            "sentBytes": 7895,
             "endpoints": ["104.21.44.6", "172.67.192.141"],
             "transports": ["172.67.192.141:443", "172.67.192.141:443"],
             "mimeType": "audio/mpeg"
           },
           "optimized": {
-            "mediaStreamBytes": 8949323,
+            "mediaStreamBytes": 236439,
             "mediaRequestCount": 1,
             "mediaStreamDetails": [
               {
-                "stream": "164:0",
-                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=171712-4",
-                "bytes": 8949323
+                "stream": "158:0",
+                "path": "/media/raw/web/www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3?probe=177749-5",
+                "bytes": 236439
               }
             ],
-            "receivedBytes": 9159674,
-            "sentBytes": 49571,
+            "receivedBytes": 248234,
+            "sentBytes": 7218,
             "endpoints": ["104.21.44.6", "172.67.192.141"],
             "transports": ["172.67.192.141:443", "172.67.192.141:443"],
             "mimeType": "audio/mpeg"
           },
           "abortedComparison": {
-            "mediaStreamReductionBytes": -1587,
-            "mediaStreamReductionPct": -0.017734490869251544,
-            "receivedReductionBytes": -4226,
-            "receivedReductionPct": -0.04609762748841015,
-            "sentDeltaBytes": 1696
+            "mediaStreamReductionBytes": 8326044,
+            "mediaStreamReductionPct": 93.04048345930869,
+            "receivedReductionBytes": 8523230,
+            "receivedReductionPct": 92.99199873613722,
+            "sentDeltaBytes": -40221
           },
           "rangedComparison": {
-            "mediaStreamReductionBytes": -2172,
-            "mediaStreamReductionPct": -0.024271779563966197,
-            "receivedReductionBytes": -7821,
-            "receivedReductionPct": -0.08531224434142351,
-            "sentDeltaBytes": 1196
+            "mediaStreamReductionBytes": 8775695,
+            "mediaStreamReductionPct": 98.06516822292052,
+            "receivedReductionBytes": 8983186,
+            "receivedReductionPct": 98.01031078106371,
+            "sentDeltaBytes": -42368
+          },
+          "headComparison": {
+            "mediaStreamReductionBytes": 8688343,
+            "mediaStreamReductionPct": 97.08904170819905,
+            "receivedReductionBytes": 8892692,
+            "receivedReductionPct": 97.0229834493329,
+            "sentDeltaBytes": -41899
           },
           "optimizedComparison": {
-            "mediaStreamReductionBytes": -659,
-            "mediaStreamReductionPct": -0.007364227777464882,
-            "receivedReductionBytes": 7826,
-            "receivedReductionPct": 0.08536678483774203,
-            "sentDeltaBytes": 2428
+            "mediaStreamReductionBytes": 8712401,
+            "mediaStreamReductionPct": 97.35788102145082,
+            "receivedReductionBytes": 8917318,
+            "receivedReductionPct": 97.29166339354138,
+            "sentDeltaBytes": -42576
           }
         }
       ],
       "rangedVsLegacy": {
-        "mediaStreamDeltaBytes": 2172,
-        "mediaStreamDeltaPct": 0.024271779563966197,
-        "receivedDeltaBytes": 7821,
-        "receivedDeltaPct": 0.08531224434142351,
-        "sentDeltaBytes": 1196
+        "mediaStreamReductionBytes": 8775695,
+        "mediaStreamReductionPct": 98.06516822292052,
+        "receivedReductionBytes": 8983186,
+        "receivedReductionPct": 98.01031078106371,
+        "sentDeltaBytes": -42368
       }
     }
   },
@@ -515,6 +554,6 @@
     "Video raw fallback: ranged probing used 707 media-stream bytes versus 42,195 for body cancellation, an additional 41,488 B (98.32%) reduction versus the merged PR #139 behavior and 99.99% versus legacy.",
     "Body cancellation remained race-dependent: in these runs it saved 55.00% of the small image body and 99.52% of the large video body. The Range probe deterministically bounded the response to one byte plus headers when supported, without any browser OPTIONS preflight.",
     "A HEAD control was only 16-48 media-stream bytes smaller than the one-byte Range probe. The implementation uses a ranged GET because it preserves GET response semantics for MIME detection and still falls back to a full GET when rejected or non-OK.",
-    "Audio-positive control: when the probed media really was audio and immediately rendered, ranged probing added only 2,172 media-stream bytes (0.024%) versus the full-probe legacy flow because playback itself dominated the transfer; production avoids Range probes altogether when trusted metadata already starts with audio/."
+    "Audio-positive control with the application's preload=metadata shape: ranged probing used 173,145 media-stream bytes versus 8,948,840 for the full-probe legacy flow, a 8,775,695 B (98.07%) reduction. Because the hidden detector does not need the full audio body before playback, metadata-indicated audio uses the same Range probe rather than a full GET."
   ]
 }
