@@ -150,4 +150,59 @@ describe('ConfirmSendComponent', () => {
     expect(dialog.open).toBeFalse();
     expect(emitted).toEqual([null]);
   });
+
+  it('closes only itself when another dialog opens while keys are being loaded', async () => {
+    const fixture = TestBed.createComponent(ConfirmSendComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    ModalComponent.currentModel.next({ name: 'confirm-send', data: null });
+    component.activeAccount = { address: 'tz1Source', pkh: 'tz1Source' } as any;
+    component.transactions = [{ destination: 'tz1Dest', amount: 1, fee: '0.001', gasLimit: '1000', storageLimit: '0' } as any];
+    component.password = 'secret';
+
+    const injectPromise = component.inject();
+
+    // Another dialog (e.g. a dApp operation or delegation) opens while getKeys() is pending.
+    ModalComponent.currentModel.next({ name: 'operation', data: null });
+    expect(ModalComponent.currentModel.value.name).toBe('operation');
+
+    resolveKeys({ sk: 'edsk', pk: 'edpk', pkh: 'tz1Source' });
+    await injectPromise;
+
+    expect(component.isOpen).toBeFalse();
+    expect(ModalComponent.currentModel.value.name).toBe('operation');
+  });
+
+  it('emits the Ledger opHash before wallet bookkeeping even if bookkeeping fails', async () => {
+    const fixture = TestBed.createComponent(ConfirmSendComponent);
+    const component = fixture.componentInstance;
+    const walletService = TestBed.inject(WalletService) as any;
+    const coordinatorService = TestBed.inject(CoordinatorService) as any;
+    walletService.isLedgerWallet = () => true;
+
+    const events: string[] = [];
+    component.operationResponse.subscribe((val) => events.push(`emit:${val}`));
+    coordinatorService.boost.and.callFake(async () => {
+      events.push('boost');
+      throw new Error('QuotaExceededError');
+    });
+
+    fixture.detectChanges();
+    ModalComponent.currentModel.next({ name: 'confirm-send', data: null });
+    component.activeAccount = { address: 'tz1Source', pkh: 'tz1Source' } as any;
+    component.transactions = [{ destination: 'tz1Dest', amount: 1, fee: '0.001', gasLimit: '1000', storageLimit: '0' } as any];
+    component.sendResponse = { payload: { signedOperation: '03deadbeef' } };
+
+    await component.inject();
+
+    const quiet = (e: PromiseRejectionEvent) => e.preventDefault();
+    window.addEventListener('unhandledrejection', quiet);
+    transfer$.next({ success: true, payload: { opHash: 'ooLedgerHash' } });
+    await new Promise((r) => setTimeout(r, 5));
+    window.removeEventListener('unhandledrejection', quiet);
+
+    expect(events).toEqual(['emit:ooLedgerHash', 'boost']);
+    expect(component.isSubmitting).toBeFalse();
+  });
 });

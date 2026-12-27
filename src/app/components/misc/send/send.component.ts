@@ -24,6 +24,7 @@ import { SubjectService } from '../../../services/subject/subject.service';
 import { Subscription } from 'rxjs';
 import { ExternalRequest } from '../../../interfaces';
 import { shouldHandleOperations } from '../../../libraries/beacon-type-check';
+import { ModalComponent } from '../../modals/modal.component';
 
 @Component({
   selector: 'app-send',
@@ -257,9 +258,12 @@ export class SendComponent implements OnInit, OnChanges, OnDestroy {
     externalReq: boolean,
     { account, tokenTransfer }: Pick<PrepareRequest, 'account' | 'tokenTransfer'>
   ): void {
-    // Only the user's own transfer counts, and only until it has its answer.
+    // Only the user's own confirmation counts, and only until it has its answer.
     const own = (request: ConfirmRequest | ConfirmSwapRequest, dialog?: { busy: boolean }) => request && !request.externalReq && dialog?.busy;
-    if (externalReq && (own(this.confirmRequest, this.confirmSend) || own(this.confirmSwapLiquidityRequest, this.confirmSwap))) {
+    if (
+      externalReq &&
+      (own(this.confirmRequest, this.confirmSend) || own(this.confirmSwapLiquidityRequest, this.confirmSwap) || ModalComponent.hasOwnConfirmationBusy())
+    ) {
       // Showing it now would replace a transfer that the user is confirming or sending.
       this.messageService.addWarning('A dApp request was rejected because another transfer was open. Try it again.');
       this.operationResponse.emit(null);

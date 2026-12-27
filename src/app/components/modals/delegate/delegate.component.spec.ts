@@ -55,7 +55,10 @@ describe('DelegateComponent', () => {
         { provide: ExportService, useValue: {} },
         { provide: InputValidationService, useValue: {} },
         { provide: LedgerService, useValue: {} },
-        { provide: MessageService, useValue: { spinnerOn: false, stopSpinner: jasmine.createSpy('stopSpinner') } },
+        {
+          provide: MessageService,
+          useValue: { spinnerOn: false, stopSpinner: jasmine.createSpy('stopSpinner'), addWarning: jasmine.createSpy('addWarning') }
+        },
         { provide: TezosDomainsService, useValue: {} },
         {
           provide: SubjectService,
@@ -66,7 +69,10 @@ describe('DelegateComponent', () => {
         },
         { provide: Router, useValue: { events: new Subject<any>().asObservable() } },
         { provide: EstimateService, useValue: { preLoadData: () => Promise.resolve(), estimateOperations: () => Promise.resolve({ fee: 0.001 }) } },
-        { provide: DelegateService, useValue: { delegates: new BehaviorSubject([]), getLogoURL: () => '' } }
+        {
+          provide: DelegateService,
+          useValue: { delegates: new BehaviorSubject([]), getLogoURL: () => '', resolveDelegateByAddress: () => Promise.resolve(null) }
+        }
       ]
     }).compileComponents();
   });
@@ -158,5 +164,72 @@ describe('DelegateComponent', () => {
 
     expect(component.delegate.name).toBe('Second');
     expect(component.toPkh).toBe('tz1Second');
+  });
+
+  it('rejects a dApp delegation while the user has an own delegation open and keeps the own delegation intact', () => {
+    const fixture = TestBed.createComponent(DelegateComponent);
+    const component = fixture.componentInstance;
+    const emitted: any[] = [];
+    component.operationResponse.subscribe((val) => emitted.push(val));
+    component.beaconMode = true;
+    fixture.detectChanges();
+
+    // User opens their own delegation from DelegatePageComponent (no externalReq flag).
+    ModalComponent.currentModel.next({
+      name: 'delegate-confirm',
+      data: { delegate: { address: 'tz1OwnBaker', name: 'Own Baker' } }
+    });
+    fixture.detectChanges();
+    expect(component.isOpen).toBeTrue();
+    expect(component.toPkh).toBe('tz1OwnBaker');
+
+    // Incoming dApp delegation must be rejected without touching the user's open dialog.
+    component.externalRequest = {
+      operationRequest: { operationDetails: [{ kind: 'delegation', delegate: 'tz1DappBaker' }] },
+      selectedAccount: { address: 'tz1Other', pkh: 'tz1Other', pk: 'edpkOther', balanceXTZ: 1000000 }
+    } as any;
+    component.ngOnChanges({});
+
+    expect(emitted).toEqual([null]);
+    expect(component.messageService.addWarning).toHaveBeenCalled();
+    expect(component.isOpen).toBeTrue();
+    expect(component.toPkh).toBe('tz1OwnBaker');
+    expect(component.activeAccount.address).toBe('tz1Source');
+
+    // Closing the user's own delegation in beaconMode must not emit a dApp response.
+    component.closeModalAction(false, false);
+    expect(emitted).toEqual([null]);
+
+    // After closing, a new dApp delegation opens normally.
+    component.externalRequest = {
+      operationRequest: { operationDetails: [{ kind: 'delegation', delegate: 'tz1DappBaker' }] },
+      selectedAccount: { address: 'tz1Other', pkh: 'tz1Other', pk: 'edpkOther', balanceXTZ: 1000000 }
+    } as any;
+    component.ngOnChanges({});
+    expect(component.isOpen).toBeTrue();
+    expect(component.toPkh).toBe('tz1DappBaker');
+  });
+
+  it('rejects a dApp delegation while another own confirmation is busy without closing it', () => {
+    const fixture = TestBed.createComponent(DelegateComponent);
+    const component = fixture.componentInstance;
+    const emitted: any[] = [];
+    component.operationResponse.subscribe((val) => emitted.push(val));
+    component.beaconMode = true;
+    fixture.detectChanges();
+
+    ModalComponent.currentModel.next({ name: 'confirm-send', data: null });
+    spyOn(ModalComponent, 'hasOwnConfirmationBusy').and.returnValue(true);
+
+    component.externalRequest = {
+      operationRequest: { operationDetails: [{ kind: 'delegation', delegate: 'tz1DappBaker' }] },
+      selectedAccount: { address: 'tz1Other', pkh: 'tz1Other', pk: 'edpkOther', balanceXTZ: 1000000 }
+    } as any;
+    component.ngOnChanges({});
+
+    expect(emitted).toEqual([null]);
+    expect(component.messageService.addWarning).toHaveBeenCalled();
+    expect(component.isOpen).toBeFalse();
+    expect(ModalComponent.currentModel.value.name).toBe('confirm-send');
   });
 });

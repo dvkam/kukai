@@ -53,6 +53,11 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
   syncSub: Subscription;
   advanced = false;
   balanceXTZ = 0;
+  isSubmitting = false;
+  private isExternalRequest = false;
+  get busy(): boolean {
+    return this.isOpen || this.isSubmitting;
+  }
 
   name = 'delegate-confirm';
 
@@ -114,6 +119,11 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
   }
 
   private openExternalDelegate(opReq: any, request: any): void {
+    if (ModalComponent.hasOwnConfirmationBusy()) {
+      this.messageService.addWarning('A dApp request was rejected because another transfer was open. Try it again.');
+      this.operationResponse.emit(null);
+      return;
+    }
     const address = opReq[0].delegate;
     const fallback = { address };
     this.showExternalDelegate(request, fallback);
@@ -136,8 +146,12 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
     this.clearForm();
     ModalComponent.currentModel.next({
       name: 'delegate-confirm',
-      data: theDelegate
+      data: { delegate: theDelegate, externalReq: true }
     });
+  }
+
+  protected override isOwnConfirmationBusy(): boolean {
+    return !this.isExternalRequest && this.busy;
   }
 
   override ngOnDestroy(): void {
@@ -153,6 +167,7 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
       const delegate = data?.delegate !== undefined ? data.delegate : data;
       const invocation: DialogInvocation | undefined = data?.invocation;
       this.clearForm(true);
+      this.isExternalRequest = Boolean(data?.externalReq);
       this.toPkh = delegate?.address;
       this.delegate = delegate;
       this.estimate();
@@ -160,14 +175,14 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
       if (this.walletService.isLedgerWallet()) {
         this.ledgerError = '?';
       }
-      if (this.beaconMode) {
+      if (this.beaconMode && this.isExternalRequest) {
         this.syncSub = this.subjectService.beaconResponse.subscribe((response) => {
-          this.operationResponse.emit(response ? 'silent' : '');
+          this.emitOperationResponse(response ? 'silent' : '');
         });
       }
       this.isOpen = true;
       this.changeDetector.detectChanges();
-      this.invokedDialog?.open(this.beaconMode ? undefined : invocation);
+      this.invokedDialog?.open(this.isExternalRequest ? undefined : invocation);
     }
   }
 
@@ -177,6 +192,8 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
   }
 
   async inject(): Promise<void> {
+    if (this.isSubmitting) return;
+    this.isSubmitting = true;
     const pwd = this.password;
     this.password = '';
     this.messageService.startSpinner('Signing operation...');
@@ -195,6 +212,7 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
         this.messageService.startSpinner('Sending operation...');
         this.sendDelegation(keys);
       } else {
+        this.isSubmitting = false;
         this.messageService.stopSpinner();
         if (this.walletService.wallet instanceof TorusWallet) {
           this.pwdValid = `Authorization failed`;
@@ -230,7 +248,7 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
             this.sendResponse = ans;
             if (ans.success === true) {
               if (ans.payload.opHash) {
-                this.operationResponse.emit(ans.payload.opHash);
+                this.emitOperationResponse(ans.payload.opHash);
                 const metadata = {
                   delegate: this.toPkh,
                   opHash: ans.payload.opHash
@@ -244,11 +262,13 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
             } else {
               console.log('Delegation error id ', ans.payload.msg);
               this.messageService.addError(ans.payload.msg, 0);
-              this.operationResponse.emit('broadcast_error');
+              this.emitOperationResponse('broadcast_error');
               this.closeModal();
             }
           },
           (err) => {
+            this.isSubmitting = false;
+            this.messageService.stopSpinner();
             console.log('Error Message ', JSON.stringify(err));
             this.ledgerError = 'Failed to create operation';
           }
@@ -280,7 +300,7 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
       (ans: any) => {
         this.sendResponse = ans;
         if (ans.success && this.activeAccount.address) {
-          this.operationResponse.emit(ans.payload.opHash);
+          this.emitOperationResponse(ans.payload.opHash);
           const metadata = {
             delegate: this.toPkh,
             opHash: ans.payload.opHash
@@ -290,15 +310,16 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
           this.router.navigate([`/account/${this.activeAccount.address}`]);
         } else {
           this.messageService.addError(this.sendResponse.payload.msg, 0);
-          this.operationResponse.emit('broadcast_error');
+          this.emitOperationResponse('broadcast_error');
         }
         this.closeModal();
         console.log('ans: ' + JSON.stringify(ans));
       },
       (error) => {
+        this.isSubmitting = false;
         this.messageService.stopSpinner();
         this.messageService.addError(error, 0);
-        this.operationResponse.emit('broadcast_error');
+        this.emitOperationResponse('broadcast_error');
       }
     );
   }
@@ -327,7 +348,7 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
         return undefined;
       });
     if (!this.estimationResult) {
-      this.operationResponse.emit('invalid_parameters');
+      this.emitOperationResponse('invalid_parameters');
       this.closeModal();
     }
   }
@@ -350,6 +371,10 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
     this.domainPendingLookup = false;
     this.delegate = null;
     this.advanced = false;
+    this.isSubmitting = false;
+    if (!init) {
+      this.isExternalRequest = false;
+    }
   }
   async invalidInput(): Promise<string> {
     // if it is a tezos-domain
@@ -396,9 +421,15 @@ export class DelegateComponent extends ModalComponent implements OnInit, OnChang
     this.exportService.downloadOperationData(this.sendResponse.payload.unsignedOperation, false);
   }
 
+  private emitOperationResponse(value: any): void {
+    if (!this.beaconMode || this.isExternalRequest) {
+      this.operationResponse.emit(value);
+    }
+  }
+
   closeModalAction(animate = true, restoreFocus = true): void {
-    if (!this.isOpen || this.messageService.spinnerOn) return;
-    this.operationResponse.emit(null);
+    if (!this.isOpen || this.isSubmitting || this.messageService.spinnerOn) return;
+    this.emitOperationResponse(null);
     this.closeModal(animate, restoreFocus);
   }
 
