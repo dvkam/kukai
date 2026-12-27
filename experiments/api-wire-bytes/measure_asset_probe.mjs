@@ -22,6 +22,7 @@ const metadataMimeType = argValue('--metadata-mime', 'image/jpeg');
 const flowMode = argValue('--mode', 'render');
 const overrideUrl = argValue('--url', null);
 const autoplay = process.argv.includes('--autoplay');
+const keepNetlog = process.argv.includes('--keep-netlog');
 const chromeBin = process.env.CHROME_BIN || 'google-chrome';
 const sizes = argValue('--sizes', 'small,medium,gallery,raw')
   .split(',')
@@ -329,6 +330,9 @@ async function runScenario(size, strategy, runId) {
         const response=await fetch(url,{method:'GET',headers:{Range:'bytes=0-0'}});
         mimeType=response.headers.get('content-type');
         response.body?.cancel().catch(()=>{});
+      } else if (strategy === 'head') {
+        const response=await fetch(url,{method:'HEAD'});
+        mimeType=response.headers.get('content-type');
       } else {
         mimeType=${JSON.stringify(metadataMimeType)};
       }
@@ -361,7 +365,11 @@ async function runScenario(size, strategy, runId) {
     }
     await new Promise((resolve) => pageServer.server.close(resolve));
     fs.rmSync(profile, { recursive: true, force: true });
-    fs.rmSync(netlogPath, { force: true });
+    if (!keepNetlog) {
+      fs.rmSync(netlogPath, { force: true });
+    } else {
+      console.log(`kept netlog ${netlogPath}`);
+    }
   }
 }
 
@@ -372,10 +380,11 @@ async function main() {
     const legacy = await runScenario(size, 'legacy', `${process.pid}-${++runCounter}`);
     const aborted = await runScenario(size, 'aborted', `${process.pid}-${++runCounter}`);
     const ranged = await runScenario(size, 'ranged', `${process.pid}-${++runCounter}`);
+    const head = await runScenario(size, 'head', `${process.pid}-${++runCounter}`);
     const optimized = await runScenario(size, 'optimized', `${process.pid}-${++runCounter}`);
     const category = (mimeType) => mimeType?.split('/')[0];
-    if (category(legacy.mimeType) !== category(optimized.mimeType) || category(legacy.mimeType) !== category(aborted.mimeType) || category(legacy.mimeType) !== category(ranged.mimeType)) {
-      throw new Error(`MIME category mismatch for ${size}: ${legacy.mimeType} vs ${aborted.mimeType} vs ${ranged.mimeType} vs ${optimized.mimeType}`);
+    if (category(legacy.mimeType) !== category(optimized.mimeType) || category(legacy.mimeType) !== category(aborted.mimeType) || category(legacy.mimeType) !== category(ranged.mimeType) || category(legacy.mimeType) !== category(head.mimeType)) {
+      throw new Error(`MIME category mismatch for ${size}: ${legacy.mimeType} vs ${aborted.mimeType} vs ${ranged.mimeType} vs ${head.mimeType} vs ${optimized.mimeType}`);
     }
     const compare = (candidate) => ({
       mediaStreamReductionBytes: legacy.mediaStreamBytes - candidate.mediaStreamBytes,
@@ -390,9 +399,11 @@ async function main() {
       legacy,
       aborted,
       ranged,
+      head,
       optimized,
       abortedComparison: compare(aborted),
       rangedComparison: compare(ranged),
+      headComparison: compare(head),
       optimizedComparison: compare(optimized)
     });
   }
@@ -406,8 +417,8 @@ async function main() {
     },
     { mediaStreamBytes: 0, receivedBytes: 0, sentBytes: 0 }
   );
-  const totals = { legacy: summarize('legacy'), aborted: summarize('aborted'), ranged: summarize('ranged'), optimized: summarize('optimized') };
-  for (const key of ['aborted', 'ranged', 'optimized']) {
+  const totals = { legacy: summarize('legacy'), aborted: summarize('aborted'), ranged: summarize('ranged'), head: summarize('head'), optimized: summarize('optimized') };
+  for (const key of ['aborted', 'ranged', 'head', 'optimized']) {
     totals[`${key}Comparison`] = {
       mediaStreamReductionBytes: totals.legacy.mediaStreamBytes - totals[key].mediaStreamBytes,
       mediaStreamReductionPct: (100 * (totals.legacy.mediaStreamBytes - totals[key].mediaStreamBytes)) / totals.legacy.mediaStreamBytes,
@@ -420,7 +431,7 @@ async function main() {
   const result = {
     measuredAt: new Date().toISOString(),
     methodology:
-      'One fresh headless Chromium profile and one real local HTTP origin per scenario. Each scenario performs the collectible MIME flow and, in render mode, immediately renders the same media URL; probe-only mode models the hidden audio detector for non-audio media. Chromium netlog byte counts are summed only for UDP/TCP sockets connected to the data.mantodev DNS endpoints. Counts are encrypted transport payload bytes received/sent by the client, including TLS/QUIC handshake and protocol overhead but excluding IP/link framing, DNS and unrelated hosts. legacy lets the header-only GET continue downloading; aborted cancels the response body after headers; ranged requests bytes=0-0 and also cancels any ignored body after headers; optimized performs no probe; render-mode optimized/aborted rows are counterfactual controls rather than the normal-rendering implementation. mediaStreamBytes is the exact plaintext HTTP/3 stream bytes received for the probe plus rendering requests, including response headers and HTTP/3 frame overhead. The raw case uses the same /ipfs/ URL shape as the app. Because compared scenarios have the same responses, differences in this total are response-body byte differences. Image scenarios render an img; audio/video scenarios render a preload=metadata media element, matching the app unless --autoplay is set for the hidden audio-positive control.',
+      'One fresh headless Chromium profile and one real local HTTP origin per scenario. Each scenario performs the collectible MIME flow and, in render mode, immediately renders the same media URL; probe-only mode models the hidden audio detector for non-audio media. Chromium netlog byte counts are summed only for UDP/TCP sockets connected to the data.mantodev DNS endpoints. Counts are encrypted transport payload bytes received/sent by the client, including TLS/QUIC handshake and protocol overhead but excluding IP/link framing, DNS and unrelated hosts. legacy lets the header-only GET continue downloading; aborted cancels the response body after headers; ranged requests bytes=0-0 and also cancels any ignored body after headers; head uses a bodyless HEAD probe; optimized performs no probe; render-mode optimized/aborted rows are counterfactual controls rather than the normal-rendering implementation. mediaStreamBytes is the exact plaintext HTTP/3 stream bytes received for the probe plus rendering requests, including response headers and HTTP/3 frame overhead. The raw case uses the same /ipfs/ URL shape as the app. Because compared scenarios have the same responses, differences in this total are response-body byte differences. Image scenarios render an img; audio/video scenarios render a preload=metadata media element, matching the app unless --autoplay is set for the hidden audio-positive control.',
     cid,
     metadataMimeType,
     flowMode,
