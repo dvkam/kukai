@@ -377,6 +377,36 @@ class G3ReviewPacketTests(unittest.TestCase):
             'single-observation all-participants browser setup (`926,541.7 ms`)',
             'stale 926,541.7 ms',
         ),
+        (
+            'prefix_110_samples_rejected',
+            'Chromium WASM all-participants run (10 samples:',
+            'Chromium WASM all-participants run (110 samples:',
+            'README count/metric out of sync in Section 1 secp256k1 evidence cell',
+        ),
+        (
+            'prefix_111_presig_rejected',
+            '11 presignature metadata tests',
+            '111 presignature metadata tests',
+            'README count/metric out of sync in Section 1 secp256k1 evidence cell',
+        ),
+        (
+            'prefix_117_obligations_rejected',
+            'Frozen 17 obligations',
+            'Frozen 117 obligations',
+            'README count/metric out of sync in Section 4 G2 row',
+        ),
+        (
+            'prefix_1582198_setup_rejected',
+            'setup total was 582,198.0 ms',
+            'setup total was 1,582,198.0 ms',
+            'README count/metric out of sync in verdict header',
+        ),
+        (
+            'swapped_eth_base_timings_rejected',
+            '17,588.5 ms ETH / 17,355.6 ms Base',
+            '17,355.6 ms ETH / 17,588.5 ms Base',
+            'README count/metric out of sync in Section 1 secp256k1 evidence cell',
+        ),
     ]
     for label, old, new, expected_error in cases:
       with self.subTest(label=label):

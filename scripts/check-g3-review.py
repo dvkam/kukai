@@ -736,8 +736,8 @@ def check_readme_sync(manifest: dict[str, Any], readme_text: str) -> None:
           header_block,
           (
               f'{c["secp256k1_browser_setup_total_ms"]:,.1f} ms',
-              f'{c["secp256k1_browser_ethereum_sign_p50_ms"]:,.1f} ms',
-              f'{c["secp256k1_browser_base_sign_p50_ms"]:,.1f} ms',
+              f'{c["secp256k1_browser_ethereum_sign_p50_ms"]:,.1f} ms Ethereum',
+              f'{c["secp256k1_browser_base_sign_p50_ms"]:,.1f} ms Base',
           ),
       ),
       (
@@ -757,10 +757,10 @@ def check_readme_sync(manifest: dict[str, Any], readme_text: str) -> None:
           (
               f'{c["secp256k1_browser_samples"]} samples',
               f'{c["secp256k1_browser_setup_total_ms"]:,.1f} ms',
-              f'{c["secp256k1_browser_ethereum_sign_p50_ms"]:,.1f} ms',
-              f'{c["secp256k1_browser_base_sign_p50_ms"]:,.1f} ms',
-              f'{c["secp256k1_browser_presig_gen_p50_ms"]:,.1f} ms',
-              f'{c["secp256k1_browser_presig_issue_p50_ms"]:.1f} ms',
+              f'{c["secp256k1_browser_ethereum_sign_p50_ms"]:,.1f} ms ETH',
+              f'{c["secp256k1_browser_base_sign_p50_ms"]:,.1f} ms Base',
+              f'presig gen p50 {c["secp256k1_browser_presig_gen_p50_ms"]:,.1f} ms',
+              f'presig issue p50 {c["secp256k1_browser_presig_issue_p50_ms"]:.1f} ms',
               f'{c["secp256k1_presignature_unit_tests"]} presignature',
           ),
       ),
@@ -832,14 +832,14 @@ def check_readme_sync(manifest: dict[str, Any], readme_text: str) -> None:
           sec5,
           (
               f'`{c["secp256k1_browser_setup_total_ms"]:,.1f} ms`',
-              f'`{c["secp256k1_browser_ethereum_sign_p50_ms"]:,.1f} ms`',
-              f'`{c["secp256k1_browser_base_sign_p50_ms"]:,.1f} ms`',
+              f'`{c["secp256k1_browser_ethereum_sign_p50_ms"]:,.1f} ms` ETH',
+              f'`{c["secp256k1_browser_base_sign_p50_ms"]:,.1f} ms` Base',
           ),
       ),
   )
   for scope, text, tokens in scoped_checks:
     for token in tokens:
-      if token not in text:
+      if not re.search(rf'(?<![0-9,]){re.escape(token)}(?![0-9.])', text):
         raise ValueError(f'README count/metric out of sync in {scope}: missing {token!r}')
 
 
